@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Modelwright.Core;
 
 namespace Modelwright.Generation;
 
@@ -33,6 +34,7 @@ internal sealed record GenerationManifest([property: JsonRequired] int Version, 
             throw new JsonException($"Unsupported manifest version {manifest.Version}; expected {CurrentVersion}.");
         if (manifest.Entries is null)
             throw new JsonException("The manifest entries must be an array.");
+        HashSet<string>? stableIds = null;
         foreach (var entry in manifest.Entries)
         {
             if (entry is null || entry.Path is null || string.IsNullOrWhiteSpace(entry.Transformation) ||
@@ -44,6 +46,8 @@ internal sealed record GenerationManifest([property: JsonRequired] int Version, 
                     _ => true
                 }))
                 throw new JsonException($"Invalid manifest entry for '{entry?.Path}'.");
+            if (entry.StableId is { } id && !(stableIds ??= new(StringComparer.Ordinal)).Add(id))
+                throw new DuplicateStableOutputIdException(id);
         }
 
         return manifest.Entries;
@@ -53,11 +57,11 @@ internal sealed record GenerationManifest([property: JsonRequired] int Version, 
         Utf8.GetBytes(JsonSerializer.Serialize(new GenerationManifest(CurrentVersion, entries.ToArray()), Json) + "\n");
 
     internal static ManifestEntry Overwrite(string path, GenerationEmission emission, byte[] content) =>
-        new(path, OverwriteMode, emission.Transformation, emission.Template, Hash(content));
+        new(path, OverwriteMode, emission.Transformation, emission.Template, Hash(content), StableId: emission.StableId);
 
     internal static ManifestEntry PreserveRegions(string path, GenerationEmission emission, string structuralHash,
         SortedDictionary<string, string> regionBaselines) =>
-        new(path, PreserveRegionsMode, emission.Transformation, emission.Template, structuralHash, regionBaselines);
+        new(path, PreserveRegionsMode, emission.Transformation, emission.Template, structuralHash, regionBaselines, emission.StableId);
 
     internal static string Normalize(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
 
@@ -88,4 +92,14 @@ internal sealed record ManifestEntry(
     [property: JsonRequired] string Transformation,
     string? Template,
     [property: JsonRequired] string StructuralHash,
-    IReadOnlyDictionary<string, string>? RegionBaselines = null);
+    IReadOnlyDictionary<string, string>? RegionBaselines = null,
+    string? StableId = null);
+
+internal sealed class DuplicateStableOutputIdException(string stableId) : JsonException($"Duplicate stable output ID '{stableId}'.")
+{
+    internal Diagnostic ToDiagnostic(string path) => CreateDiagnostic(stableId, path);
+
+    internal static Diagnostic CreateDiagnostic(string stableId, string path, string? transformation = null) =>
+        new("GEN016", DiagnosticSeverity.Error, $"Duplicate stable output ID '{stableId}'.",
+            Path: path, Identifier: stableId, Transformation: transformation);
+}

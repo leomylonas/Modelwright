@@ -25,15 +25,20 @@ internal sealed record RegionOutput(string Text, IReadOnlyList<ProtectedRegion> 
         return GenerationManifest.HashText(structure.ToString());
     }
 
-    internal SortedDictionary<string, string> Baselines()
+    internal SortedDictionary<string, string> Baselines(RegionOutput defaults)
     {
         var baselines = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        foreach (var region in Regions)
-            baselines.Add(region.Id, GenerationManifest.HashText(Text.AsSpan()[region.Body]));
+        for (var i = 0; i < Regions.Count; i++)
+        {
+            var region = Regions[i];
+            // Enabled content may be custom; its baseline always comes from the staged template.
+            var body = region.Enabled ? defaults.Text.AsSpan()[defaults.Regions[i].Body] : Text.AsSpan()[region.Body];
+            baselines.Add(region.Id, GenerationManifest.HashText(body));
+        }
         return baselines;
-}
+    }
 
-    internal string Merge(RegionOutput previous, ManifestEntry priorEntry, ManifestEntry entry, List<Diagnostic> diagnostics)
+    internal string Merge(RegionOutput previous, string path, string transformation, List<Diagnostic> diagnostics)
     {
         if (previous.Regions.Count == 0)
             return Text;
@@ -47,16 +52,7 @@ internal sealed record RegionOutput(string Text, IReadOnlyList<ProtectedRegion> 
                 continue;
 
             var defaultBody = Text.AsSpan()[region.Body];
-            var existingBody = previous.Text.AsSpan()[existing.Body];
-            var body = existing.Enabled ? existingBody : defaultBody;
-            if (!existing.Enabled && !existingBody.SequenceEqual(defaultBody))
-            {
-                var existingHash = GenerationManifest.HashText(existingBody);
-                if (existingHash != priorEntry.RegionBaselines![region.Id] && existingHash != entry.RegionBaselines![region.Id])
-                    diagnostics.Add(new("GEN002", DiagnosticSeverity.Warning,
-                        $"Modified disabled region '{region.Id}' was reset to its generated default.",
-                        Path: entry.Path, Identifier: region.Id, Transformation: entry.Transformation));
-            }
+            var body = existing.Enabled ? previous.Text.AsSpan()[existing.Body] : defaultBody;
 
             if (existing.Enabled == region.Enabled && body.SequenceEqual(defaultBody))
                 continue;
@@ -71,17 +67,32 @@ internal sealed record RegionOutput(string Text, IReadOnlyList<ProtectedRegion> 
             offset = region.Body.End.Value;
         }
 
-        WarnOfRemovedRegions(byId.Values, entry, diagnostics);
+        WarnOfRemovedRegions(byId.Values, path, transformation, diagnostics);
         return merged is null ? Text : merged.Append(Text.AsSpan(offset)).ToString();
     }
 
-    internal static void WarnOfRemovedRegions(IEnumerable<ProtectedRegion> regions, ManifestEntry entry, List<Diagnostic> diagnostics)
+    internal void WarnOfResetRegions(ManifestEntry priorEntry, ManifestEntry entry, List<Diagnostic> diagnostics)
+    {
+        foreach (var region in Regions)
+        {
+            if (region.Enabled || !entry.RegionBaselines!.TryGetValue(region.Id, out var finalHash))
+                continue;
+
+            var existingHash = GenerationManifest.HashText(Text.AsSpan()[region.Body]);
+            if (existingHash != priorEntry.RegionBaselines![region.Id] && existingHash != finalHash)
+                diagnostics.Add(new("GEN002", DiagnosticSeverity.Warning,
+                    $"Modified disabled region '{region.Id}' was reset to its generated default.",
+                    Path: entry.Path, Identifier: region.Id, Transformation: entry.Transformation));
+        }
+    }
+
+    internal static void WarnOfRemovedRegions(IEnumerable<ProtectedRegion> regions, string path, string transformation, List<Diagnostic> diagnostics)
     {
         foreach (var region in regions)
         {
             if (region.Enabled)
                 diagnostics.Add(new("GEN005", DiagnosticSeverity.Warning, $"Enabled region '{region.Id}' was removed.",
-                    Path: entry.Path, Identifier: region.Id, Transformation: entry.Transformation));
+                    Path: path, Identifier: region.Id, Transformation: transformation));
         }
     }
 

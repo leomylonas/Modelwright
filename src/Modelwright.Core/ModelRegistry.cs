@@ -21,7 +21,7 @@ public sealed class ModelRegistry
 
             var opensScope = configuration.OpensScope(type, descriptor);
             if (name is not null)
-                Index(name, element, enclosing, opensScope);
+                Index(name, element, enclosing, opensScope, GetIdentifierLocation(element, type, descriptor));
 
             var scope = enclosing;
             if (opensScope)
@@ -65,7 +65,8 @@ public sealed class ModelRegistry
                     repeated.Add(references.Count);
                 }
                 // Source maps can locate occurrences by owner, CLR property and item index or key.
-                references.Add(new(query, element, member.Property, index, target, ItemKey: key));
+                var location = workspace.SourceMap.GetReferenceLocation(element, member.Property, index, key);
+                references.Add(new(query, element, member.Property, index, target, location?.Range, key));
                 if (match.Multiple is { } candidates)
                     foreach (var candidate in candidates)
                         AddCandidateReference(candidate.Target);
@@ -80,7 +81,7 @@ public sealed class ModelRegistry
                             : ("MOD001", "no visible symbol has this identifier");
                     diagnostics.Add(new(code, DiagnosticSeverity.Error,
                         $"Could not resolve reference '{query.Identifier}' on '{member.Property.Name}' to '{query.TargetType}': {reason}.",
-                        Identifier: query.Identifier));
+                        location?.Range, location?.Path, query.Identifier));
                 }
 
                 void AddCandidateReference(object candidateTarget)
@@ -116,9 +117,10 @@ public sealed class ModelRegistry
             if (occurrence.Target is null)
                 return;
             references[offset] = occurrence with { Target = null };
+            var location = workspace.SourceMap.GetOccurrenceLocation(occurrence);
             diagnostics.Add(new("MOD005", DiagnosticSeverity.Error,
                 $"Reference '{occurrence.Query.Identifier}' on '{occurrence.Member.Name}' shares a wrapper with an occurrence that resolves differently.",
-                Identifier: occurrence.Query.Identifier));
+                location?.Range, location?.Path, occurrence.Query.Identifier));
         }
 
         string? GetIdentifier(object element, Type type, MetamodelDescriptor descriptor)
@@ -140,11 +142,17 @@ public sealed class ModelRegistry
             var identifier = property.GetValue(element) as string;
             if (IsSegment(identifier))
                 return identifier;
-            ReportInvalidIdentifier(identifier, $"identifier on '{type}.{property.Name}'");
+            ReportInvalidIdentifier(identifier, $"identifier on '{type}.{property.Name}'",
+                workspace.SourceMap.GetMemberLocation(element, property.Name)?.Value);
             return null;
         }
 
-        void Index(string identifier, object element, ModelScope scope, bool opensScope = false)
+        SourceLocation? GetIdentifierLocation(object element, Type type, MetamodelDescriptor descriptor) =>
+            configuration.GetIdentifier(type) is null && descriptor.IdentifierMembers.Length == 1
+                ? workspace.SourceMap.GetMemberLocation(element, descriptor.IdentifierMembers[0].Property.Name)?.Value
+                : null;
+
+        void Index(string identifier, object element, ModelScope scope, bool opensScope = false, SourceLocation? location = null)
         {
             if (!scope.Symbols.TryGetValue(identifier, out var bucket))
                 scope.Symbols.Add(identifier, bucket = []);
@@ -158,15 +166,15 @@ public sealed class ModelRegistry
             }
             if (duplicate)
                 diagnostics.Add(new("MOD002", DiagnosticSeverity.Error,
-                    $"Duplicate identifier '{identifier}' in {DescribeScope(scope)}.", Identifier: identifier));
-            var symbol = new ModelSymbol(identifier, scope, element);
+                    $"Duplicate identifier '{identifier}' in {DescribeScope(scope)}.", location?.Range, location?.Path, identifier));
+            var symbol = new ModelSymbol(identifier, scope, element, location?.Range);
             bucket.Add(symbol);
             symbols.Add(symbol);
         }
 
-        void ReportInvalidIdentifier(string? identifier, string site) =>
+        void ReportInvalidIdentifier(string? identifier, string site, SourceLocation? location = null) =>
             diagnostics.Add(new("MOD007", DiagnosticSeverity.Error,
-                $"The {site} must be a nonempty string and cannot contain '.'.", Identifier: identifier));
+                $"The {site} must be a nonempty string and cannot contain '.'.", location?.Range, location?.Path, identifier));
     }
 
     /// <summary>The workspace's outermost scope. Documents do not open scopes.</summary>

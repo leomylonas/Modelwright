@@ -157,6 +157,25 @@ public sealed class GenerationPathPolicy
         [NotNullWhen(true)] out ValidatedGenerationPath? destination,
         [NotNullWhen(false)] out Diagnostic? diagnostic)
     {
+        if (!TryDescribe(path, kind, out destination, out diagnostic))
+            return false;
+        if (Inspect(destination) is not { } error)
+            return true;
+        destination = null;
+        diagnostic = error;
+        return false;
+    }
+
+    internal bool TryDescribeOwnershipPath(string canonicalPath,
+        [NotNullWhen(true)] out ValidatedGenerationPath? destination,
+        [NotNullWhen(false)] out Diagnostic? diagnostic) =>
+        TryDescribe(canonicalPath, _schemaPaths.Contains(canonicalPath) ? GenerationDestinationKind.Schema : GenerationDestinationKind.Output,
+            out destination, out diagnostic);
+
+    private bool TryDescribe(string? path, GenerationDestinationKind kind,
+        [NotNullWhen(true)] out ValidatedGenerationPath? destination,
+        [NotNullWhen(false)] out Diagnostic? diagnostic)
+    {
         destination = null;
         if (!TryNormalize(path, allowWildcards: false, out var relativePath))
         {
@@ -171,23 +190,23 @@ public sealed class GenerationPathPolicy
         }
 
         var fullPath = Path.Combine(Root, relativePath.Replace('/', Path.DirectorySeparatorChar));
-        try
-        {
-            if ((CheckRoot(Root) ?? CheckDestination(relativePath)) is { } violation)
-            {
-                diagnostic = Reject(path, violation);
-                return false;
-            }
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            diagnostic = Reject(path, $"Cannot inspect the generation destination: {exception.Message}");
-            return false;
-        }
-
         destination = new(path, relativePath, fullPath);
         diagnostic = null;
         return true;
+    }
+
+    internal Diagnostic? Inspect(ValidatedGenerationPath destination)
+    {
+        try
+        {
+            return (CheckRoot(Root) ?? CheckDestination(destination.RelativePath)) is { } violation
+                ? Reject(destination.OriginalPath, violation)
+                : null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return Reject(destination.OriginalPath, $"Cannot inspect the generation destination: {exception.Message}");
+        }
     }
 
     /// <summary>Checks destinations from one invocation for duplicates, aliases and file/directory conflicts.</summary>
@@ -356,6 +375,9 @@ public sealed class GenerationPathPolicy
             remaining = remaining[(separator + 1)..];
         }
     }
+
+    internal static bool TryNormalizeFilePath(string path, [NotNullWhen(true)] out string? normalized) =>
+        TryNormalize(path, allowWildcards: false, out normalized);
 
     private static bool TryNormalize([NotNullWhen(true)] string? path, bool allowWildcards, [NotNullWhen(true)] out string? normalized)
     {
