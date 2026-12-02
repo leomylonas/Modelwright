@@ -63,13 +63,24 @@ public sealed class WorkspaceBuilder
     public WorkspaceBuilder AddIndexAliases<T>(Func<T, IEnumerable<string>> selector) where T : class
     {
         ArgumentNullException.ThrowIfNull(selector);
-        references.Aliases.Add((typeof(T), element => selector((T)element)));
+        return AddIndexStrategy<T>((element, _) => selector(element).Select(static alias => new ModelIndexEntry(alias)));
+    }
+
+    /// <summary>
+    /// Adds a deterministic strategy that contributes additional index entries for each assignable element.
+    /// The strategy receives the actual type's metamodel descriptor and the element's effective scopes.
+    /// </summary>
+    public WorkspaceBuilder AddIndexStrategy<T>(Func<T, ModelIndexContext, IEnumerable<ModelIndexEntry>> strategy) where T : class
+    {
+        ArgumentNullException.ThrowIfNull(strategy);
+        references.IndexStrategies.Add((typeof(T), (element, context) => strategy((T)element, context)));
         return this;
     }
 
     /// <summary>
-    /// Registers a deterministic strategy for Custom queries. Return indexed symbols, using the registry's scopes, symbols
-    /// or built-in lookup policies; reference occurrences are not yet available during resolution.
+    /// Registers a deterministic strategy for Custom queries. Return matching symbols from this workspace;
+    /// the registry filters incompatible types and diagnoses wrong-type or ambiguous matches.
+    /// Reference occurrences are not yet available during resolution.
     /// </summary>
     public WorkspaceBuilder SetCustomReferenceResolver(Func<ModelRegistry, ReferenceQuery, IEnumerable<ModelSymbol>> resolver)
     {
