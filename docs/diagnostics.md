@@ -43,7 +43,7 @@ Notes:
 
 - `CLI` errors are written to stderr as `error CLIxxx: message`, without a path or position, before or instead of a command result.
 - In `check`, a `GEN002` warning comes with a `GEN009` error for the file that would be rewritten, so a changed disabled body fails `check` although `generate` resets it.
-- `GEN013` and `GEN015` can also surface while applying `generate` or `schema`; an I/O error during apply can leave partial changes ([failure recovery](recovery.md#git-recovery)).
+- `GEN013` and `GEN015` can also surface while applying `generate` or `schema`; a failed apply is rolled back best effort, and any step that cannot be undone is reported as another `GEN013` ([failure recovery](recovery.md#git-recovery)).
 - Model errors (`MOD`, `YAML`) stop `check`, `generate --dry-run` and `generate` before any transformation runs. `schema` and `validate files` never load models.
 
 ## Consumer-defined codes

@@ -276,10 +276,39 @@ public sealed class DryRunCheckTests : IDisposable
             File.SetUnixFileMode(directory, mode);
         }
 
-        Assert.Equal("two", File.ReadAllText(Absolute("a/out.txt")));
+        Assert.Equal("one", File.ReadAllText(Absolute("a/out.txt")));
         Assert.Equal("one", File.ReadAllText(Absolute("b/out.txt")));
         Assert.Equal(manifest, File.ReadAllBytes(Absolute(Manifest)));
         Assert.Empty(Directory.EnumerateFiles(Absolute("b"), ".modelwright-*"));
+    }
+
+    [SkippableOnPlatformFact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public void FailedFirstApplyRemovesTheFilesAndDirectoriesItCreated()
+    {
+        var engine = CreateEngine(new GenerationPathOptions(Manifest))
+            .RegisterTransformation("models", (_, output) =>
+            {
+                output.Emit("a/deep/out.txt", "one");
+                output.Emit("b/out.txt", "one");
+            });
+        var plan = engine.Plan(workspace);
+        var directory = Absolute("b");
+        Directory.CreateDirectory(directory);
+        var mode = File.GetUnixFileMode(directory);
+        File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            Assert.Contains(plan.Apply(), diagnostic => diagnostic is { Code: "GEN013", Severity: DiagnosticSeverity.Error, Path: "b/out.txt" });
+        }
+        finally
+        {
+            File.SetUnixFileMode(directory, mode);
+        }
+
+        Assert.False(Directory.Exists(Absolute("a")));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(directory));
+        Assert.False(File.Exists(Absolute(Manifest)));
     }
 
     [Fact]

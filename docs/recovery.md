@@ -25,7 +25,7 @@ Do not edit the manifest or schemas by hand. After editing inputs run `generate`
 
 Generated outputs, schemas and the manifest are meant to be committed. Git is the only backup: the manifest holds hashes, not content, and Modelwright keeps no history of custom code. Commit before running `generate`, so that `git diff` shows what it did and `git restore` can undo it.
 
-`generate` preflights all files and writes through temporary files, but it has no transaction journal. If an I/O error stops it part-way, some files may be updated, and the manifest (written last) may not be. Review `git status` and `git diff`, restore what is wrong, run `validate files` and then `generate` again. Run one `generate` at a time per workspace.
+`generate` preflights all files and writes through temporary files. If a write fails or the run is cancelled part-way, it rolls back on a best-effort basis: files already written are rewritten with their previous bytes, created files and the directories it created are removed, and the manifest (written last) keeps its previous content. A rollback step that fails is reported as an extra `GEN013` naming the file. The rollback cannot cover everything: file attributes and timestamps are not restored, another process editing a file during the run is not detected while rolling back, and a crash or killed process mid-run leaves whatever was written. After any `GEN013`, review `git status` and `git diff`, restore what is wrong, run `validate files` and then `generate` again. Run one `generate` at a time per workspace.
 
 ### Trusted extensions
 
@@ -39,7 +39,7 @@ Limits of 0.1.0:
 - Schemas describe types only. They never list current model identifiers, and descriptive constraints are not enforced by the loader.
 - `generate` always plans the whole workspace; there is no partial generation, dependency graph or formatter cache.
 - Protected regions cannot nest. Renaming a region ID or an output without a stable ID is a removal plus an addition.
-- No transactional rollback, no manifest reconstruction, no content backup, and no coordination of concurrent writers.
+- Only best-effort rollback of a failed `generate` (no crash-safe transaction), no manifest reconstruction, no content backup, and no coordination of concurrent writers.
 - No JSON diagnostics output, and no language server yet; source maps are ready for one.
 - Formatters can change enabled bodies when run after the merge, and tool versions affect hashes.
 
