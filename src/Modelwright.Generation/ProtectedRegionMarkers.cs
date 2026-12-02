@@ -30,21 +30,25 @@ public sealed class ProtectedRegionMarkers
         return $"{prefix} </protected id=\"{id}\">{suffix}";
     }
 
-    private static (string Prefix, string Suffix) GetDelimiters(ProtectedRegionStyle style) => style switch
-    {
-        ProtectedRegionStyle.Line => ("//", ""),
-        ProtectedRegionStyle.Jsx => ("{/*", " */}"),
-        ProtectedRegionStyle.Xml => ("<!--", " -->"),
-        ProtectedRegionStyle.Hash => ("#", ""),
-        _ => throw new ArgumentOutOfRangeException(nameof(style)),
-    };
+    private static (string Prefix, string Suffix) GetDelimiters(ProtectedRegionStyle style) =>
+        style switch
+        {
+            ProtectedRegionStyle.Line => ("//", ""),
+            ProtectedRegionStyle.Jsx => ("{/*", " */}"),
+            ProtectedRegionStyle.Xml => ("<!--", " -->"),
+            ProtectedRegionStyle.Hash => ("#", ""),
+            _ => throw new ArgumentOutOfRangeException(nameof(style)),
+        };
 
     private static void ValidateId(string id)
     {
         ArgumentNullException.ThrowIfNull(id);
         if (!IsValidId(id))
         {
-            throw new ArgumentException("A region ID must contain only ASCII letters, digits, '_', '.', ':', or '-', and must not contain '--'.", nameof(id));
+            throw new ArgumentException(
+                "A region ID must contain only ASCII letters, digits, '_', '.', ':', or '-', and must not contain '--'.",
+                nameof(id)
+            );
         }
     }
 
@@ -57,7 +61,9 @@ public sealed class ProtectedRegionMarkers
 
         foreach (var character in id)
         {
-            if (!char.IsAsciiLetterOrDigit(character) && character is not ('_' or '.' or ':' or '-'))
+            if (
+                !char.IsAsciiLetterOrDigit(character) && character is not ('_' or '.' or ':' or '-')
+            )
             {
                 return false;
             }

@@ -7,7 +7,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Schema;
 using System.Text.Json.Serialization.Metadata;
-
 using Modelwright.Core;
 
 namespace Modelwright.Yaml;
@@ -58,7 +57,9 @@ public static class ModelSchemaExporter
     public static string Export(Type rootType)
     {
         ArgumentNullException.ThrowIfNull(rootType);
-        var exported = YamlModelContract.Options.GetJsonSchemaAsNode(rootType, ExporterOptions).AsObject();
+        var exported = YamlModelContract
+            .Options.GetJsonSchemaAsNode(rootType, ExporterOptions)
+            .AsObject();
         var document = new JsonObject { ["$schema"] = Dialect };
         foreach (var (name, value) in exported.ToArray())
         {
@@ -75,20 +76,29 @@ public static class ModelSchemaExporter
         ArgumentNullException.ThrowIfNull(builder);
         foreach (var (_, message) in builder.SchemaDestinationConflicts())
             throw new InvalidOperationException(message);
-        var destinations = builder.Registrations
-            .Select(registration => (registration.SchemaPath, registration.RootType))
+        var destinations = builder
+            .Registrations.Select(registration => (registration.SchemaPath, registration.RootType))
             .Distinct()
             .OrderBy(destination => destination.SchemaPath, StringComparer.Ordinal)
             .ThenBy(destination => destination.RootType.ToString(), StringComparer.Ordinal)
             .ToArray();
-        return destinations.Select(destination => new ModelSchema(destination.RootType, destination.SchemaPath, Export(destination.RootType))).ToArray();
+        return destinations
+            .Select(destination => new ModelSchema(
+                destination.RootType,
+                destination.SchemaPath,
+                Export(destination.RootType)
+            ))
+            .ToArray();
     }
 
     private static JsonNode Transform(JsonSchemaExporterContext context, JsonNode node)
     {
         var type = context.TypeInfo.Type;
         if (IsReference(type))
-            return ReferenceSchema(null, context.PropertyInfo is { IsGetNullable: true } or { IsSetNullable: true });
+            return ReferenceSchema(
+                null,
+                context.PropertyInfo is { IsGetNullable: true } or { IsSetNullable: true }
+            );
         if (node is not JsonObject schema)
             return node;
         if (schema["$ref"] is JsonValue reference)
@@ -96,7 +106,8 @@ public static class ModelSchemaExporter
             // The framework escapes the JSON Pointer tokens, but not their URI representation.
             var pointer = reference.GetValue<string>();
             if (pointer.Length > 1)
-                schema["$ref"] = "#" + string.Join('/', pointer[1..].Split('/').Select(Uri.EscapeDataString));
+                schema["$ref"] =
+                    "#" + string.Join('/', pointer[1..].Split('/').Select(Uri.EscapeDataString));
             return schema;
         }
 
@@ -109,16 +120,29 @@ public static class ModelSchemaExporter
             case JsonTypeInfoKind.Object when schema["properties"] is JsonObject members:
                 foreach (var member in context.TypeInfo.Properties)
                 {
-                    if (!IsReference(member.PropertyType) || members[member.Name] is not JsonObject slot)
+                    if (
+                        !IsReference(member.PropertyType)
+                        || members[member.Name] is not JsonObject slot
+                    )
                         continue;
                     if (!slot.ContainsKey("type"))
-                        members[member.Name] = slot = ReferenceSchema(slot, member is { IsGetNullable: true } or { IsSetNullable: true });
+                        members[member.Name] = slot = ReferenceSchema(
+                            slot,
+                            member is { IsGetNullable: true } or { IsSetNullable: true }
+                        );
                     AddDescription(slot, member.PropertyType, member);
                 }
                 break;
             case JsonTypeInfoKind.Enumerable or JsonTypeInfoKind.Dictionary:
-                var keyword = context.TypeInfo.Kind == JsonTypeInfoKind.Dictionary ? "additionalProperties" : "items";
-                if (ElementType(type) is { } elementType && IsReference(elementType) && !schema.ContainsKey(keyword))
+                var keyword =
+                    context.TypeInfo.Kind == JsonTypeInfoKind.Dictionary
+                        ? "additionalProperties"
+                        : "items";
+                if (
+                    ElementType(type) is { } elementType
+                    && IsReference(elementType)
+                    && !schema.ContainsKey(keyword)
+                )
                     schema[keyword] = ReferenceSchema(null, false);
                 break;
         }
@@ -131,16 +155,27 @@ public static class ModelSchemaExporter
 
     private static void AddDescription(JsonObject schema, Type type, JsonPropertyInfo? property)
     {
-        if (!schema.ContainsKey("description")
-            && (property?.AttributeProvider?.GetCustomAttributes(typeof(DescriptionAttribute), true).OfType<DescriptionAttribute>().FirstOrDefault()
-                ?? type.GetCustomAttribute<DescriptionAttribute>()) is { Description.Length: > 0 } description)
+        if (
+            !schema.ContainsKey("description")
+            && (
+                property
+                    ?.AttributeProvider?.GetCustomAttributes(typeof(DescriptionAttribute), true)
+                    .OfType<DescriptionAttribute>()
+                    .FirstOrDefault()
+                ?? type.GetCustomAttribute<DescriptionAttribute>()
+            )
+                is { Description.Length: > 0 } description
+        )
             schema["description"] = description.Description;
     }
 
-    private static bool IsReference(Type type) => MetamodelDescriptor.GetReferenceTarget(type) is not null;
+    private static bool IsReference(Type type) =>
+        MetamodelDescriptor.GetReferenceTarget(type) is not null;
 
     private static Type? ElementType(Type collection) =>
-        collection.IsArray ? collection.GetElementType() : collection.IsGenericType ? collection.GenericTypeArguments[^1] : null;
+        collection.IsArray ? collection.GetElementType()
+        : collection.IsGenericType ? collection.GenericTypeArguments[^1]
+        : null;
 
     // Keeps any keywords the exporter already attached (such as a constructor default).
     private static JsonObject ReferenceSchema(JsonObject? existing, bool nullable)
@@ -171,7 +206,11 @@ public static class ModelSchemaExporter
         return typed;
     }
 
-    private static void AnnotateMember(JsonObject schema, JsonPropertyInfo property, JsonTypeInfo typeInfo)
+    private static void AnnotateMember(
+        JsonObject schema,
+        JsonPropertyInfo property,
+        JsonTypeInfo typeInfo
+    )
     {
         if (property.AttributeProvider is not PropertyInfo clr)
             return;
@@ -186,8 +225,12 @@ public static class ModelSchemaExporter
             switch (attribute)
             {
                 case RangeAttribute range when isNumber:
-                    schema[range.MinimumIsExclusive ? "exclusiveMinimum" : "minimum"] = Number(range.Minimum);
-                    schema[range.MaximumIsExclusive ? "exclusiveMaximum" : "maximum"] = Number(range.Maximum);
+                    schema[range.MinimumIsExclusive ? "exclusiveMinimum" : "minimum"] = Number(
+                        range.Minimum
+                    );
+                    schema[range.MaximumIsExclusive ? "exclusiveMaximum" : "maximum"] = Number(
+                        range.Maximum
+                    );
                     break;
                 case MinLengthAttribute min:
                     Bound(schema, isString, isArray, min.Length, null);
@@ -212,11 +255,16 @@ public static class ModelSchemaExporter
     }
 
     private static JsonNode? Number(object? value) =>
-        value is null ? null : JsonValue.Create(Convert.ToDouble(value, CultureInfo.InvariantCulture));
+        value is null
+            ? null
+            : JsonValue.Create(Convert.ToDouble(value, CultureInfo.InvariantCulture));
 
     private static void Bound(JsonObject schema, bool isString, bool isArray, int? min, int? max)
     {
-        var (minKeyword, maxKeyword) = isString ? ("minLength", "maxLength") : isArray ? ("minItems", "maxItems") : (null, null);
+        var (minKeyword, maxKeyword) =
+            isString ? ("minLength", "maxLength")
+            : isArray ? ("minItems", "maxItems")
+            : (null, null);
         if (minKeyword is null)
             return;
         if (min is { } minimum)
@@ -225,15 +273,20 @@ public static class ModelSchemaExporter
             schema[maxKeyword!] = maximum;
     }
 
-    private static bool HasType(JsonObject schema, string name) => schema["type"] switch
-    {
-        JsonValue single => single.GetValue<string>() == name,
-        JsonArray several => several.Any(candidate => candidate!.GetValue<string>() == name),
-        _ => false
-    };
+    private static bool HasType(JsonObject schema, string name) =>
+        schema["type"] switch
+        {
+            JsonValue single => single.GetValue<string>() == name,
+            JsonArray several => several.Any(candidate => candidate!.GetValue<string>() == name),
+            _ => false,
+        };
 
     // The loader rejects null for a non-nullable element or dictionary value and accepts it otherwise.
-    private static void AllowNullElements(JsonObject schema, JsonTypeInfoKind collection, NullabilityInfo nullability)
+    private static void AllowNullElements(
+        JsonObject schema,
+        JsonTypeInfoKind collection,
+        NullabilityInfo nullability
+    )
     {
         var keyword = collection == JsonTypeInfoKind.Dictionary ? "additionalProperties" : "items";
         var element = YamlModelContract.GetItemNullability(nullability);

@@ -16,7 +16,8 @@ public sealed class InheritedPropertyTests
           label: p
         """;
 
-    private static YamlWorkspaceBuilder Loader() => new YamlWorkspaceBuilder().RegisterModel<Derived>("d.yaml", "d.schema.json");
+    private static YamlWorkspaceBuilder Loader() =>
+        new YamlWorkspaceBuilder().RegisterModel<Derived>("d.yaml", "d.schema.json");
 
     [Fact]
     public void Base_declared_members_load_resolve_and_round_trip()
@@ -38,14 +39,17 @@ public sealed class InheritedPropertyTests
     [Fact]
     public void Schema_includes_base_declared_members()
     {
-        var properties = JsonNode.Parse(ModelSchemaExporter.Export(typeof(Derived)))!["properties"]!.AsObject();
+        var properties = JsonNode.Parse(ModelSchemaExporter.Export(typeof(Derived)))![
+            "properties"
+        ]!.AsObject();
         foreach (var name in new[] { "name", "extra", "peer", "peers", "part" })
             Assert.True(properties.ContainsKey(name), name);
     }
 
     public abstract class BaseModel
     {
-        [ModelIdentifier] public string Name { get; set; } = "";
+        [ModelIdentifier]
+        public string Name { get; set; } = "";
         public ModelReference<BaseModel>? Peer { get; set; }
         public List<ModelReference<BaseModel>> Peers { get; set; } = [];
         public Part? Part { get; set; }

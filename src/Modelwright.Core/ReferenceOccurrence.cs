@@ -16,8 +16,15 @@ public readonly record struct ReferenceItem(int? Index, object? Key);
 /// <param name="Target">The resolved object, or null if unresolved.</param>
 /// <param name="Range">The source range of the reference value, when known.</param>
 /// <param name="ItemKey">The key in the outer dictionary, otherwise null.</param>
-public sealed record ReferenceOccurrence(ReferenceQuery Query, object Owner, PropertyInfo Member,
-    int? ItemIndex, object? Target, SourceRange? Range = null, object? ItemKey = null)
+public sealed record ReferenceOccurrence(
+    ReferenceQuery Query,
+    object Owner,
+    PropertyInfo Member,
+    int? ItemIndex,
+    object? Target,
+    SourceRange? Range = null,
+    object? ItemKey = null
+)
 {
     /// <summary>For a nested collection, all item positions from the outer collection to the wrapper; otherwise empty.</summary>
     public ImmutableArray<ReferenceItem> NestedItemPath { get; init; } = [];

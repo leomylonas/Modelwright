@@ -13,8 +13,10 @@ public sealed class ModelScope
 
     /// <summary>The enclosing scope, or null for the global scope.</summary>
     public ModelScope? Parent { get; }
+
     /// <summary>The element opening this scope, or null for the global scope.</summary>
     public object? Owner { get; }
+
     /// <summary>The identifier naming this scope in its parent, if any.</summary>
     public string? Name { get; }
 

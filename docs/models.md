@@ -30,7 +30,11 @@ Register each root type with a repository-relative pattern, a schema path and a 
 
 <!-- example: examples/KitchenSink/KitchenSink.Generator/KitchenSinkGenerator.cs -->
 ```csharp
-            .RegisterModel<Application>("models/application.yaml", "schemas/application.schema.json", DocumentCardinality.Singleton)
+            .RegisterModel<Application>(
+                "models/application.yaml",
+                "schemas/application.schema.json",
+                DocumentCardinality.Singleton
+            )
             .RegisterModel<Entity>("models/entities/**/*.yaml", "schemas/entity.schema.json")
             .RegisterModel<Enumeration>("models/enums/*.yaml", "schemas/enumeration.schema.json")
 ```
@@ -39,8 +43,15 @@ Two registrations may not share a root type, and one document may not match two 
 
 <!-- example: examples/KitchenSink/KitchenSink.Generator/KitchenSinkGenerator.cs -->
 ```csharp
-            workspace.AddProgrammaticModel(() => new PrimitiveType
-                { Name = name, CSharpType = csharp, IsValueType = isValueType, TypeScriptType = typeScript });
+            workspace.AddProgrammaticModel(() =>
+                new PrimitiveType
+                {
+                    Name = name,
+                    CSharpType = csharp,
+                    IsValueType = isValueType,
+                    TypeScriptType = typeScript,
+                }
+            );
 ```
 
 Embedders can bypass files: `YamlWorkspaceBuilder.Build(sourceIdentity, text)` and `Build(IModelDocumentProvider)` load text the caller supplies (unsaved buffers included), and `BuildFromDirectory(root)` discovers files by pattern.
@@ -140,7 +151,11 @@ public sealed partial class EntityValidator(CSharpNaming naming) : IModelValidat
     public void Validate(Entity entity, ValidationContext context)
     {
         if (!naming.IsPascal(entity.Name))
-            context.Error(entity, "KSK001", $"Entity name '{entity.Name}' must be a PascalCase C# identifier.");
+            context.Error(
+                entity,
+                "KSK001",
+                $"Entity name '{entity.Name}' must be a PascalCase C# identifier."
+            );
 ```
 
 `context.Error`, `Warning` and `Info` take the offending element, so the diagnostic carries its file position. Codes are yours; use your own prefix (the example uses `KSK`). Only errors make a workspace invalid. A validator that throws is reported as `MOD008`.
@@ -158,8 +173,12 @@ The snapshot also carries `Registry` (symbols, scopes, incoming references and c
 
 <!-- example: examples/KitchenSink/KitchenSink.Generator/Validation/Validators.cs -->
 ```csharp
-        var pointsBack = inverse.Target.TryGetValue(out var inverseTarget) && ReferenceEquals(inverseTarget, entity)
-            && inverse.Inverse is not null && inverse.Inverse.TryGetValue(out var backReference) && ReferenceEquals(backReference, relationship)
+        var pointsBack =
+            inverse.Target.TryGetValue(out var inverseTarget)
+            && ReferenceEquals(inverseTarget, entity)
+            && inverse.Inverse is not null
+            && inverse.Inverse.TryGetValue(out var backReference)
+            && ReferenceEquals(backReference, relationship)
             && ReferenceEquals(context.Workspace.GetParent(inverse), target);
 ```
 

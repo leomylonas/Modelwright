@@ -5,8 +5,9 @@ public enum FormatterStage
 {
     /// <summary>Formats the template output before existing enabled bodies are merged.</summary>
     BeforeMerge,
+
     /// <summary>Formats the complete output, including enabled bodies. This is the default registration stage.</summary>
-    AfterMerge
+    AfterMerge,
 }
 
 /// <summary>Identifies a formatter candidate without exposing it as an application write.</summary>
@@ -22,5 +23,9 @@ public interface IGenerationFormatter
     bool AppliesTo(string destinationPath) => true;
 
     /// <summary>Returns formatting changes to the candidate text without writing to the logical destination.</summary>
-    ValueTask<string> FormatAsync(string text, GenerationFormattingContext context, CancellationToken cancellationToken);
+    ValueTask<string> FormatAsync(
+        string text,
+        GenerationFormattingContext context,
+        CancellationToken cancellationToken
+    );
 }

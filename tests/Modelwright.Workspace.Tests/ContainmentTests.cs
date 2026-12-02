@@ -9,7 +9,9 @@ public sealed class ContainmentTests
     [Fact]
     public void ByDefaultModelPropertiesAreContainmentAndReferencesAndScalarsAreNot()
     {
-        var members = MetamodelDescriptor.For(typeof(Owner)).Members.ToDictionary(member => member.Property.Name);
+        var members = MetamodelDescriptor
+            .For(typeof(Owner))
+            .Members.ToDictionary(member => member.Property.Name);
 
         Assert.True(members[nameof(Owner.Parts)].IsContainment);
         Assert.Null(members[nameof(Owner.Parts)].DeclaredContainment);
@@ -24,13 +26,18 @@ public sealed class ContainmentTests
         var first = new Owner("first", [part], null);
         var second = new Owner("second", [], null) { Associated = part };
 
-        var snapshot = new WorkspaceBuilder().AddProgrammaticModel(() => first).AddProgrammaticModel(() => second).Build();
+        var snapshot = new WorkspaceBuilder()
+            .AddProgrammaticModel(() => first)
+            .AddProgrammaticModel(() => second)
+            .Build();
 
         Assert.True(snapshot.IsValid, string.Join("\n", snapshot.Diagnostics));
         Assert.Equal([first, part, second], snapshot.Elements);
         Assert.Same(first, snapshot.GetParent(part));
         Assert.Empty(snapshot.GetChildren(second));
-        var member = MetamodelDescriptor.For(typeof(Owner)).Members.Single(member => member.Property.Name == nameof(Owner.Associated));
+        var member = MetamodelDescriptor
+            .For(typeof(Owner))
+            .Members.Single(member => member.Property.Name == nameof(Owner.Associated));
         Assert.False(member.IsContainment);
         Assert.False(member.DeclaredContainment);
     }
@@ -57,7 +64,8 @@ public sealed class ContainmentTests
         var snapshot = new WorkspaceBuilder()
             .SetContainment<Owner>(nameof(Owner.Parts), false)
             .SetContainment<Owner>(nameof(Owner.Associated), true)
-            .AddProgrammaticModel(() => first).AddProgrammaticModel(() => second)
+            .AddProgrammaticModel(() => first)
+            .AddProgrammaticModel(() => second)
             .Build();
 
         Assert.True(snapshot.IsValid, string.Join("\n", snapshot.Diagnostics));
@@ -74,7 +82,8 @@ public sealed class ContainmentTests
 
         var snapshot = new WorkspaceBuilder()
             .SetContainment<Owner>(nameof(Owner.Parts), false)
-            .AddProgrammaticModel(() => first).AddProgrammaticModel(() => second)
+            .AddProgrammaticModel(() => first)
+            .AddProgrammaticModel(() => second)
             .Build();
 
         Assert.True(snapshot.IsValid);
@@ -86,10 +95,16 @@ public sealed class ContainmentTests
     {
         var builder = new WorkspaceBuilder();
 
-        Assert.Throws<ArgumentException>(() => builder.SetContainment<Owner>(nameof(Owner.Favourite), true));
-        Assert.Throws<ArgumentException>(() => builder.SetContainment<Owner>(nameof(Owner.Title), true));
+        Assert.Throws<ArgumentException>(() =>
+            builder.SetContainment<Owner>(nameof(Owner.Favourite), true)
+        );
+        Assert.Throws<ArgumentException>(() =>
+            builder.SetContainment<Owner>(nameof(Owner.Title), true)
+        );
         Assert.Throws<ArgumentException>(() => builder.SetContainment<Owner>("Missing", true));
-        Assert.Throws<InvalidOperationException>(() => MetamodelDescriptor.For(typeof(InvalidDeclaration)));
+        Assert.Throws<InvalidOperationException>(() =>
+            MetamodelDescriptor.For(typeof(InvalidDeclaration))
+        );
     }
 
     [Fact]
@@ -98,15 +113,23 @@ public sealed class ContainmentTests
         var builder = new WorkspaceBuilder().SetContainment<Owner>(nameof(Owner.Parts), false);
 
         builder.SetContainment<Owner>(nameof(Owner.Parts), false);
-        Assert.Throws<InvalidOperationException>(() => builder.SetContainment<Owner>(nameof(Owner.Parts), true));
+        Assert.Throws<InvalidOperationException>(() =>
+            builder.SetContainment<Owner>(nameof(Owner.Parts), true)
+        );
     }
 
     [Fact]
     public void ContainmentDeclarationsDoNotChangeTheYamlContractOrSchema()
     {
-        var builder = new YamlWorkspaceBuilder().RegisterModel<Owner>("owner.yaml", "schemas/owner.json");
+        var builder = new YamlWorkspaceBuilder().RegisterModel<Owner>(
+            "owner.yaml",
+            "schemas/owner.json"
+        );
 
-        var snapshot = builder.Build("owner.yaml", "title: Bag\nfavourite: null\nassociated:\n  name: Link\nparts:\n  - name: One\n");
+        var snapshot = builder.Build(
+            "owner.yaml",
+            "title: Bag\nfavourite: null\nassociated:\n  name: Link\nparts:\n  - name: One\n"
+        );
 
         Assert.True(snapshot.IsValid, string.Join("\n", snapshot.Diagnostics));
         var owner = Assert.Single(snapshot.GetRoots<Owner>());
@@ -128,8 +151,11 @@ public sealed class ContainmentTests
         public Part? Associated { get; init; }
     }
 
-    private sealed class SpecialOwner(string title, IReadOnlyList<Part> parts, ModelReference<Part>? favourite)
-        : Owner(title, parts, favourite);
+    private sealed class SpecialOwner(
+        string title,
+        IReadOnlyList<Part> parts,
+        ModelReference<Part>? favourite
+    ) : Owner(title, parts, favourite);
 
     private sealed record Part([property: ModelIdentifier] string Name);
 

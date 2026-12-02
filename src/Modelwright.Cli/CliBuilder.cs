@@ -31,7 +31,11 @@ public sealed class CliBuilder
     public IServiceCollection Services => Yaml.Workspace.Services;
 
     /// <summary>Registers a root type with a document discovery pattern and schema destination.</summary>
-    public CliBuilder RegisterModel<T>(string pattern, string schemaPath, DocumentCardinality cardinality = DocumentCardinality.Collection)
+    public CliBuilder RegisterModel<T>(
+        string pattern,
+        string schemaPath,
+        DocumentCardinality cardinality = DocumentCardinality.Collection
+    )
         where T : class
     {
         Yaml.RegisterModel<T>(pattern, schemaPath, cardinality);
@@ -39,21 +43,27 @@ public sealed class CliBuilder
     }
 
     /// <summary>Runs a DI-resolved validator on every element assignable to <typeparamref name="T"/>.</summary>
-    public CliBuilder AddValidator<T, TValidator>() where T : class where TValidator : class, IModelValidator<T>
+    public CliBuilder AddValidator<T, TValidator>()
+        where T : class
+        where TValidator : class, IModelValidator<T>
     {
         Yaml.Workspace.AddValidator<T, TValidator>();
         return this;
     }
 
     /// <summary>Runs a DI-resolved validator once per workspace build.</summary>
-    public CliBuilder AddWorkspaceValidator<TValidator>() where TValidator : class, IWorkspaceValidator
+    public CliBuilder AddWorkspaceValidator<TValidator>()
+        where TValidator : class, IWorkspaceValidator
     {
         Yaml.Workspace.AddWorkspaceValidator<TValidator>();
         return this;
     }
 
     /// <summary>Registers a transformation that emits text outputs from the validated workspace, run in registration order.</summary>
-    public CliBuilder AddTransformation(string name, Action<WorkspaceSnapshot, GenerationEmissionContext> transformation)
+    public CliBuilder AddTransformation(
+        string name,
+        Action<WorkspaceSnapshot, GenerationEmissionContext> transformation
+    )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(transformation);
@@ -62,7 +72,10 @@ public sealed class CliBuilder
     }
 
     /// <summary>Registers a formatter applied while planning, in registration order within its stage.</summary>
-    public CliBuilder AddFormatter(IGenerationFormatter formatter, FormatterStage stage = FormatterStage.AfterMerge)
+    public CliBuilder AddFormatter(
+        IGenerationFormatter formatter,
+        FormatterStage stage = FormatterStage.AfterMerge
+    )
     {
         ArgumentNullException.ThrowIfNull(formatter);
         generation.Formatters.Add((formatter, stage));

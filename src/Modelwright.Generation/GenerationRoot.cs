@@ -7,7 +7,10 @@ public static class GenerationRoot
     public static string Resolve(string? commandLineRoot = null, string? defaultRoot = null)
     {
         var workingDirectory = Directory.GetCurrentDirectory();
-        var root = Path.GetFullPath(commandLineRoot ?? defaultRoot ?? workingDirectory, workingDirectory);
+        var root = Path.GetFullPath(
+            commandLineRoot ?? defaultRoot ?? workingDirectory,
+            workingDirectory
+        );
         return ResolveDirectories(root, remainingLinks: 40);
     }
 
@@ -15,7 +18,12 @@ public static class GenerationRoot
     {
         var current = Path.GetPathRoot(path)!;
         var rest = path[current.Length..];
-        foreach (var segment in rest.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        foreach (
+            var segment in rest.Split(
+                Path.DirectorySeparatorChar,
+                StringSplitOptions.RemoveEmptyEntries
+            )
+        )
         {
             current = Path.Combine(current, segment);
             var attributes = GenerationFileSystem.GetAttributesIfPresent(current);
@@ -24,7 +32,10 @@ public static class GenerationRoot
 
             if (attributes.Value.HasFlag(FileAttributes.ReparsePoint))
             {
-                var target = remainingLinks > 0 ? Directory.ResolveLinkTarget(current, returnFinalTarget: false) : null;
+                var target =
+                    remainingLinks > 0
+                        ? Directory.ResolveLinkTarget(current, returnFinalTarget: false)
+                        : null;
                 if (target is null)
                     throw new IOException($"Cannot resolve generation root link '{current}'.");
                 current = ResolveDirectories(target.FullName, --remainingLinks);

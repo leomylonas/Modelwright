@@ -6,7 +6,11 @@ public sealed class ValidationContext
     private List<Diagnostic>? diagnostics;
     private Dictionary<object, string>? identifiers;
 
-    internal ValidationContext(WorkspaceSnapshot workspace, IServiceProvider services, CancellationToken cancellationToken)
+    internal ValidationContext(
+        WorkspaceSnapshot workspace,
+        IServiceProvider services,
+        CancellationToken cancellationToken
+    )
     {
         Workspace = workspace;
         Services = services;
@@ -29,11 +33,25 @@ public sealed class ValidationContext
     public void Report(Diagnostic diagnostic) => (diagnostics ??= []).Add(diagnostic);
 
     /// <summary>Reports a diagnostic using the element's source location and default identifier, if known.</summary>
-    public void Report(object element, string code, DiagnosticSeverity severity, string message, string? identifier = null)
+    public void Report(
+        object element,
+        string code,
+        DiagnosticSeverity severity,
+        string message,
+        string? identifier = null
+    )
     {
         var location = SourceMap.GetLocation(element);
-        Report(new(code, severity, message, location?.Range, location?.Path,
-            identifier ?? Describe(element, location)));
+        Report(
+            new(
+                code,
+                severity,
+                message,
+                location?.Range,
+                location?.Path,
+                identifier ?? Describe(element, location)
+            )
+        );
     }
 
     /// <summary>Reports an informational diagnostic for an element.</summary>

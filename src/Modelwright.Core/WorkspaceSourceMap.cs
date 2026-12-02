@@ -7,7 +7,11 @@ namespace Modelwright.Core;
 /// <param name="Path">The source document path.</param>
 /// <param name="Range">The source range.</param>
 /// <param name="SemanticPath">The position in the model document, if known.</param>
-public readonly record struct SourceLocation(string Path, SourceRange Range, string? SemanticPath = null);
+public readonly record struct SourceLocation(
+    string Path,
+    SourceRange Range,
+    string? SemanticPath = null
+);
 
 /// <summary>The locations of a property name and its value.</summary>
 /// <param name="Key">The location of the property name.</param>
@@ -27,10 +31,14 @@ public sealed class WorkspaceSourceMap
     private readonly IReadOnlyDictionary<object, Dictionary<string, SourceMemberEntry>>? members;
 
     // Source capture supplies its completed, reference-identity map; it is not mutated after publication.
-    internal WorkspaceSourceMap(IReadOnlyDictionary<object, SourceLocation>? elements) => this.elements = elements;
+    internal WorkspaceSourceMap(IReadOnlyDictionary<object, SourceLocation>? elements) =>
+        this.elements = elements;
 
-    internal WorkspaceSourceMap(IReadOnlyDictionary<object, SourceLocation> elements,
-        IReadOnlyDictionary<object, Dictionary<string, SourceMemberEntry>> members) : this(elements) => this.members = members;
+    internal WorkspaceSourceMap(
+        IReadOnlyDictionary<object, SourceLocation> elements,
+        IReadOnlyDictionary<object, Dictionary<string, SourceMemberEntry>> members
+    )
+        : this(elements) => this.members = members;
 
     /// <summary>Gets the source location for this exact instance, if known.</summary>
     public SourceLocation? GetLocation(object element) =>
@@ -54,17 +62,27 @@ public sealed class WorkspaceSourceMap
     public SourceLocation? GetOccurrenceLocation(ReferenceOccurrence occurrence)
     {
         ArgumentNullException.ThrowIfNull(occurrence);
-        return GetReferenceLocation(occurrence.Owner, occurrence.Member, new(occurrence.ItemIndex, occurrence.ItemKey),
-            occurrence.NestedItemPath);
+        return GetReferenceLocation(
+            occurrence.Owner,
+            occurrence.Member,
+            new(occurrence.ItemIndex, occurrence.ItemKey),
+            occurrence.NestedItemPath
+        );
     }
 
-    internal SourceLocation? GetReferenceLocation(object owner, PropertyInfo member, ReferenceItem item,
-        ImmutableArray<ReferenceItem> nestedItemPath)
+    internal SourceLocation? GetReferenceLocation(
+        object owner,
+        PropertyInfo member,
+        ReferenceItem item,
+        ImmutableArray<ReferenceItem> nestedItemPath
+    )
     {
         if (Find(owner, member.Name) is not { } entry)
             return null;
         if (nestedItemPath.IsDefaultOrEmpty)
-            return item.Index is null && item.Key is null ? entry.Value : entry.Items?.Get(item)?.Location;
+            return item.Index is null && item.Key is null
+                ? entry.Value
+                : entry.Items?.Get(item)?.Location;
 
         var current = new SourceItemEntry(entry.Value, entry.Items);
         foreach (var position in nestedItemPath)
@@ -77,5 +95,9 @@ public sealed class WorkspaceSourceMap
     }
 
     private SourceMemberEntry? Find(object owner, string member) =>
-        members is not null && members.TryGetValue(owner, out var owned) && owned.TryGetValue(member, out var entry) ? entry : null;
+        members is not null
+        && members.TryGetValue(owner, out var owned)
+        && owned.TryGetValue(member, out var entry)
+            ? entry
+            : null;
 }

@@ -15,4 +15,5 @@ public sealed record ProtectedRegion(
     Range Opening,
     Range Body,
     Range Closing,
-    Range EnabledToken);
+    Range EnabledToken
+);

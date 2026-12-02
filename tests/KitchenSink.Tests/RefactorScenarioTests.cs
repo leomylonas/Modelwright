@@ -10,18 +10,28 @@ public sealed class RefactorScenarioTests
     private const string CustomFields = "{/* Postal code lookup goes here. */}";
 
     /// <summary>Enables the JSX region of a form and gives it a custom body.</summary>
-    private static string Customised(string form) => form
-        .Replace("<protected id=\"extra-fields\" enabled=\"false\">", "<protected id=\"extra-fields\" enabled=\"true\">")
-        .Replace("{/* Add custom fields here. */}", CustomFields);
+    private static string Customised(string form) =>
+        form.Replace(
+                "<protected id=\"extra-fields\" enabled=\"false\">",
+                "<protected id=\"extra-fields\" enabled=\"true\">"
+            )
+            .Replace("{/* Add custom fields here. */}", CustomFields);
 
     private static void RenameAddress(ExampleCopy copy, bool keepKey)
     {
-        var address = copy.Read("models/entities/crm/Address.yaml").Replace("name: Address\n", "name: PostalAddress\n");
+        var address = copy.Read("models/entities/crm/Address.yaml")
+            .Replace("name: Address\n", "name: PostalAddress\n");
         if (!keepKey)
-            address = string.Join('\n', address.Split('\n').Where(line => !line.StartsWith("key:")));
+            address = string.Join(
+                '\n',
+                address.Split('\n').Where(line => !line.StartsWith("key:"))
+            );
         copy.Write("models/entities/crm/Address.yaml", address);
-        copy.Write("models/entities/crm/Customer.yaml",
-            copy.Read("models/entities/crm/Customer.yaml").Replace("type: Address\n", "type: PostalAddress\n"));
+        copy.Write(
+            "models/entities/crm/Customer.yaml",
+            copy.Read("models/entities/crm/Customer.yaml")
+                .Replace("type: Address\n", "type: PostalAddress\n")
+        );
     }
 
     [Fact]
@@ -35,7 +45,10 @@ public sealed class RefactorScenarioTests
 
         Assert.Equal(0, generate.Code);
         Assert.Contains($"move {AddressForm} -> {PostalAddressForm}", generate.Out);
-        Assert.Contains("move web/src/generated/types/Address.ts -> web/src/generated/types/PostalAddress.ts", generate.Out);
+        Assert.Contains(
+            "move web/src/generated/types/Address.ts -> web/src/generated/types/PostalAddress.ts",
+            generate.Out
+        );
         Assert.DoesNotContain("GEN010", generate.Err);
         Assert.False(File.Exists(copy.Path_(AddressForm)));
         var moved = copy.Read(PostalAddressForm);
@@ -93,8 +106,11 @@ public sealed class RefactorScenarioTests
     private static void RemoveAddress(ExampleCopy copy)
     {
         File.Delete(copy.Path_("models/entities/crm/Address.yaml"));
-        copy.Write("models/entities/crm/Customer.yaml",
-            copy.Read("models/entities/crm/Customer.yaml").Replace("  - name: billingAddress\n    type: Address\n", ""));
+        copy.Write(
+            "models/entities/crm/Customer.yaml",
+            copy.Read("models/entities/crm/Customer.yaml")
+                .Replace("  - name: billingAddress\n    type: Address\n", "")
+        );
     }
 
     [Fact]
@@ -134,15 +150,25 @@ public sealed class RefactorScenarioTests
 
     /// <summary>Makes every Address property optional, so its form no longer has a validate region.</summary>
     private static void DropRequiredFromAddress(ExampleCopy copy) =>
-        copy.Write("models/entities/crm/Address.yaml", copy.Read("models/entities/crm/Address.yaml").Replace("    required: true\n", ""));
+        copy.Write(
+            "models/entities/crm/Address.yaml",
+            copy.Read("models/entities/crm/Address.yaml").Replace("    required: true\n", "")
+        );
 
     [Fact]
     public void Removing_an_enabled_region_warns_and_removing_a_disabled_one_is_silent()
     {
         using var enabled = new ExampleCopy();
-        enabled.Write(AddressForm, enabled.Read(AddressForm)
-            .Replace("<protected id=\"validate\" enabled=\"false\">", "<protected id=\"validate\" enabled=\"true\">")
-            .Replace("  return errors;", "  return errors.slice(0, 1);"));
+        enabled.Write(
+            AddressForm,
+            enabled
+                .Read(AddressForm)
+                .Replace(
+                    "<protected id=\"validate\" enabled=\"false\">",
+                    "<protected id=\"validate\" enabled=\"true\">"
+                )
+                .Replace("  return errors;", "  return errors.slice(0, 1);")
+        );
         DropRequiredFromAddress(enabled);
         using var disabled = new ExampleCopy();
         DropRequiredFromAddress(disabled);
@@ -186,7 +212,14 @@ public sealed class RefactorScenarioTests
         using var copy = new ExampleCopy();
         copy.Write(OrderForm, Customised(copy.Read(OrderForm)));
         Assert.Equal(0, copy.Run("check").Code);
-        copy.Write(OrderForm, copy.Read(OrderForm).Replace("<protected id=\"extra-fields\" enabled=\"true\">", "<protected id=\"extra-fields\" enabled=\"false\">"));
+        copy.Write(
+            OrderForm,
+            copy.Read(OrderForm)
+                .Replace(
+                    "<protected id=\"extra-fields\" enabled=\"true\">",
+                    "<protected id=\"extra-fields\" enabled=\"false\">"
+                )
+        );
 
         var generate = copy.Run("generate");
 
@@ -202,7 +235,10 @@ public sealed class RefactorScenarioTests
         using var copy = new ExampleCopy();
         const string orderLineForm = "web/src/generated/components/OrderLineForm.tsx";
         copy.Write(orderLineForm, Customised(copy.Read(orderLineForm)));
-        copy.Write("models/entities/sales/OrderLine.yaml", copy.Read("models/entities/sales/OrderLine.yaml") + "  - name: note\n    type: string\n");
+        copy.Write(
+            "models/entities/sales/OrderLine.yaml",
+            copy.Read("models/entities/sales/OrderLine.yaml") + "  - name: note\n    type: string\n"
+        );
 
         var generate = copy.Run("generate");
 
@@ -259,7 +295,10 @@ public sealed class RefactorScenarioTests
         var generate = copy.Run("generate");
 
         Assert.Equal(0, generate.Code);
-        Assert.Contains("27 outputs (0 created, 0 updated, 0 moved, 27 unchanged), 0 schemas changed, manifest unchanged, 0 deleted", generate.Out);
+        Assert.Contains(
+            "27 outputs (0 created, 0 updated, 0 moved, 27 unchanged), 0 schemas changed, manifest unchanged, 0 deleted",
+            generate.Out
+        );
         Assert.Equal(before, copy.Snapshot());
     }
 

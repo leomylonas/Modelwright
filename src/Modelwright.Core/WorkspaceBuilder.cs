@@ -23,14 +23,16 @@ public sealed class WorkspaceBuilder
     }
 
     /// <summary>Runs a DI-resolved validator once per workspace build.</summary>
-    public WorkspaceBuilder AddWorkspaceValidator<TValidator>() where TValidator : class, IWorkspaceValidator
+    public WorkspaceBuilder AddWorkspaceValidator<TValidator>()
+        where TValidator : class, IWorkspaceValidator
     {
         validators.AddWorkspace<TValidator>(Services);
         return this;
     }
 
     /// <summary>Registers a factory that supplies a fresh root and its contained models on each build.</summary>
-    public WorkspaceBuilder AddProgrammaticModel<T>(Func<T> factory) where T : class
+    public WorkspaceBuilder AddProgrammaticModel<T>(Func<T> factory)
+        where T : class
     {
         ArgumentNullException.ThrowIfNull(factory);
         programmaticFactories.Add(factory);
@@ -38,7 +40,8 @@ public sealed class WorkspaceBuilder
     }
 
     /// <summary>Overrides the identifier for this class and its derived classes. Returning null opts out of primary indexing.</summary>
-    public WorkspaceBuilder SetIdentifier<T>(Func<T, string?> selector) where T : class
+    public WorkspaceBuilder SetIdentifier<T>(Func<T, string?> selector)
+        where T : class
     {
         ArgumentNullException.ThrowIfNull(selector);
         references.SetIdentifier(selector);
@@ -46,33 +49,49 @@ public sealed class WorkspaceBuilder
     }
 
     /// <summary>Overrides whether this class and its derived classes open a scope.</summary>
-    public WorkspaceBuilder SetScope<T>(bool opensScope) where T : class
+    public WorkspaceBuilder SetScope<T>(bool opensScope)
+        where T : class
     {
         references.SetScope(typeof(T), opensScope);
         return this;
     }
 
     /// <summary>Overrides the reference policy of a serialisable property by its CLR name.</summary>
-    public WorkspaceBuilder SetReferencePolicy<T>(string memberName, ReferencePolicy policy) where T : class
+    public WorkspaceBuilder SetReferencePolicy<T>(string memberName, ReferencePolicy policy)
+        where T : class
     {
         if (!Enum.IsDefined(policy))
             throw new ArgumentOutOfRangeException(nameof(policy));
-        var member = MetamodelDescriptor.For(typeof(T)).Members.SingleOrDefault(member =>
-            member.ReferenceTargetType is not null && StringComparer.Ordinal.Equals(member.Property.Name, memberName));
+        var member = MetamodelDescriptor
+            .For(typeof(T))
+            .Members.SingleOrDefault(member =>
+                member.ReferenceTargetType is not null
+                && StringComparer.Ordinal.Equals(member.Property.Name, memberName)
+            );
         if (member is null)
-            throw new ArgumentException($"'{typeof(T)}' has no reference property named '{memberName}'.", nameof(memberName));
+            throw new ArgumentException(
+                $"'{typeof(T)}' has no reference property named '{memberName}'.",
+                nameof(memberName)
+            );
         references.SetPolicy(typeof(T), member.Property, policy);
         return this;
     }
 
     /// <summary>Overrides whether a property is actual containment, taking precedence over <see cref="ModelContainmentAttribute"/>.</summary>
     /// <remarks>Only properties that hold model elements qualify; references and scalar values are never containment.</remarks>
-    public WorkspaceBuilder SetContainment<T>(string memberName, bool isContainment) where T : class
+    public WorkspaceBuilder SetContainment<T>(string memberName, bool isContainment)
+        where T : class
     {
-        var member = MetamodelDescriptor.For(typeof(T)).Members.SingleOrDefault(member =>
-            member.CanContain && StringComparer.Ordinal.Equals(member.Property.Name, memberName));
+        var member = MetamodelDescriptor
+            .For(typeof(T))
+            .Members.SingleOrDefault(member =>
+                member.CanContain && StringComparer.Ordinal.Equals(member.Property.Name, memberName)
+            );
         if (member is null)
-            throw new ArgumentException($"'{typeof(T)}' has no property named '{memberName}' that can hold model elements.", nameof(memberName));
+            throw new ArgumentException(
+                $"'{typeof(T)}' has no property named '{memberName}' that can hold model elements.",
+                nameof(memberName)
+            );
         references.SetContainment(typeof(T), member.Property, isContainment);
         return this;
     }
@@ -87,20 +106,28 @@ public sealed class WorkspaceBuilder
     }
 
     /// <summary>Adds extra identifiers in the enclosing scope of each assignable object, without replacing its primary identifier.</summary>
-    public WorkspaceBuilder AddIndexAliases<T>(Func<T, IEnumerable<string>> selector) where T : class
+    public WorkspaceBuilder AddIndexAliases<T>(Func<T, IEnumerable<string>> selector)
+        where T : class
     {
         ArgumentNullException.ThrowIfNull(selector);
-        return AddIndexStrategy<T>((element, _) => selector(element).Select(static alias => new ModelIndexEntry(alias)));
+        return AddIndexStrategy<T>(
+            (element, _) => selector(element).Select(static alias => new ModelIndexEntry(alias))
+        );
     }
 
     /// <summary>
     /// Adds a deterministic strategy that contributes additional index entries for each assignable element.
     /// The strategy receives the actual type's metamodel descriptor and the element's effective scopes.
     /// </summary>
-    public WorkspaceBuilder AddIndexStrategy<T>(Func<T, ModelIndexContext, IEnumerable<ModelIndexEntry>> strategy) where T : class
+    public WorkspaceBuilder AddIndexStrategy<T>(
+        Func<T, ModelIndexContext, IEnumerable<ModelIndexEntry>> strategy
+    )
+        where T : class
     {
         ArgumentNullException.ThrowIfNull(strategy);
-        references.IndexStrategies.Add((typeof(T), (element, context) => strategy((T)element, context)));
+        references.IndexStrategies.Add(
+            (typeof(T), (element, context) => strategy((T)element, context))
+        );
         return this;
     }
 
@@ -109,7 +136,9 @@ public sealed class WorkspaceBuilder
     /// the registry filters incompatible types and diagnoses wrong-type or ambiguous matches.
     /// Reference occurrences are not yet available during resolution.
     /// </summary>
-    public WorkspaceBuilder SetCustomReferenceResolver(Func<ModelRegistry, ReferenceQuery, IEnumerable<ModelSymbol>> resolver)
+    public WorkspaceBuilder SetCustomReferenceResolver(
+        Func<ModelRegistry, ReferenceQuery, IEnumerable<ModelSymbol>> resolver
+    )
     {
         ArgumentNullException.ThrowIfNull(resolver);
         references.SetCustomResolver(resolver);
@@ -123,17 +152,42 @@ public sealed class WorkspaceBuilder
     public WorkspaceSnapshot Build(CancellationToken cancellationToken) =>
         BuildSnapshot(CreateProgrammaticModels(cancellationToken), cancellationToken);
 
-    internal WorkspaceSnapshot BuildDocuments(List<WorkspaceDocument> documents, List<Diagnostic> diagnostics,
-        WorkspaceSourceMap? sourceMap, CancellationToken cancellationToken, IServiceProvider? services) =>
-        BuildSnapshot(documents.Where(document => document.Root is not null).Select(document => document.Root!)
-            .Concat(CreateProgrammaticModels(cancellationToken)), cancellationToken, documents, diagnostics, sourceMap, services);
+    internal WorkspaceSnapshot BuildDocuments(
+        List<WorkspaceDocument> documents,
+        List<Diagnostic> diagnostics,
+        WorkspaceSourceMap? sourceMap,
+        CancellationToken cancellationToken,
+        IServiceProvider? services
+    ) =>
+        BuildSnapshot(
+            documents
+                .Where(document => document.Root is not null)
+                .Select(document => document.Root!)
+                .Concat(CreateProgrammaticModels(cancellationToken)),
+            cancellationToken,
+            documents,
+            diagnostics,
+            sourceMap,
+            services
+        );
 
-    private WorkspaceSnapshot BuildSnapshot(IEnumerable<object> candidates, CancellationToken cancellationToken,
-        List<WorkspaceDocument>? documents = null, List<Diagnostic>? documentDiagnostics = null,
-        WorkspaceSourceMap? sourceMap = null, IServiceProvider? services = null)
+    private WorkspaceSnapshot BuildSnapshot(
+        IEnumerable<object> candidates,
+        CancellationToken cancellationToken,
+        List<WorkspaceDocument>? documents = null,
+        List<Diagnostic>? documentDiagnostics = null,
+        WorkspaceSourceMap? sourceMap = null,
+        IServiceProvider? services = null
+    )
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var workspace = new WorkspaceSnapshot(candidates, references, sourceMap, documents, documentDiagnostics);
+        var workspace = new WorkspaceSnapshot(
+            candidates,
+            references,
+            sourceMap,
+            documents,
+            documentDiagnostics
+        );
         validators.Run(workspace, Services, cancellationToken, services);
         cancellationToken.ThrowIfCancellationRequested();
         return workspace;
@@ -144,7 +198,10 @@ public sealed class WorkspaceBuilder
         foreach (var factory in programmaticFactories)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var root = factory() ?? throw new InvalidOperationException("A programmatic model factory returned null.");
+            var root = factory()
+                ?? throw new InvalidOperationException(
+                    "A programmatic model factory returned null."
+                );
             yield return root;
         }
     }

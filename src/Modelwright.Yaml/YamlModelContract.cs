@@ -5,7 +5,6 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Schema;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
-
 using Modelwright.Core;
 
 namespace Modelwright.Yaml;
@@ -26,40 +25,75 @@ internal static class YamlModelContract
             RespectNullableAnnotations = true,
             RespectRequiredConstructorParameters = true,
             UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-            TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { RestrictModelProperties } },
-            Converters = { new ModelReferenceConverterFactory(), new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) }
+            TypeInfoResolver = new DefaultJsonTypeInfoResolver
+            {
+                Modifiers = { RestrictModelProperties },
+            },
+            Converters =
+            {
+                new ModelReferenceConverterFactory(),
+                new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
+            },
         };
         options.MakeReadOnly();
         return options;
     }
 
     internal static Member GetMember(JsonTypeInfo contract, string key) =>
-        Members.GetOrAdd(contract.Type, _ =>
-        {
-            var nullability = new NullabilityInfoContext();
-            return contract.Properties.ToDictionary(property => property.Name, property =>
-                new Member(property.PropertyType, property.AttributeProvider is PropertyInfo clrProperty
-                    ? nullability.Create(clrProperty)
-                    : null), StringComparer.Ordinal);
-        }).GetValueOrDefault(key);
+        Members
+            .GetOrAdd(contract.Type, _ =>
+            {
+                var nullability = new NullabilityInfoContext();
+                return contract.Properties.ToDictionary(
+                    property => property.Name,
+                    property => new Member(
+                        property.PropertyType,
+                        property.AttributeProvider is PropertyInfo clrProperty
+                            ? nullability.Create(clrProperty)
+                            : null
+                    ),
+                    StringComparer.Ordinal
+                );
+            })
+            .GetValueOrDefault(key);
 
     internal static NullabilityInfo? GetItemNullability(NullabilityInfo? nullability) =>
-        nullability?.ElementType ?? (nullability?.GenericTypeArguments.Length > 0 ? nullability.GenericTypeArguments[^1] : null);
+        nullability?.ElementType
+        ?? (
+            nullability?.GenericTypeArguments.Length > 0
+                ? nullability.GenericTypeArguments[^1]
+                : null
+        );
 
     internal static bool MatchesEnumSpelling(Type type, string name) =>
-        Enums.GetOrAdd(type, static type =>
-        {
-            // Use the native string-enum converter's schema names, including explicit member names.
-            var schema = Options.GetJsonSchemaAsNode(type);
-            return new(schema is JsonObject obj && obj["enum"] is JsonArray names
-                ? names.Select(name => name!.GetValue<string>()).ToHashSet(StringComparer.Ordinal)
-                : null);
-        }).Names?.Contains(name) ?? true;
+        Enums
+            .GetOrAdd(type, static type =>
+            {
+                // Use the native string-enum converter's schema names, including explicit member names.
+                var schema = Options.GetJsonSchemaAsNode(type);
+                return new(
+                    schema is JsonObject obj && obj["enum"] is JsonArray names
+                        ? names
+                            .Select(name => name!.GetValue<string>())
+                            .ToHashSet(StringComparer.Ordinal)
+                        : null
+                );
+            })
+            .Names?.Contains(name)
+        ?? true;
 
     internal static Func<string, object> GetDictionaryKeyReader(Type type) =>
-        DictionaryKeys.GetOrAdd(type, static type => type == typeof(string) ? static key => key
-            : typeof(YamlModelContract).GetMethod(nameof(ReadDictionaryKey), BindingFlags.Static | BindingFlags.NonPublic)!
-                .MakeGenericMethod(type).CreateDelegate<Func<string, object>>());
+        DictionaryKeys.GetOrAdd(type, static type =>
+            type == typeof(string)
+                ? static key => key
+                : typeof(YamlModelContract)
+                    .GetMethod(
+                        nameof(ReadDictionaryKey),
+                        BindingFlags.Static | BindingFlags.NonPublic
+                    )!
+                    .MakeGenericMethod(type)
+                    .CreateDelegate<Func<string, object>>()
+        );
 
     private static object ReadDictionaryKey<TKey>(string name)
     {
@@ -86,9 +120,14 @@ internal static class YamlModelContract
         for (var i = contract.Properties.Count - 1; i >= 0; i--)
         {
             var property = contract.Properties[i];
-            if (property.IsExtensionData || property.AttributeProvider is not PropertyInfo clrProperty
-                || !members.Any(member => member.Property.DeclaringType == clrProperty.DeclaringType
-                    && member.Property.HasSameMetadataDefinitionAs(clrProperty)))
+            if (
+                property.IsExtensionData
+                || property.AttributeProvider is not PropertyInfo clrProperty
+                || !members.Any(member =>
+                    member.Property.DeclaringType == clrProperty.DeclaringType
+                    && member.Property.HasSameMetadataDefinitionAs(clrProperty)
+                )
+            )
                 contract.Properties.RemoveAt(i);
         }
     }
@@ -102,20 +141,40 @@ internal static class YamlModelContract
         public override bool CanConvert(Type typeToConvert) =>
             MetamodelDescriptor.GetReferenceTarget(typeToConvert) is not null;
 
-        public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options) =>
-            (JsonConverter)Activator.CreateInstance(typeof(ModelReferenceConverter<>).MakeGenericType(typeToConvert.GenericTypeArguments))!;
+        public override JsonConverter CreateConverter(
+            Type typeToConvert,
+            JsonSerializerOptions options
+        ) =>
+            (JsonConverter)
+                Activator.CreateInstance(
+                    typeof(ModelReferenceConverter<>).MakeGenericType(
+                        typeToConvert.GenericTypeArguments
+                    )
+                )!;
     }
 
-    private sealed class ModelReferenceConverter<T> : JsonConverter<ModelReference<T>> where T : class
+    private sealed class ModelReferenceConverter<T> : JsonConverter<ModelReference<T>>
+        where T : class
     {
-        public override ModelReference<T> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        public override ModelReference<T> Read(
+            ref Utf8JsonReader reader,
+            Type typeToConvert,
+            JsonSerializerOptions options
+        )
         {
-            if (reader.TokenType != JsonTokenType.String || reader.GetString() is not { } identifier || string.IsNullOrWhiteSpace(identifier))
+            if (
+                reader.TokenType != JsonTokenType.String
+                || reader.GetString() is not { } identifier
+                || string.IsNullOrWhiteSpace(identifier)
+            )
                 throw new JsonException("A model reference must be a nonempty string identifier.");
             return new(identifier);
         }
 
-        public override void Write(Utf8JsonWriter writer, ModelReference<T> value, JsonSerializerOptions options) =>
-            writer.WriteStringValue(value.Identifier);
+        public override void Write(
+            Utf8JsonWriter writer,
+            ModelReference<T> value,
+            JsonSerializerOptions options
+        ) => writer.WriteStringValue(value.Identifier);
     }
 }

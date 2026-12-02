@@ -10,14 +10,23 @@ public class WorkspaceTests
     public void NavigatesProgrammaticModelsThroughAssignableTypes()
     {
         var snapshot = new WorkspaceBuilder()
-            .AddProgrammaticModel(() => new Tree("root", [new Tree("branch", [new Leaf("leaf")]), new Leaf("sibling")]))
+            .AddProgrammaticModel(() =>
+                new Tree("root", [new Tree("branch", [new Leaf("leaf")]), new Leaf("sibling")])
+            )
             .Build();
 
         Assert.True(snapshot.IsValid);
         var root = Assert.Single(snapshot.GetRoots<Tree>());
         Assert.Same(root, Assert.Single(snapshot.GetRoots<Model>()));
-        Assert.Equal(["root", "branch", "leaf", "sibling"], snapshot.GetAll<Model>().Select(model => model.Name));
-        Assert.Collection(snapshot.GetChildren(root), child => Assert.Same(root.Items[0], child), child => Assert.Same(root.Items[1], child));
+        Assert.Equal(
+            ["root", "branch", "leaf", "sibling"],
+            snapshot.GetAll<Model>().Select(model => model.Name)
+        );
+        Assert.Collection(
+            snapshot.GetChildren(root),
+            child => Assert.Same(root.Items[0], child),
+            child => Assert.Same(root.Items[1], child)
+        );
 
         var branch = Assert.IsType<Tree>(root.Items[0]);
         var leaf = Assert.Single(branch.Items);
@@ -25,9 +34,16 @@ public class WorkspaceTests
         Assert.Null(snapshot.GetParent(root));
         Assert.Same(root, snapshot.GetRoot(root));
         Assert.Same(root, snapshot.GetRoot(leaf));
-        Assert.Collection(snapshot.GetAncestors(leaf), ancestor => Assert.Same(branch, ancestor), ancestor => Assert.Same(root, ancestor));
+        Assert.Collection(
+            snapshot.GetAncestors(leaf),
+            ancestor => Assert.Same(branch, ancestor),
+            ancestor => Assert.Same(root, ancestor)
+        );
         Assert.Same(branch, Assert.Single(snapshot.GetDescendants<Tree>(root)));
-        Assert.Equal(["leaf", "sibling"], snapshot.GetDescendants<Leaf>(root).Select(model => model.Name));
+        Assert.Equal(
+            ["leaf", "sibling"],
+            snapshot.GetDescendants<Leaf>(root).Select(model => model.Name)
+        );
     }
 
     [Fact]
@@ -41,7 +57,10 @@ public class WorkspaceTests
             .Build();
 
         Assert.False(snapshot.IsValid);
-        Assert.Equal(("MOD004", DiagnosticSeverity.Error), Describe(Assert.Single(snapshot.Diagnostics)));
+        Assert.Equal(
+            ("MOD004", DiagnosticSeverity.Error),
+            Describe(Assert.Single(snapshot.Diagnostics))
+        );
         Assert.Equal(["outer", "nested"], snapshot.GetRoots<Model>().Select(model => model.Name));
         Assert.Null(snapshot.GetParent(nested));
         Assert.Same(nested, snapshot.GetRoot(nested));
@@ -60,9 +79,11 @@ public class WorkspaceTests
             .Build();
 
         Assert.True(snapshot.IsValid);
-        Assert.Collection(snapshot.GetAll<Leaf>(),
+        Assert.Collection(
+            snapshot.GetAll<Leaf>(),
             leaf => Assert.Same(left.Items[0], leaf),
-            leaf => Assert.Same(right.Items[0], leaf));
+            leaf => Assert.Same(right.Items[0], leaf)
+        );
         Assert.Same(left, snapshot.GetParent(left.Items[0]));
         Assert.Same(right, snapshot.GetParent(right.Items[0]));
         Assert.Null(snapshot.GetParent(new Leaf("same")));
@@ -83,7 +104,11 @@ public class WorkspaceTests
         Assert.True(snapshot.IsValid);
         Assert.Same(target, link.Value);
         Assert.Empty(snapshot.GetChildren(source));
-        Assert.Collection(snapshot.Elements, element => Assert.Same(source, element), element => Assert.Same(target, element));
+        Assert.Collection(
+            snapshot.Elements,
+            element => Assert.Same(source, element),
+            element => Assert.Same(target, element)
+        );
     }
 
     [Fact]
@@ -102,7 +127,8 @@ public class WorkspaceTests
             .Build();
 
         Assert.False(snapshot.IsValid);
-        Assert.Collection(snapshot.Diagnostics,
+        Assert.Collection(
+            snapshot.Diagnostics,
             cycle =>
             {
                 Assert.Equal(("MOD004", DiagnosticSeverity.Error), Describe(cycle));
@@ -112,7 +138,8 @@ public class WorkspaceTests
             {
                 Assert.Equal(("MOD004", DiagnosticSeverity.Error), Describe(multipleParents));
                 Assert.Contains("already contained", multipleParents.Message);
-            });
+            }
+        );
         Assert.Same(left, snapshot.GetParent(shared));
         Assert.Empty(snapshot.GetChildren(right));
         Assert.Same(cyclic.Child, Assert.Single(snapshot.GetDescendants(cyclic)));
@@ -122,13 +149,12 @@ public class WorkspaceTests
     public void RebuildingUsesFreshModelsAndDoesNotCarryDiagnosticsForward()
     {
         var cycle = true;
-        var builder = new WorkspaceBuilder()
-            .AddProgrammaticModel(() =>
-            {
-                var root = new Mutable("root");
-                root.Child = cycle ? root : new Leaf("leaf");
-                return root;
-            });
+        var builder = new WorkspaceBuilder().AddProgrammaticModel(() =>
+        {
+            var root = new Mutable("root");
+            root.Child = cycle ? root : new Leaf("leaf");
+            return root;
+        });
 
         var first = builder.Build();
         cycle = false;
@@ -148,31 +174,53 @@ public class WorkspaceTests
     public void DiagnosticOrderDoesNotDependOnReportingOrder()
     {
         var laterPath = new Diagnostic("MOD001", DiagnosticSeverity.Error, "At z", Path: "z.yaml");
-        var firstLine = new Diagnostic("MOD003", DiagnosticSeverity.Error, "At first line",
-            new(new(0, 7), new(0, 9)), "Z.yaml");
-        var nextLine = new Diagnostic("MOD001", DiagnosticSeverity.Error, "At next line",
-            new(new(1, 0), new(1, 3)), "Z.yaml");
+        var firstLine = new Diagnostic(
+            "MOD003",
+            DiagnosticSeverity.Error,
+            "At first line",
+            new(new(0, 7), new(0, 9)),
+            "Z.yaml"
+        );
+        var nextLine = new Diagnostic(
+            "MOD001",
+            DiagnosticSeverity.Error,
+            "At next line",
+            new(new(1, 0), new(1, 3)),
+            "Z.yaml"
+        );
 
-        Assert.Equal([firstLine, nextLine, laterPath], Diagnostic.Sorted([laterPath, nextLine, firstLine]));
-        Assert.Equal([firstLine, nextLine, laterPath], Diagnostic.Sorted([nextLine, firstLine, laterPath]));
+        Assert.Equal(
+            [firstLine, nextLine, laterPath],
+            Diagnostic.Sorted([laterPath, nextLine, firstLine])
+        );
+        Assert.Equal(
+            [firstLine, nextLine, laterPath],
+            Diagnostic.Sorted([nextLine, firstLine, laterPath])
+        );
     }
 
     private static (string Code, DiagnosticSeverity Severity) Describe(Diagnostic diagnostic) =>
         (diagnostic.Code, diagnostic.Severity);
 
     private abstract record Model(string Name);
+
     private sealed record Tree(string Name, IReadOnlyList<Model> Items) : Model(Name);
+
     private sealed record Leaf(string Name) : Model(Name);
-    private sealed record ReferenceTarget([property: ModelIdentifier] string Identifier) : Model(Identifier);
+
+    private sealed record ReferenceTarget([property: ModelIdentifier] string Identifier)
+        : Model(Identifier);
 
     private sealed record Mutable(string Name) : Model(Name)
     {
         public Model? Child { get; set; }
     }
 
-    private sealed record Linked(string Name, ModelReference<Model> Link, IList<object> OtherLinks) : Model(Name)
+    private sealed record Linked(string Name, ModelReference<Model> Link, IList<object> OtherLinks)
+        : Model(Name)
     {
-        public Model Computed => throw new InvalidOperationException("Computed property was visited.");
+        public Model Computed =>
+            throw new InvalidOperationException("Computed property was visited.");
 
         [JsonIgnore]
         public Model Ignored

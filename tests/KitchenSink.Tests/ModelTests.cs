@@ -1,6 +1,6 @@
 using KitchenSink.Generator;
-using Modelwright.Core;
 using KitchenSink.Generator.Metamodel;
+using Modelwright.Core;
 using Xunit;
 
 namespace KitchenSink.Tests;
@@ -8,7 +8,9 @@ namespace KitchenSink.Tests;
 public sealed class ModelTests
 {
     private static WorkspaceSnapshot Load(ExampleCopy copy) =>
-        KitchenSinkGenerator.CreateBuilder(KitchenSink.Generator.Formatting.FormattingOptions.None).Yaml.BuildFromDirectory(copy.Root);
+        KitchenSinkGenerator
+            .CreateBuilder(KitchenSink.Generator.Formatting.FormattingOptions.None)
+            .Yaml.BuildFromDirectory(copy.Root);
 
     [Fact]
     public void Split_nested_documents_load_into_one_valid_workspace()
@@ -18,8 +20,14 @@ public sealed class ModelTests
         var workspace = Load(copy);
 
         Assert.True(workspace.IsValid, string.Join("\n", workspace.Diagnostics));
-        Assert.Contains(workspace.Documents, document => document.Identity == "models/application.yaml");
-        Assert.True(workspace.Documents.Count(document => document.Identity.StartsWith("models/entities/", StringComparison.Ordinal)) >= 3);
+        Assert.Contains(workspace.Documents, document =>
+            document.Identity == "models/application.yaml"
+        );
+        Assert.True(
+            workspace.Documents.Count(document =>
+                document.Identity.StartsWith("models/entities/", StringComparison.Ordinal)
+            ) >= 3
+        );
         Assert.NotEmpty(workspace.GetRoots<Enumeration>());
         Assert.Single(workspace.GetRoots<Application>());
         Assert.NotEmpty(workspace.GetAll<Property>());
@@ -31,7 +39,10 @@ public sealed class ModelTests
         using var copy = new ExampleCopy();
         var workspace = Load(copy);
 
-        var kinds = workspace.GetAll<Property>().Select(property => property.Type.Value.GetType()).ToHashSet();
+        var kinds = workspace
+            .GetAll<Property>()
+            .Select(property => property.Type.Value.GetType())
+            .ToHashSet();
 
         Assert.Contains(typeof(PrimitiveType), kinds);
         Assert.Contains(typeof(Enumeration), kinds);
@@ -46,14 +57,26 @@ public sealed class ModelTests
         var workspace = Load(copy);
 
         var entities = workspace.GetRoots<Entity>().ToArray();
-        var sharedNames = entities.SelectMany(entity => entity.Properties).GroupBy(property => property.Name)
-            .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet();
+        var sharedNames = entities
+            .SelectMany(entity => entity.Properties)
+            .GroupBy(property => property.Name)
+            .Where(group => group.Count() > 1)
+            .Select(group => group.Key)
+            .ToHashSet();
 
-        var shared = entities.SelectMany(entity => entity.Indexes.SelectMany(index => index.Properties).Select(reference => (entity, reference)))
-            .Where(pair => sharedNames.Contains(pair.reference.Identifier)).ToArray();
+        var shared = entities
+            .SelectMany(entity =>
+                entity
+                    .Indexes.SelectMany(index => index.Properties)
+                    .Select(reference => (entity, reference))
+            )
+            .Where(pair => sharedNames.Contains(pair.reference.Identifier))
+            .ToArray();
 
         Assert.NotEmpty(shared);
-        Assert.All(shared, pair => Assert.Same(pair.entity, workspace.GetParent(pair.reference.Value)));
+        Assert.All(shared, pair =>
+            Assert.Same(pair.entity, workspace.GetParent(pair.reference.Value))
+        );
     }
 
     [Fact]
@@ -62,7 +85,10 @@ public sealed class ModelTests
         using var copy = new ExampleCopy();
         var workspace = Load(copy);
 
-        var pairs = workspace.GetAll<Relationship>().Where(relationship => relationship.Inverse is not null).ToArray();
+        var pairs = workspace
+            .GetAll<Relationship>()
+            .Where(relationship => relationship.Inverse is not null)
+            .ToArray();
 
         Assert.NotEmpty(pairs);
         foreach (var relationship in pairs)
@@ -71,7 +97,8 @@ public sealed class ModelTests
             Assert.Same(workspace.GetParent(relationship), inverse.Target.Value);
         }
         Assert.Contains(pairs, relationship =>
-            workspace.GetRoot(relationship) != workspace.GetRoot(relationship.Inverse!.Value));
+            workspace.GetRoot(relationship) != workspace.GetRoot(relationship.Inverse!.Value)
+        );
         Assert.Contains(pairs, relationship => relationship.Inverse!.Identifier.Contains('.'));
     }
 
@@ -84,14 +111,22 @@ public sealed class ModelTests
         var application = Assert.Single(workspace.GetRoots<Application>());
 
         Assert.NotEmpty(application.Services);
-        Assert.All(application.Services, service => Assert.Contains(workspace.GetRoots<Entity>(), entity => ReferenceEquals(entity, service.Entity.Value)));
+        Assert.All(application.Services, service =>
+            Assert.Contains(workspace.GetRoots<Entity>(), entity =>
+                ReferenceEquals(entity, service.Entity.Value)
+            )
+        );
     }
 
     [Fact]
     public void Unknown_property_type_is_reported_at_the_scalar_with_its_source_range()
     {
         using var copy = new ExampleCopy();
-        copy.Write("models/entities/crm/Customer.yaml", copy.Read("models/entities/crm/Customer.yaml").Replace("type: CustomerStatus", "type: CustomerStatu", StringComparison.Ordinal));
+        copy.Write(
+            "models/entities/crm/Customer.yaml",
+            copy.Read("models/entities/crm/Customer.yaml")
+                .Replace("type: CustomerStatus", "type: CustomerStatu", StringComparison.Ordinal)
+        );
 
         var workspace = Load(copy);
 
@@ -105,11 +140,17 @@ public sealed class ModelTests
     public void Validators_reject_names_that_are_not_valid_csharp_identifiers()
     {
         using var copy = new ExampleCopy();
-        copy.Write("models/enums/OrderStatus.yaml", copy.Read("models/enums/OrderStatus.yaml").Replace("name: OrderStatus", "name: Order Status"));
+        copy.Write(
+            "models/enums/OrderStatus.yaml",
+            copy.Read("models/enums/OrderStatus.yaml")
+                .Replace("name: OrderStatus", "name: Order Status")
+        );
 
         var workspace = Load(copy);
 
-        Assert.Contains(workspace.Diagnostics, d => d.Code == "KSK001" && d.Severity == DiagnosticSeverity.Error);
+        Assert.Contains(workspace.Diagnostics, d =>
+            d.Code == "KSK001" && d.Severity == DiagnosticSeverity.Error
+        );
     }
 
     [Fact]
@@ -118,23 +159,43 @@ public sealed class ModelTests
         using var copy = new ExampleCopy();
         var text = copy.Read("models/entities/sales/Order.yaml");
         Assert.Contains("inverse: Customer.orders", text);
-        copy.Write("models/entities/sales/Order.yaml", text.Replace("inverse: Customer.orders", "inverse: Customer.referrals"));
+        copy.Write(
+            "models/entities/sales/Order.yaml",
+            text.Replace("inverse: Customer.orders", "inverse: Customer.referrals")
+        );
 
         var workspace = Load(copy);
 
-        Assert.Contains(workspace.Diagnostics, d => d.Code == "MOD006" && d.Severity == DiagnosticSeverity.Error);
+        Assert.Contains(workspace.Diagnostics, d =>
+            d.Code == "MOD006" && d.Severity == DiagnosticSeverity.Error
+        );
     }
 
     [Fact]
     public void Validators_reject_duplicate_and_malformed_entity_keys()
     {
         using var copy = new ExampleCopy();
-        copy.Write("models/entities/crm/Address.yaml", copy.Read("models/entities/crm/Address.yaml").Replace("key: address", "key: customer"));
-        copy.Write("models/entities/sales/Order.yaml", copy.Read("models/entities/sales/Order.yaml").Replace("key: order\n", "key: Order Key\n"));
+        copy.Write(
+            "models/entities/crm/Address.yaml",
+            copy.Read("models/entities/crm/Address.yaml").Replace("key: address", "key: customer")
+        );
+        copy.Write(
+            "models/entities/sales/Order.yaml",
+            copy.Read("models/entities/sales/Order.yaml")
+                .Replace("key: order\n", "key: Order Key\n")
+        );
 
         var workspace = Load(copy);
 
-        Assert.Contains(workspace.Diagnostics, d => d.Code == "KSK003" && d.Message.Contains("'customer'") && d.Severity == DiagnosticSeverity.Error);
-        Assert.Contains(workspace.Diagnostics, d => d.Code == "KSK003" && d.Message.Contains("'Order Key'") && d.Severity == DiagnosticSeverity.Error);
+        Assert.Contains(workspace.Diagnostics, d =>
+            d.Code == "KSK003"
+            && d.Message.Contains("'customer'")
+            && d.Severity == DiagnosticSeverity.Error
+        );
+        Assert.Contains(workspace.Diagnostics, d =>
+            d.Code == "KSK003"
+            && d.Message.Contains("'Order Key'")
+            && d.Severity == DiagnosticSeverity.Error
+        );
     }
 }

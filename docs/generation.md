@@ -46,14 +46,17 @@ Templates in subfolders need their output directory created before preprocessing
 
 ## Generation API
 
-A transformation is `Action<WorkspaceSnapshot, GenerationEmissionContext>`. It reads the model and calls `context.Emit(path, text, mode, template, stableId)` for each output file; `text` can be a string or a `Func<string>` that is run during planning. The CLI registers transformations by name in order:
+A transformation is `Action<WorkspaceSnapshot, GenerationEmissionContext>`. It reads the model and calls `context.Emit(path, text, mode, template, stableId)` for each output file; `text` can be a string or a `Func<string>` that is run during planning. The CLI registers transformations by name in order. The kitchen sink's web transformation emits a TypeScript file for each enumeration:
 
 <!-- example: examples/KitchenSink/KitchenSink.Generator/Transformations/WebTransformation.cs -->
 ```csharp
         foreach (var enumeration in workspace.GetRoots<Enumeration>())
-            context.Emit($"{types}/{enumeration.Name}.ts",
+            context.Emit(
+                $"{types}/{enumeration.Name}.ts",
                 () => TemplateRenderer.Normalize(new TsEnumTemplate(enumeration).TransformText()),
-                GenerationMode.Overwrite, "TsEnumTemplate.tt");
+                GenerationMode.Overwrite,
+                "TsEnumTemplate.tt"
+            );
 ```
 
 Paths are root-relative with forward slashes. Render errors, duplicate destinations and unsafe paths fail planning before any file is touched (`GEN014`, `GEN007`, `GEN011`).
@@ -121,13 +124,20 @@ Switching an owned output to `CreateOnly` releases it and keeps the file as is, 
 
 <!-- example: examples/KitchenSink/KitchenSink.Generator/Transformations/WebTransformation.cs -->
 ```csharp
-            context.Emit($"{KitchenSinkGenerator.WebOutputDirectory}/components/{entity.Name}Form.tsx",
+            context.Emit(
+                $"{KitchenSinkGenerator.WebOutputDirectory}/components/{entity.Name}Form.tsx",
                 () => TemplateRenderer.Normalize(new FormTemplate(entity).TransformText()),
-                GenerationMode.PreserveRegions, "FormTemplate.tt", StableId(entity, "form"));
+                GenerationMode.PreserveRegions,
+                "FormTemplate.tt",
+                StableId(entity, "form")
+            );
 
-            context.Emit($"{KitchenSinkGenerator.WebPagesDirectory}/{entity.Name}Page.tsx",
+            context.Emit(
+                $"{KitchenSinkGenerator.WebPagesDirectory}/{entity.Name}Page.tsx",
                 () => TemplateRenderer.Normalize(new PageTemplate(entity).TransformText()),
-                GenerationMode.CreateOnly, "PageTemplate.tt");
+                GenerationMode.CreateOnly,
+                "PageTemplate.tt"
+            );
 ```
 
 ## Identity and move rules
@@ -136,7 +146,8 @@ A managed output is identified by its root-relative path unless it has a *stable
 
 <!-- example: examples/KitchenSink/KitchenSink.Generator/Transformations/WebTransformation.cs -->
 ```csharp
-    private static string? StableId(Entity entity, string output) => entity.Key is null ? null : $"{entity.Key}.{output}";
+    private static string? StableId(Entity entity, string output) =>
+        entity.Key is null ? null : $"{entity.Key}.{output}";
 ```
 
 Renaming an entity that has a `key` keeps its custom form code; renaming one without a `key` does not. Two outputs claiming one ID or one path are `GEN007`; a repeated ID in the manifest is `GEN016`. Moves into a path owned by another identity (including swaps) are rejected. Renaming a region ID is a removal plus an addition. Stable IDs do not refactor your custom code.
@@ -181,7 +192,7 @@ The kitchen sink protects every generator input:
 
 <!-- example: examples/KitchenSink/KitchenSink.Generator/KitchenSinkGenerator.cs -->
 ```csharp
-                GeneratorSourceDirectories = [GeneratorDirectory],
+                    GeneratorSourceDirectories = [GeneratorDirectory],
 ```
 
 This is an accident guard, not a sandbox: a trusted extension can still write anywhere with its own privileges ([trusted extensions](recovery.md#trusted-extensions)).

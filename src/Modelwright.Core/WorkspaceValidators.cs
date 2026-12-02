@@ -15,14 +15,19 @@ internal sealed class WorkspaceValidators
         registrations.Add(ValidateElements<T, TValidator>);
     }
 
-    internal void AddWorkspace<TValidator>(IServiceCollection services) where TValidator : class, IWorkspaceValidator
+    internal void AddWorkspace<TValidator>(IServiceCollection services)
+        where TValidator : class, IWorkspaceValidator
     {
         services.TryAddScoped<TValidator>();
         registrations.Add(ValidateWorkspace<TValidator>);
     }
 
-    internal void Run(WorkspaceSnapshot workspace, IServiceCollection services, CancellationToken cancellationToken,
-        IServiceProvider? scopedServices)
+    internal void Run(
+        WorkspaceSnapshot workspace,
+        IServiceCollection services,
+        CancellationToken cancellationToken,
+        IServiceProvider? scopedServices
+    )
     {
         if (registrations.Count == 0)
             return;
@@ -33,12 +38,18 @@ internal sealed class WorkspaceValidators
             return;
         }
 
-        using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+        using var provider = services.BuildServiceProvider(
+            new ServiceProviderOptions { ValidateScopes = true }
+        );
         using var scope = provider.CreateScope();
         RunInScope(workspace, scope.ServiceProvider, cancellationToken);
     }
 
-    private void RunInScope(WorkspaceSnapshot workspace, IServiceProvider services, CancellationToken cancellationToken)
+    private void RunInScope(
+        WorkspaceSnapshot workspace,
+        IServiceProvider services,
+        CancellationToken cancellationToken
+    )
     {
         var context = new ValidationContext(workspace, services, cancellationToken);
         foreach (var validate in registrations)
@@ -85,19 +96,34 @@ internal sealed class WorkspaceValidators
         }
     }
 
-    private static void ReportFailure<TValidator>(ValidationContext context, Exception exception, object? element = null)
+    private static void ReportFailure<TValidator>(
+        ValidationContext context,
+        Exception exception,
+        object? element = null
+    )
     {
         context.CancellationToken.ThrowIfCancellationRequested();
         const string code = "MOD008";
         var detail = $"{exception.GetType().Name}: {exception.Message}";
         if (element is null)
         {
-            context.Report(new(code, DiagnosticSeverity.Error, $"Validator '{typeof(TValidator)}' failed for the workspace: {detail}"));
+            context.Report(
+                new(
+                    code,
+                    DiagnosticSeverity.Error,
+                    $"Validator '{typeof(TValidator)}' failed for the workspace: {detail}"
+                )
+            );
             return;
         }
 
         var name = context.Describe(element)
             ?? $"#{context.Workspace.GetElementIndex(element) + 1}";
-        context.Error(element, code, $"Validator '{typeof(TValidator)}' failed for '{element.GetType()}' element '{name}': {detail}", name);
+        context.Error(
+            element,
+            code,
+            $"Validator '{typeof(TValidator)}' failed for '{element.GetType()}' element '{name}': {detail}",
+            name
+        );
     }
 }

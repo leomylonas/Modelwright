@@ -7,7 +7,9 @@ public sealed class GenerationOwnershipValidatorTests : IDisposable
 {
     private const string Manifest = ".modelwright/manifest.json";
     private const string Output = "generated/output.txt";
-    private readonly string root = Directory.CreateTempSubdirectory("modelwright-ownership-").FullName;
+    private readonly string root = Directory
+        .CreateTempSubdirectory("modelwright-ownership-")
+        .FullName;
 
     [Fact]
     public void EnabledBodyEditsAndModelChangesDoNotAffectOwnershipOrWriteFiles()
@@ -15,13 +17,24 @@ public sealed class GenerationOwnershipValidatorTests : IDisposable
         const string modelPath = "model.yaml";
         var options = new GenerationPathOptions(Manifest) { ModelPatterns = ["*.yaml"] };
         File.WriteAllText(Absolute(modelPath), "name: original\n");
-        Generate(options, output => output.Emit(Output, "before\n" + Region("default\n") + "after\n", GenerationMode.PreserveRegions));
-        File.WriteAllText(Absolute(Output), "before\r\n" + Region("custom\r\n", enabled: true) + "after\r\n");
+        Generate(options, output =>
+            output.Emit(
+                Output,
+                "before\n" + Region("default\n") + "after\n",
+                GenerationMode.PreserveRegions
+            )
+        );
+        File.WriteAllText(
+            Absolute(Output),
+            "before\r\n" + Region("custom\r\n", enabled: true) + "after\r\n"
+        );
         File.WriteAllText(Absolute(modelPath), "not even valid: [yaml\n");
         var paths = new[] { Absolute(Manifest), Absolute(Output), Absolute(modelPath) };
         foreach (var path in paths)
             File.SetLastWriteTimeUtc(path, new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc));
-        var before = paths.Select(path => (File.ReadAllText(path), File.GetLastWriteTimeUtc(path))).ToArray();
+        var before = paths
+            .Select(path => (File.ReadAllText(path), File.GetLastWriteTimeUtc(path)))
+            .ToArray();
 
         var validator = new GenerationOwnershipValidator(options, defaultRoot: root);
         var workspace = validator.ValidateOwnership();
@@ -31,8 +44,16 @@ public sealed class GenerationOwnershipValidatorTests : IDisposable
         Assert.Empty(workspace.Diagnostics);
         Assert.Equal(workspace.Diagnostics, selected.Diagnostics);
         Assert.Null(selected.UnownedPath);
-        Assert.Equal(before, paths.Select(path => (File.ReadAllText(path), File.GetLastWriteTimeUtc(path))));
-        Assert.Equal(paths.Order(StringComparer.Ordinal), Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal));
+        Assert.Equal(
+            before,
+            paths.Select(path => (File.ReadAllText(path), File.GetLastWriteTimeUtc(path)))
+        );
+        Assert.Equal(
+            paths.Order(StringComparer.Ordinal),
+            Directory
+                .EnumerateFiles(root, "*", SearchOption.AllDirectories)
+                .Order(StringComparer.Ordinal)
+        );
     }
 
     [Fact]
@@ -48,7 +69,10 @@ public sealed class GenerationOwnershipValidatorTests : IDisposable
         });
         File.Delete(Absolute("missing.txt"));
         File.WriteAllText(Absolute("structure.txt"), "edited");
-        File.WriteAllText(Absolute("malformed.txt"), "// <protected id=\"body\" enabled=\"invalid\">\n");
+        File.WriteAllText(
+            Absolute("malformed.txt"),
+            "// <protected id=\"body\" enabled=\"invalid\">\n"
+        );
         File.WriteAllText(Absolute("disabled.txt"), Region("edited\n"));
         var validator = new GenerationOwnershipValidator(options, root);
 
@@ -56,8 +80,14 @@ public sealed class GenerationOwnershipValidatorTests : IDisposable
 
         Assert.False(workspace.IsValid);
         Assert.Equal(
-            [("disabled.txt", "GEN002", "body"), ("malformed.txt", "GEN003", null), ("missing.txt", "GEN006", null), ("structure.txt", "GEN001", null)],
-            workspace.Diagnostics.Select(error => (error.Path, error.Code, error.Identifier)));
+            [
+                ("disabled.txt", "GEN002", "body"),
+                ("malformed.txt", "GEN003", null),
+                ("missing.txt", "GEN006", null),
+                ("structure.txt", "GEN001", null),
+            ],
+            workspace.Diagnostics.Select(error => (error.Path, error.Code, error.Identifier))
+        );
         foreach (var error in workspace.Diagnostics)
         {
             var selected = validator.ValidateOwnership(file: error.Path);
@@ -76,15 +106,23 @@ public sealed class GenerationOwnershipValidatorTests : IDisposable
         Generate(options, output => output.Emit(Output, "default"));
         File.WriteAllText(Absolute(Output), "// <protected id=\"body\" enabled=\"invalid\">\n");
 
-        var error = Assert.Single(new GenerationOwnershipValidator(options, root).ValidateOwnership().Diagnostics);
+        var error = Assert.Single(
+            new GenerationOwnershipValidator(options, root).ValidateOwnership().Diagnostics
+        );
 
-        Assert.Equal(("GEN003", DiagnosticSeverity.Error, Output), (error.Code, error.Severity, error.Path));
+        Assert.Equal(
+            ("GEN003", DiagnosticSeverity.Error, Output),
+            (error.Code, error.Severity, error.Path)
+        );
     }
 
     [Fact]
     public void AnAbsentManifestAndUnownedFilesDoNotRequireGeneration()
     {
-        var validator = new GenerationOwnershipValidator(new(Manifest) { AllowedOutputs = ["generated/**"] }, root);
+        var validator = new GenerationOwnershipValidator(
+            new(Manifest) { AllowedOutputs = ["generated/**"] },
+            root
+        );
         File.WriteAllText(Absolute("manual.txt"), "// <protected id=\"broken\">");
 
         var all = validator.ValidateOwnership();
@@ -121,19 +159,28 @@ public sealed class GenerationOwnershipValidatorTests : IDisposable
     [InlineData("not JSON")]
     [InlineData("""{"version":2,"entries":[]}""")]
     [InlineData("""{"version":1,"entries":[{ENTRY},{ENTRY}]}""")]
-    [InlineData("""{"version":1,"entries":[{"path":"../outside.txt","mode":"overwrite","transformation":"sample","structuralHash":"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}]}""")]
+    [InlineData(
+        """{"version":1,"entries":[{"path":"../outside.txt","mode":"overwrite","transformation":"sample","structuralHash":"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}]}"""
+    )]
     public void InvalidManifestIsRejectedEvenWhenCheckingAnUnlistedFile(string json)
     {
-        const string entry = """{"path":"owned.txt","mode":"overwrite","transformation":"sample","structuralHash":"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}""";
+        const string entry =
+            """{"path":"owned.txt","mode":"overwrite","transformation":"sample","structuralHash":"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}""";
         Directory.CreateDirectory(Path.GetDirectoryName(Absolute(Manifest))!);
-        File.WriteAllText(Absolute(Manifest), json.Replace("{ENTRY}", entry, StringComparison.Ordinal));
+        File.WriteAllText(
+            Absolute(Manifest),
+            json.Replace("{ENTRY}", entry, StringComparison.Ordinal)
+        );
         var validator = new GenerationOwnershipValidator(new(Manifest), root);
 
         var all = validator.ValidateOwnership();
         var selected = validator.ValidateOwnership(file: "unlisted.txt");
         var error = Assert.Single(all.Diagnostics);
 
-        Assert.Equal(("GEN012", DiagnosticSeverity.Error, Manifest), (error.Code, error.Severity, error.Path));
+        Assert.Equal(
+            ("GEN012", DiagnosticSeverity.Error, Manifest),
+            (error.Code, error.Severity, error.Path)
+        );
         Assert.Equal(error, Assert.Single(selected.Diagnostics));
         Assert.Null(selected.UnownedPath);
     }
@@ -147,7 +194,8 @@ public sealed class GenerationOwnershipValidatorTests : IDisposable
             output.Emit(Output, "first", stableId: "identity:one");
             output.Emit("generated/second.txt", "second", stableId: "identity:two");
         });
-        var corrupt = File.ReadAllText(Absolute(Manifest)).Replace("identity:two", "identity:one", StringComparison.Ordinal);
+        var corrupt = File.ReadAllText(Absolute(Manifest))
+            .Replace("identity:two", "identity:one", StringComparison.Ordinal);
         File.WriteAllText(Absolute(Manifest), corrupt);
         var validator = new GenerationOwnershipValidator(options, root);
 
@@ -157,7 +205,10 @@ public sealed class GenerationOwnershipValidatorTests : IDisposable
         Assert.False(all.IsValid);
         Assert.False(selected.IsValid);
         var error = Assert.Single(all.Diagnostics);
-        Assert.Equal(("GEN016", DiagnosticSeverity.Error, Manifest, "identity:one"), (error.Code, error.Severity, error.Path, error.Identifier));
+        Assert.Equal(
+            ("GEN016", DiagnosticSeverity.Error, Manifest, "identity:one"),
+            (error.Code, error.Severity, error.Path, error.Identifier)
+        );
         Assert.Equal(error, Assert.Single(selected.Diagnostics));
         Assert.Equal(corrupt, File.ReadAllText(Absolute(Manifest)));
     }
@@ -166,20 +217,31 @@ public sealed class GenerationOwnershipValidatorTests : IDisposable
     public void RegionBaselineIdsMustMatchTheIntactStructureEvenForEnabledRegions()
     {
         var options = new GenerationPathOptions(Manifest);
-        Generate(options, output => output.Emit(Output, Region("default\n", enabled: true), GenerationMode.PreserveRegions));
+        Generate(options, output =>
+            output.Emit(Output, Region("default\n", enabled: true), GenerationMode.PreserveRegions)
+        );
         var manifest = File.ReadAllText(Absolute(Manifest));
-        File.WriteAllText(Absolute(Manifest), manifest.Replace("\"body\":", "\"other\":", StringComparison.Ordinal));
+        File.WriteAllText(
+            Absolute(Manifest),
+            manifest.Replace("\"body\":", "\"other\":", StringComparison.Ordinal)
+        );
         var validator = new GenerationOwnershipValidator(options, root);
 
         var error = Assert.Single(validator.ValidateOwnership(file: Output).Diagnostics);
 
-        Assert.Equal(("GEN012", DiagnosticSeverity.Error, Manifest), (error.Code, error.Severity, error.Path));
+        Assert.Equal(
+            ("GEN012", DiagnosticSeverity.Error, Manifest),
+            (error.Code, error.Severity, error.Path)
+        );
         Assert.Equal(error, Assert.Single(validator.ValidateOwnership().Diagnostics));
     }
 
     private void Generate(GenerationPathOptions options, Action<GenerationEmissionContext> emit)
     {
-        var engine = new GenerationEngine(options, defaultRoot: root).RegisterTransformation("models", (_, output) => emit(output));
+        var engine = new GenerationEngine(options, defaultRoot: root).RegisterTransformation(
+            "models",
+            (_, output) => emit(output)
+        );
         Assert.Empty(engine.Plan(new WorkspaceBuilder().Build()).Apply());
     }
 
@@ -187,5 +249,6 @@ public sealed class GenerationOwnershipValidatorTests : IDisposable
         $"// <protected id=\"body\" enabled=\"{(enabled ? "true" : "false")}\">\n{body}// </protected id=\"body\">\n";
 
     private string Absolute(string relativePath) => Path.Combine(root, relativePath);
+
     public void Dispose() => Directory.Delete(root, recursive: true);
 }

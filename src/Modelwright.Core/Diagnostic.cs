@@ -5,10 +5,12 @@ public enum DiagnosticSeverity
 {
     /// <summary>Informational guidance.</summary>
     Info,
+
     /// <summary>A non-blocking problem.</summary>
     Warning,
+
     /// <summary>A problem that blocks the operation.</summary>
-    Error
+    Error,
 }
 
 /// <summary>A zero-based position measured in UTF-16 code units.</summary>
@@ -32,19 +34,23 @@ public sealed record Diagnostic(
     SourceRange? Range = null,
     string? Path = null,
     string? Identifier = null,
-    string? Transformation = null)
+    string? Transformation = null
+)
 {
     /// <summary>Sorts by path, range, code, severity, and message, then by contextual identifiers.</summary>
-    public static IReadOnlyList<Diagnostic> Sorted(IEnumerable<Diagnostic> diagnostics) => Array.AsReadOnly(diagnostics
-        .OrderBy(diagnostic => diagnostic.Path, StringComparer.Ordinal)
-        .ThenBy(diagnostic => diagnostic.Range?.Start.Line)
-        .ThenBy(diagnostic => diagnostic.Range?.Start.Character)
-        .ThenBy(diagnostic => diagnostic.Range?.End.Line)
-        .ThenBy(diagnostic => diagnostic.Range?.End.Character)
-        .ThenBy(diagnostic => diagnostic.Code, StringComparer.Ordinal)
-        .ThenBy(diagnostic => diagnostic.Severity)
-        .ThenBy(diagnostic => diagnostic.Message, StringComparer.Ordinal)
-        .ThenBy(diagnostic => diagnostic.Identifier, StringComparer.Ordinal)
-        .ThenBy(diagnostic => diagnostic.Transformation, StringComparer.Ordinal)
-        .ToArray());
+    public static IReadOnlyList<Diagnostic> Sorted(IEnumerable<Diagnostic> diagnostics) =>
+        Array.AsReadOnly(
+            diagnostics
+                .OrderBy(diagnostic => diagnostic.Path, StringComparer.Ordinal)
+                .ThenBy(diagnostic => diagnostic.Range?.Start.Line)
+                .ThenBy(diagnostic => diagnostic.Range?.Start.Character)
+                .ThenBy(diagnostic => diagnostic.Range?.End.Line)
+                .ThenBy(diagnostic => diagnostic.Range?.End.Character)
+                .ThenBy(diagnostic => diagnostic.Code, StringComparer.Ordinal)
+                .ThenBy(diagnostic => diagnostic.Severity)
+                .ThenBy(diagnostic => diagnostic.Message, StringComparer.Ordinal)
+                .ThenBy(diagnostic => diagnostic.Identifier, StringComparer.Ordinal)
+                .ThenBy(diagnostic => diagnostic.Transformation, StringComparer.Ordinal)
+                .ToArray()
+        );
 }

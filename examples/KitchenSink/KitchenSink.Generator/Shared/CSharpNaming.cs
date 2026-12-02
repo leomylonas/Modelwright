@@ -15,7 +15,8 @@ public sealed partial class CSharpNaming
     public bool IsNamespace(string? text) => text is not null && NamespacePattern().IsMatch(text);
 
     /// <summary>Converts a camelCase name to PascalCase.</summary>
-    public static string ToPascal(string name) => name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name[1..];
+    public static string ToPascal(string name) =>
+        name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name[1..];
 
     [GeneratedRegex("^[A-Z][A-Za-z0-9]*$")]
     private static partial Regex PascalPattern();

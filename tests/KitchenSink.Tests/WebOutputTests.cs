@@ -17,9 +17,15 @@ public sealed class WebOutputTests
         var order = copy.Read("web/src/generated/types/Order.ts");
         Assert.Contains("import type { Customer } from \"./Customer\";", order);
         Assert.Contains("import type { OrderStatus } from \"./OrderStatus\";", order);
-        Assert.Contains("export interface Order {\n  number: string;\n  placedOn: string;\n  total: number;\n  status: OrderStatus;\n  lines?: OrderLine[];\n  customer?: Customer;\n}", order);
+        Assert.Contains(
+            "export interface Order {\n  number: string;\n  placedOn: string;\n  total: number;\n  status: OrderStatus;\n  lines?: OrderLine[];\n  customer?: Customer;\n}",
+            order
+        );
         var status = copy.Read("web/src/generated/types/OrderStatus.ts");
-        Assert.Contains("export const OrderStatusValues = [\"Draft\", \"Placed\", \"Shipped\", \"Cancelled\"] as const;", status);
+        Assert.Contains(
+            "export const OrderStatusValues = [\"Draft\", \"Placed\", \"Shipped\", \"Cancelled\"] as const;",
+            status
+        );
         Assert.Contains("export type OrderStatus = (typeof OrderStatusValues)[number];", status);
     }
 
@@ -34,9 +40,19 @@ public sealed class WebOutputTests
 
         Assert.Equal(0, generate.Code);
         Assert.Empty(regions.Diagnostics);
-        Assert.Collection(regions.Regions,
-            region => Assert.Equal(("validate", false, ProtectedRegionStyle.Line), (region.Id, region.Enabled, region.Style)),
-            region => Assert.Equal(("extra-fields", false, ProtectedRegionStyle.Jsx), (region.Id, region.Enabled, region.Style)));
+        Assert.Collection(
+            regions.Regions,
+            region =>
+                Assert.Equal(
+                    ("validate", false, ProtectedRegionStyle.Line),
+                    (region.Id, region.Enabled, region.Style)
+                ),
+            region =>
+                Assert.Equal(
+                    ("extra-fields", false, ProtectedRegionStyle.Jsx),
+                    (region.Id, region.Enabled, region.Style)
+                )
+        );
         Assert.Contains("      {/* <protected id=\"extra-fields\" enabled=\"false\"> */}\n", form);
         Assert.Contains("export function OrderForm({ value, onChange }: OrderFormProps) {", form);
     }
@@ -48,8 +64,14 @@ public sealed class WebOutputTests
 
         var form = copy.Read("web/src/generated/components/OrderForm.tsx");
 
-        Assert.Contains("<input type=\"number\" value={value.total} onChange={(event) => onChange({ ...value, total: Number(event.target.value) })} />", form);
-        Assert.Contains("<select value={value.status} onChange={(event) => onChange({ ...value, status: event.target.value as OrderStatus })}>", form);
+        Assert.Contains(
+            "<input type=\"number\" value={value.total} onChange={(event) => onChange({ ...value, total: Number(event.target.value) })} />",
+            form
+        );
+        Assert.Contains(
+            "<select value={value.status} onChange={(event) => onChange({ ...value, status: event.target.value as OrderStatus })}>",
+            form
+        );
         Assert.Contains("{OrderStatusValues.map((option) => (", form);
         Assert.DoesNotContain("lines", form.Replace("OrderLine", ""));
     }
@@ -69,9 +91,15 @@ public sealed class WebOutputTests
     public void Customised_regions_and_pages_still_type_check_after_a_keyed_rename()
     {
         using var copy = new ExampleCopy();
-        copy.Write("web/src/generated/components/AddressForm.tsx", copy.Read("web/src/generated/components/AddressForm.tsx")
-            .Replace("<protected id=\"validate\" enabled=\"false\">", "<protected id=\"validate\" enabled=\"true\">")
-            .Replace("  return errors;", "  return errors.slice(0, 1);"));
+        copy.Write(
+            "web/src/generated/components/AddressForm.tsx",
+            copy.Read("web/src/generated/components/AddressForm.tsx")
+                .Replace(
+                    "<protected id=\"validate\" enabled=\"false\">",
+                    "<protected id=\"validate\" enabled=\"true\">"
+                )
+                .Replace("  return errors;", "  return errors.slice(0, 1);")
+        );
 
         Assert.Equal(0, copy.Run("check").Code);
         TypeScriptCheck.AssertPasses(copy);

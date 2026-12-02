@@ -21,21 +21,30 @@ internal sealed class ToolFactAttribute : FactAttribute
 
     public ToolFactAttribute(params Tool[] tools)
     {
-        Skip = tools.Select(tool => tool switch
-        {
-            Tool.Npm => NpmProblem.Value,
-            Tool.CSharpier => CSharpierProblem.Value,
-            _ => throw new ArgumentOutOfRangeException(nameof(tools)),
-        }).FirstOrDefault(problem => problem is not null);
+        Skip = tools
+            .Select(tool =>
+                tool switch
+                {
+                    Tool.Npm => NpmProblem.Value,
+                    Tool.CSharpier => CSharpierProblem.Value,
+                    _ => throw new ArgumentOutOfRangeException(nameof(tools)),
+                }
+            )
+            .FirstOrDefault(problem => problem is not null);
     }
 
     private static string? ProbeNpm()
     {
         var packages = Path.Combine(ExampleCopy.Source, "web", "node_modules");
-        if (!Directory.Exists(Path.Combine(packages, "prettier")) || !Directory.Exists(Path.Combine(packages, "eslint"))
-            || !Directory.Exists(Path.Combine(packages, "typescript")))
+        if (
+            !Directory.Exists(Path.Combine(packages, "prettier"))
+            || !Directory.Exists(Path.Combine(packages, "eslint"))
+            || !Directory.Exists(Path.Combine(packages, "typescript"))
+        )
             return "npm packages are not restored: run `npm ci` in examples/KitchenSink/web.";
-        return Run("node", ["--version"], ExampleCopy.Source) ? null : "node is not on the PATH (see examples/KitchenSink/README.md).";
+        return Run("node", ["--version"], ExampleCopy.Source)
+            ? null
+            : "node is not on the PATH (see examples/KitchenSink/README.md).";
     }
 
     private static string? ProbeCSharpier() =>
@@ -45,7 +54,12 @@ internal sealed class ToolFactAttribute : FactAttribute
 
     private static bool Run(string executable, string[] arguments, string directory)
     {
-        var startInfo = new ProcessStartInfo(executable) { WorkingDirectory = directory, RedirectStandardOutput = true, RedirectStandardError = true };
+        var startInfo = new ProcessStartInfo(executable)
+        {
+            WorkingDirectory = directory,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
         foreach (var argument in arguments)
             startInfo.ArgumentList.Add(argument);
         try

@@ -34,24 +34,35 @@ public sealed record FormattingOptions
 
     /// <summary>Reads <see cref="FormattersVariable"/> and <see cref="PrettierStageVariable"/>; unset means no formatting.</summary>
     public static FormattingOptions FromEnvironment() =>
-        Parse(Environment.GetEnvironmentVariable(FormattersVariable), Environment.GetEnvironmentVariable(PrettierStageVariable));
+        Parse(
+            Environment.GetEnvironmentVariable(FormattersVariable),
+            Environment.GetEnvironmentVariable(PrettierStageVariable)
+        );
 
     /// <summary>Parses the values of <see cref="FormattersVariable"/> and <see cref="PrettierStageVariable"/>.</summary>
     public static FormattingOptions Parse(string? formatters, string? prettierStage)
     {
         var names = (formatters ?? "")
-            .Split([',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(name => name.ToLowerInvariant()).ToHashSet();
+            .Split(
+                [',', ' '],
+                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
+            )
+            .Select(name => name.ToLowerInvariant())
+            .ToHashSet();
         var all = names.Contains("all");
         var unknown = names.Except(["all", "csharpier", "prettier", "eslint"]).ToList();
         if (unknown.Count > 0)
-            throw new InvalidOperationException($"{FormattersVariable} lists unknown formatters: {string.Join(", ", unknown)}. Use csharpier, prettier, eslint or all.");
+            throw new InvalidOperationException(
+                $"{FormattersVariable} lists unknown formatters: {string.Join(", ", unknown)}. Use csharpier, prettier, eslint or all."
+            );
 
         var stage = prettierStage?.Trim().ToLowerInvariant() switch
         {
             null or "" or "after-merge" => FormatterStage.AfterMerge,
             "before-merge" => FormatterStage.BeforeMerge,
-            var other => throw new InvalidOperationException($"{PrettierStageVariable} must be before-merge or after-merge, not '{other}'."),
+            var other => throw new InvalidOperationException(
+                $"{PrettierStageVariable} must be before-merge or after-merge, not '{other}'."
+            ),
         };
         return new()
         {

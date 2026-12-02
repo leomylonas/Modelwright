@@ -8,6 +8,7 @@ public enum DocumentCardinality
 {
     /// <summary>Zero or more documents.</summary>
     Collection,
+
     /// <summary>Exactly one document.</summary>
     Singleton,
 }
@@ -17,7 +18,12 @@ public sealed class ModelDocumentRegistration
 {
     private readonly Regex matcher;
 
-    internal ModelDocumentRegistration(Type rootType, string pattern, string schemaPath, DocumentCardinality cardinality)
+    internal ModelDocumentRegistration(
+        Type rootType,
+        string pattern,
+        string schemaPath,
+        DocumentCardinality cardinality
+    )
     {
         RootType = rootType;
         Pattern = pattern;
@@ -28,10 +34,13 @@ public sealed class ModelDocumentRegistration
 
     /// <summary>The CLR type to load for a matching document.</summary>
     public Type RootType { get; }
+
     /// <summary>A case-sensitive, slash-separated glob. Use '*', '?' and a whole-segment '**' for recursive discovery.</summary>
     public string Pattern { get; }
+
     /// <summary>The repository-relative schema destination.</summary>
     public string SchemaPath { get; }
+
     /// <summary>The required number of matching documents.</summary>
     public DocumentCardinality Cardinality { get; }
 
@@ -40,8 +49,15 @@ public sealed class ModelDocumentRegistration
     internal static void ValidatePath(string path, string parameter)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path, parameter);
-        if (path.Contains('\\') || path.Contains(':') || path.Split('/').Any(segment => segment is "" or "." or ".."))
-            throw new ArgumentException("Expected a repository-relative path using '/' between segments.", parameter);
+        if (
+            path.Contains('\\')
+            || path.Contains(':')
+            || path.Split('/').Any(segment => segment is "" or "." or "..")
+        )
+            throw new ArgumentException(
+                "Expected a repository-relative path using '/' between segments.",
+                parameter
+            );
     }
 
     private static Regex CompilePattern(string pattern)
@@ -57,12 +73,25 @@ public sealed class ModelDocumentRegistration
                 continue;
             }
             if (segment.Contains("**", StringComparison.Ordinal))
-                throw new ArgumentException("The recursive '**' wildcard must occupy a whole path segment.", nameof(pattern));
+                throw new ArgumentException(
+                    "The recursive '**' wildcard must occupy a whole path segment.",
+                    nameof(pattern)
+                );
             foreach (var character in segment)
-                expression.Append(character switch { '*' => "[^/]*", '?' => "[^/]", _ => Regex.Escape(character.ToString()) });
+                expression.Append(
+                    character switch
+                    {
+                        '*' => "[^/]*",
+                        '?' => "[^/]",
+                        _ => Regex.Escape(character.ToString()),
+                    }
+                );
             if (i != segments.Length - 1)
                 expression.Append('/');
         }
-        return new(expression.Append(@"\z").ToString(), RegexOptions.NonBacktracking | RegexOptions.Singleline | RegexOptions.CultureInvariant);
+        return new(
+            expression.Append(@"\z").ToString(),
+            RegexOptions.NonBacktracking | RegexOptions.Singleline | RegexOptions.CultureInvariant
+        );
     }
 }

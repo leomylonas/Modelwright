@@ -10,7 +10,9 @@ internal static class TypeScriptCheck
     {
         var modules = Path.Combine(ExampleCopy.Source, "web", "node_modules").Replace('\\', '/');
         // The copy has no node_modules, so point module and type resolution at the restored packages instead of copying 67 MB.
-        copy.Write("web/tsconfig.json", $$"""
+        copy.Write(
+            "web/tsconfig.json",
+            $$"""
             {
               "compilerOptions": {
                 "target": "ES2022", "lib": ["ES2022", "DOM"], "module": "ESNext", "moduleResolution": "Bundler",
@@ -21,14 +23,22 @@ internal static class TypeScriptCheck
               },
               "include": ["src"]
             }
-            """);
+            """
+        );
         var startInfo = new ProcessStartInfo("node")
         {
             WorkingDirectory = copy.Path_("web"),
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
-        foreach (var argument in new[] { Path.Combine(ExampleCopy.Source, "web", "node_modules", "typescript", "bin", "tsc"), "-p", "." })
+        foreach (
+            var argument in new[]
+            {
+                Path.Combine(ExampleCopy.Source, "web", "node_modules", "typescript", "bin", "tsc"),
+                "-p",
+                ".",
+            }
+        )
             startInfo.ArgumentList.Add(argument);
         using var process = Process.Start(startInfo)!;
         var output = process.StandardOutput.ReadToEndAsync();

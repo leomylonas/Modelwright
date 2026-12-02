@@ -9,20 +9,24 @@ public sealed class GenerationFormatterTests : IDisposable
     private const string Output = "out.txt";
     private const string Manifest = ".modelwright/manifest.json";
     private static readonly ProtectedRegionMarkers Markers = new();
-    private readonly string root = Directory.CreateTempSubdirectory("modelwright-formatters-").FullName;
+    private readonly string root = Directory
+        .CreateTempSubdirectory("modelwright-formatters-")
+        .FullName;
     private readonly WorkspaceSnapshot workspace = new WorkspaceBuilder().Build();
 
     [Fact]
     public async Task FormattersRunInRegistrationOrderWithinEachStageAndPlanningDoesNotWrite()
     {
-        var generated = Region("body", "default\n", enabled: true) + Region("disabled", "default\n");
+        var generated =
+            Region("body", "default\n", enabled: true) + Region("disabled", "default\n");
         var engine = CreateEngine(() => generated);
         Assert.Empty(engine.Plan(workspace).Apply());
         var edited = Region("body", "  user\r\n", enabled: true) + Region("disabled", "default\n");
         File.WriteAllText(Path.Combine(root, Output), edited);
         var oldManifest = Read(Manifest);
 
-        engine.RegisterFormatter(Replace("default", "before-1"), FormatterStage.BeforeMerge)
+        engine
+            .RegisterFormatter(Replace("default", "before-1"), FormatterStage.BeforeMerge)
             .RegisterFormatter(Replace("before-2", "after-1"))
             .RegisterFormatter(Replace("before-1", "before-2"), FormatterStage.BeforeMerge)
             .RegisterFormatter(Replace("after-1", "after-2"))
@@ -33,35 +37,80 @@ public sealed class GenerationFormatterTests : IDisposable
         Assert.Equal(edited, Read(Output));
         Assert.Equal(oldManifest, Read(Manifest));
         Assert.Empty(plan.Apply());
-        Assert.Equal(Region("body", "  user\r\n", enabled: true) + Region("disabled", "after-2\n"), Read(Output));
+        Assert.Equal(
+            Region("body", "  user\r\n", enabled: true) + Region("disabled", "after-2\n"),
+            Read(Output)
+        );
     }
 
     [Fact]
     public async Task ContextSensitiveFormattingUsesFinalDisabledBodiesAndTemplateEnabledBaselines()
     {
-        var generated = "header default\n" + Region("enabled", "template\n", enabled: true) + Region("disabled", "default\n");
+        var generated =
+            "header default\n"
+            + Region("enabled", "template\n", enabled: true)
+            + Region("disabled", "default\n");
         var engine = CreateEngine(() => generated)
             .RegisterFormatter(Replace("template", "abc"), FormatterStage.BeforeMerge)
-            .RegisterFormatter(new TestFormatter(text => text.Contains("user directive", StringComparison.Ordinal)
-                ? text.Replace("default", "custom", StringComparison.Ordinal).Replace("  user directive", "user directive", StringComparison.Ordinal)
-                : text, ".txt"));
+            .RegisterFormatter(
+                new TestFormatter(
+                    text =>
+                        text.Contains("user directive", StringComparison.Ordinal)
+                            ? text.Replace("default", "custom", StringComparison.Ordinal)
+                                .Replace(
+                                    "  user directive",
+                                    "user directive",
+                                    StringComparison.Ordinal
+                                )
+                            : text,
+                    ".txt"
+                )
+            );
         Assert.Empty((await engine.PlanAsync(workspace)).Apply());
-        File.WriteAllText(Path.Combine(root, Output),
-            "header default\n" + Region("enabled", "  user directive\n", enabled: true) + Region("disabled", "default\n"));
+        File.WriteAllText(
+            Path.Combine(root, Output),
+            "header default\n"
+                + Region("enabled", "  user directive\n", enabled: true)
+                + Region("disabled", "default\n")
+        );
 
         Assert.Empty((await engine.PlanAsync(workspace)).Apply());
 
-        Assert.Equal("header custom\n" + Region("enabled", "user directive\n", enabled: true) + Region("disabled", "custom\n"), Read(Output));
-        Assert.Empty(new GenerationOwnershipValidator(new(Manifest), defaultRoot: root).ValidateOwnership().Diagnostics);
+        Assert.Equal(
+            "header custom\n"
+                + Region("enabled", "user directive\n", enabled: true)
+                + Region("disabled", "custom\n"),
+            Read(Output)
+        );
+        Assert.Empty(
+            new GenerationOwnershipValidator(new(Manifest), defaultRoot: root)
+                .ValidateOwnership()
+                .Diagnostics
+        );
         using var manifest = JsonDocument.Parse(Read(Manifest));
         var entry = manifest.RootElement.GetProperty("entries")[0];
-        Assert.Equal("sha256:e6f0de860a8930194986b6a9fccde313f672cd4a4e5a2de3d9634ddbf590c57b", entry.GetProperty("structuralHash").GetString());
+        Assert.Equal(
+            "sha256:e6f0de860a8930194986b6a9fccde313f672cd4a4e5a2de3d9634ddbf590c57b",
+            entry.GetProperty("structuralHash").GetString()
+        );
         var baselines = entry.GetProperty("regionBaselines");
-        Assert.Equal("sha256:edeaaff3f1774ad2888673770c6d64097e391bc362d7d6fb34982ddf0efd18cb", baselines.GetProperty("enabled").GetString());
-        Assert.Equal("sha256:c95b74032c438c7a91af14ef1af75c773ccd775ad81bf98a2a1fbdd1d75ea38d", baselines.GetProperty("disabled").GetString());
+        Assert.Equal(
+            "sha256:edeaaff3f1774ad2888673770c6d64097e391bc362d7d6fb34982ddf0efd18cb",
+            baselines.GetProperty("enabled").GetString()
+        );
+        Assert.Equal(
+            "sha256:c95b74032c438c7a91af14ef1af75c773ccd775ad81bf98a2a1fbdd1d75ea38d",
+            baselines.GetProperty("disabled").GetString()
+        );
         var repeat = await engine.PlanAsync(workspace);
         Assert.Empty(repeat.Diagnostics);
-        Assert.Equal([new(Output, GenerationChangeKind.Unchanged), new(Manifest, GenerationChangeKind.Unchanged)], repeat.Changes);
+        Assert.Equal(
+            [
+                new(Output, GenerationChangeKind.Unchanged),
+                new(Manifest, GenerationChangeKind.Unchanged),
+            ],
+            repeat.Changes
+        );
     }
 
     [Theory]
@@ -70,7 +119,10 @@ public sealed class GenerationFormatterTests : IDisposable
     [InlineData(FormatterStage.AfterMerge, "reorder")]
     [InlineData(FormatterStage.BeforeMerge, "state")]
     [InlineData(FormatterStage.AfterMerge, "introduce")]
-    public async Task AFormatterCannotChangeProtectedRegionMarkers(FormatterStage stage, string edit)
+    public async Task AFormatterCannotChangeProtectedRegionMarkers(
+        FormatterStage stage,
+        string edit
+    )
     {
         var first = Region("first", "one\n");
         var second = Region("second", "two\n");
@@ -85,7 +137,7 @@ public sealed class GenerationFormatterTests : IDisposable
             "reorder" => second + first,
             "state" => Region("first", "one\n", enabled: true) + second,
             "introduce" => generated + Region("extra", "three\n"),
-            _ => throw new ArgumentOutOfRangeException(nameof(edit))
+            _ => throw new ArgumentOutOfRangeException(nameof(edit)),
         };
         engine.RegisterFormatter(new TestFormatter(_ => changed, ".txt"), stage);
         engine.RegisterFormatter(new TestFormatter(_ => generated, ".txt"), stage);
@@ -119,11 +171,21 @@ public sealed class GenerationFormatterTests : IDisposable
         const string scaffold = "// <protected id=\"ordinary-text\">\n";
         var skipExisting = false;
         var engine = new GenerationEngine(new(Manifest), defaultRoot: root)
-            .RegisterTransformation("test", (_, output) => output.Emit(Output, scaffold, GenerationMode.CreateOnly))
+            .RegisterTransformation("test", (_, output) =>
+                output.Emit(Output, scaffold, GenerationMode.CreateOnly)
+            )
             .RegisterFormatter(Replace("ordinary-text", "before"), FormatterStage.BeforeMerge)
-            .RegisterFormatter(new TestFormatter(text => skipExisting
-                ? throw new InvalidOperationException("Existing files must not be formatted.")
-                : text.Replace("before", "after", StringComparison.Ordinal), ".txt"));
+            .RegisterFormatter(
+                new TestFormatter(
+                    text =>
+                        skipExisting
+                            ? throw new InvalidOperationException(
+                                "Existing files must not be formatted."
+                            )
+                            : text.Replace("before", "after", StringComparison.Ordinal),
+                    ".txt"
+                )
+            );
 
         Assert.Empty((await engine.PlanAsync(workspace)).Apply());
         Assert.Equal("// <protected id=\"after\">\n", Read(Output));
@@ -134,7 +196,13 @@ public sealed class GenerationFormatterTests : IDisposable
         var plan = await engine.PlanAsync(workspace);
 
         Assert.Empty(plan.Apply());
-        Assert.Equal([new(Output, GenerationChangeKind.Unchanged), new(Manifest, GenerationChangeKind.Unchanged)], plan.Changes);
+        Assert.Equal(
+            [
+                new(Output, GenerationChangeKind.Unchanged),
+                new(Manifest, GenerationChangeKind.Unchanged),
+            ],
+            plan.Changes
+        );
         Assert.Equal("user-owned content\n", Read(Output));
         Assert.Equal(manifest, Read(Manifest));
     }
@@ -156,9 +224,17 @@ public sealed class GenerationFormatterTests : IDisposable
             if ($literal -ne 'literal value' -or [IO.Path]::GetExtension($candidate) -ne '.txt') { exit 1 }
             $config = [IO.File]::ReadAllText((Join-Path (Get-Location) 'config.txt'))
             [IO.File]::AppendAllText($candidate, "$config`n$candidate`n")
-            """);
-        var engine = CreateEngine(() => "content\n").RegisterFormatter(new ExternalProcessFormatter(executable,
-            [.. args, ExternalProcessFormatter.CandidatePlaceholder, "literal value"], pathPattern: "**/*.txt", workingDirectory: workingDirectory));
+            """
+        );
+        var engine = CreateEngine(() => "content\n")
+            .RegisterFormatter(
+                new ExternalProcessFormatter(
+                    executable,
+                    [.. args, ExternalProcessFormatter.CandidatePlaceholder, "literal value"],
+                    pathPattern: "**/*.txt",
+                    workingDirectory: workingDirectory
+                )
+            );
 
         var plan = await engine.PlanAsync(workspace);
 
@@ -180,22 +256,36 @@ public sealed class GenerationFormatterTests : IDisposable
     {
         var (shell, powershell) = failure switch
         {
-            "exit" => ("""printf '%s\n' "$1"; printf '%s\n' 'tool error' >&2; exit 7""",
-                """param([string]$candidate); Write-Output $candidate; [Console]::Error.WriteLine('tool error'); exit 7"""),
-            "missing" => ("""rm -- "$1" """, """param([string]$candidate); [IO.File]::Delete($candidate)"""),
+            "exit" => (
+                """printf '%s\n' "$1"; printf '%s\n' 'tool error' >&2; exit 7""",
+                """param([string]$candidate); Write-Output $candidate; [Console]::Error.WriteLine('tool error'); exit 7"""
+            ),
+            "missing" => (
+                """rm -- "$1" """,
+                """param([string]$candidate); [IO.File]::Delete($candidate)"""
+            ),
             "timeout" => ("sleep 30", "Start-Sleep -Seconds 30"),
-            _ => throw new ArgumentOutOfRangeException(nameof(failure))
+            _ => throw new ArgumentOutOfRangeException(nameof(failure)),
         };
         var (executable, args) = CreateTool(shell, powershell);
-        var engine = CreateEngine(() => "text\n").RegisterFormatter(new ExternalProcessFormatter(executable,
-            [.. args, ExternalProcessFormatter.CandidatePlaceholder], timeout: failure == "timeout" ? TimeSpan.FromMilliseconds(250) : null));
+        var engine = CreateEngine(() => "text\n")
+            .RegisterFormatter(
+                new ExternalProcessFormatter(
+                    executable,
+                    [.. args, ExternalProcessFormatter.CandidatePlaceholder],
+                    timeout: failure == "timeout" ? TimeSpan.FromMilliseconds(250) : null
+                )
+            );
 
         var diagnostic = AssertFormatterFailure(await engine.PlanAsync(workspace));
 
         Assert.Contains(message, diagnostic.Message);
         if (failure == "exit")
         {
-            var lines = diagnostic.Message.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            var lines = diagnostic.Message.Split(
+                '\n',
+                StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries
+            );
             Assert.Equal("tool error", lines[2]);
             Assert.EndsWith(Output, lines[1]);
             Assert.False(Directory.Exists(Path.GetDirectoryName(lines[1])));
@@ -209,8 +299,10 @@ public sealed class GenerationFormatterTests : IDisposable
         Assert.False(plan.IsValid);
         Assert.Empty(plan.Changes);
         var diagnostic = Assert.Single(plan.Apply());
-        Assert.Equal(("GEN017", DiagnosticSeverity.Error, Output, "test"),
-            (diagnostic.Code, diagnostic.Severity, diagnostic.Path, diagnostic.Transformation));
+        Assert.Equal(
+            ("GEN017", DiagnosticSeverity.Error, Output, "test"),
+            (diagnostic.Code, diagnostic.Severity, diagnostic.Path, diagnostic.Transformation)
+        );
         return diagnostic;
     }
 
@@ -219,32 +311,49 @@ public sealed class GenerationFormatterTests : IDisposable
         var script = Path.Combine(root, OperatingSystem.IsWindows() ? "tool.ps1" : "tool.sh");
         File.WriteAllText(script, OperatingSystem.IsWindows() ? powershell : shell);
         return OperatingSystem.IsWindows()
-            ? ("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script])
+            ? (
+                "powershell.exe",
+                ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script]
+            )
             : ("/bin/sh", [script]);
     }
 
-    private GenerationEngine CreateEngine(Func<string> render) => new GenerationEngine(new(Manifest), defaultRoot: root)
-        .RegisterTransformation("test", (_, output) => output.Emit(Output, render, GenerationMode.PreserveRegions));
+    private GenerationEngine CreateEngine(Func<string> render) =>
+        new GenerationEngine(new(Manifest), defaultRoot: root).RegisterTransformation(
+            "test",
+            (_, output) => output.Emit(Output, render, GenerationMode.PreserveRegions)
+        );
 
-    private static TestFormatter Replace(string from, string to) => new(text => text.Replace(from, to, StringComparison.Ordinal), ".txt");
+    private static TestFormatter Replace(string from, string to) =>
+        new(text => text.Replace(from, to, StringComparison.Ordinal), ".txt");
 
     private static string Region(string id, string body, bool enabled = false) =>
         $"{Markers.Open(id, enabled)}\n{body}{Markers.Close(id)}\n";
 
     private string Read(string path) => File.ReadAllText(Path.Combine(root, path));
+
     public void Dispose() => Directory.Delete(root, recursive: true);
 
-    private sealed class TestFormatter(Func<string, string> format, string extension) : IGenerationFormatter
+    private sealed class TestFormatter(Func<string, string> format, string extension)
+        : IGenerationFormatter
     {
-        public bool AppliesTo(string destinationPath) => Path.GetExtension(destinationPath) == extension;
+        public bool AppliesTo(string destinationPath) =>
+            Path.GetExtension(destinationPath) == extension;
 
-        public ValueTask<string> FormatAsync(string text, GenerationFormattingContext context, CancellationToken cancellationToken) =>
-            ValueTask.FromResult(format(text));
+        public ValueTask<string> FormatAsync(
+            string text,
+            GenerationFormattingContext context,
+            CancellationToken cancellationToken
+        ) => ValueTask.FromResult(format(text));
     }
 
     private sealed class BlockingFormatter(TaskCompletionSource entered) : IGenerationFormatter
     {
-        public async ValueTask<string> FormatAsync(string text, GenerationFormattingContext context, CancellationToken cancellationToken)
+        public async ValueTask<string> FormatAsync(
+            string text,
+            GenerationFormattingContext context,
+            CancellationToken cancellationToken
+        )
         {
             entered.SetResult();
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);

@@ -32,13 +32,20 @@ internal sealed record RegionOutput(string Text, IReadOnlyList<ProtectedRegion> 
         {
             var region = Regions[i];
             // Enabled content may be custom; its baseline always comes from the staged template.
-            var body = region.Enabled ? defaults.Text.AsSpan()[defaults.Regions[i].Body] : Text.AsSpan()[region.Body];
+            var body = region.Enabled
+                ? defaults.Text.AsSpan()[defaults.Regions[i].Body]
+                : Text.AsSpan()[region.Body];
             baselines.Add(region.Id, GenerationManifest.HashText(body));
         }
         return baselines;
     }
 
-    internal string Merge(RegionOutput previous, string path, string transformation, List<Diagnostic> diagnostics)
+    internal string Merge(
+        RegionOutput previous,
+        string path,
+        string transformation,
+        List<Diagnostic> diagnostics
+    )
     {
         if (previous.Regions.Count == 0)
             return Text;
@@ -71,7 +78,11 @@ internal sealed record RegionOutput(string Text, IReadOnlyList<ProtectedRegion> 
         return merged is null ? Text : merged.Append(Text.AsSpan(offset)).ToString();
     }
 
-    internal void WarnOfResetRegions(ManifestEntry priorEntry, ManifestEntry entry, List<Diagnostic> diagnostics)
+    internal void WarnOfResetRegions(
+        ManifestEntry priorEntry,
+        ManifestEntry entry,
+        List<Diagnostic> diagnostics
+    )
     {
         foreach (var region in Regions)
         {
@@ -80,19 +91,39 @@ internal sealed record RegionOutput(string Text, IReadOnlyList<ProtectedRegion> 
 
             var existingHash = GenerationManifest.HashText(Text.AsSpan()[region.Body]);
             if (existingHash != priorEntry.RegionBaselines![region.Id] && existingHash != finalHash)
-                diagnostics.Add(new("GEN002", DiagnosticSeverity.Warning,
-                    $"Modified disabled region '{region.Id}' was reset to its generated default.",
-                    Path: entry.Path, Identifier: region.Id, Transformation: entry.Transformation));
+                diagnostics.Add(
+                    new(
+                        "GEN002",
+                        DiagnosticSeverity.Warning,
+                        $"Modified disabled region '{region.Id}' was reset to its generated default.",
+                        Path: entry.Path,
+                        Identifier: region.Id,
+                        Transformation: entry.Transformation
+                    )
+                );
         }
     }
 
-    internal static void WarnOfRemovedRegions(IEnumerable<ProtectedRegion> regions, string path, string transformation, List<Diagnostic> diagnostics)
+    internal static void WarnOfRemovedRegions(
+        IEnumerable<ProtectedRegion> regions,
+        string path,
+        string transformation,
+        List<Diagnostic> diagnostics
+    )
     {
         foreach (var region in regions)
         {
             if (region.Enabled)
-                diagnostics.Add(new("GEN005", DiagnosticSeverity.Warning, $"Enabled region '{region.Id}' was removed.",
-                    Path: path, Identifier: region.Id, Transformation: transformation));
+                diagnostics.Add(
+                    new(
+                        "GEN005",
+                        DiagnosticSeverity.Warning,
+                        $"Enabled region '{region.Id}' was removed.",
+                        Path: path,
+                        Identifier: region.Id,
+                        Transformation: transformation
+                    )
+                );
         }
     }
 
@@ -100,8 +131,14 @@ internal sealed record RegionOutput(string Text, IReadOnlyList<ProtectedRegion> 
     {
         var enabled = Regions.Where(region => region.Enabled).Select(region => region.Id).ToArray();
         if (enabled.Length != 0)
-            diagnostics.Add(new("GEN010", DiagnosticSeverity.Warning,
-                $"Stale file will be deleted with {enabled.Length} enabled {(enabled.Length == 1 ? "region" : "regions")}: {string.Join(", ", enabled)}.",
-                Path: entry.Path, Transformation: entry.Transformation));
+            diagnostics.Add(
+                new(
+                    "GEN010",
+                    DiagnosticSeverity.Warning,
+                    $"Stale file will be deleted with {enabled.Length} enabled {(enabled.Length == 1 ? "region" : "regions")}: {string.Join(", ", enabled)}.",
+                    Path: entry.Path,
+                    Transformation: entry.Transformation
+                )
+            );
     }
 }

@@ -33,7 +33,11 @@ public static class KitchenSinkGenerator
     {
         var builder = new CliBuilder()
             .UseDefaultRoot(FindRoot())
-            .RegisterModel<Application>("models/application.yaml", "schemas/application.schema.json", DocumentCardinality.Singleton)
+            .RegisterModel<Application>(
+                "models/application.yaml",
+                "schemas/application.schema.json",
+                DocumentCardinality.Singleton
+            )
             .RegisterModel<Entity>("models/entities/**/*.yaml", "schemas/entity.schema.json")
             .RegisterModel<Enumeration>("models/enums/*.yaml", "schemas/enumeration.schema.json")
             .AddValidator<Application, ApplicationValidator>()
@@ -41,13 +45,20 @@ public static class KitchenSinkGenerator
             .AddValidator<Enumeration, EnumerationValidator>()
             .AddTransformation("csharp", CSharpTransformation.Emit)
             .AddTransformation("web", WebTransformation.Emit)
-            .UsePaths(new GenerationPathOptions(CliBuilder.DefaultManifestPath)
-            {
-                // The generator's own sources, templates and project files are inputs: no output may overwrite them.
-                GeneratorSourceDirectories = [GeneratorDirectory],
-                ProtectedPaths = ["Directory.Build.props", "Directory.Packages.props"],
-                AllowedOutputs = [$"{OutputDirectory}/**", $"{WebOutputDirectory}/**", $"{WebPagesDirectory}/**"],
-            });
+            .UsePaths(
+                new GenerationPathOptions(CliBuilder.DefaultManifestPath)
+                {
+                    // The generator's own sources, templates and project files are inputs: no output may overwrite them.
+                    GeneratorSourceDirectories = [GeneratorDirectory],
+                    ProtectedPaths = ["Directory.Build.props", "Directory.Packages.props"],
+                    AllowedOutputs =
+                    [
+                        $"{OutputDirectory}/**",
+                        $"{WebOutputDirectory}/**",
+                        $"{WebPagesDirectory}/**",
+                    ],
+                }
+            );
 
         builder.Services.AddSingleton<CSharpNaming>();
         RegisterBuiltInTypes(builder.Yaml.Workspace);
@@ -56,21 +67,46 @@ public static class KitchenSinkGenerator
 
     private static void RegisterBuiltInTypes(Modelwright.Core.WorkspaceBuilder workspace)
     {
-        foreach (var (name, csharp, isValueType, typeScript) in new (string, string, bool, string)[]
-        {
-            ("string", "string", false, "string"), ("int", "int", true, "number"), ("long", "long", true, "number"),
-            ("decimal", "decimal", true, "number"), ("bool", "bool", true, "boolean"),
-            ("datetime", "DateTime", true, "string"), ("guid", "Guid", true, "string"),
-        })
-            workspace.AddProgrammaticModel(() => new PrimitiveType
-                { Name = name, CSharpType = csharp, IsValueType = isValueType, TypeScriptType = typeScript });
+        foreach (
+            var (name, csharp, isValueType, typeScript) in new (string, string, bool, string)[]
+            {
+                ("string", "string", false, "string"),
+                ("int", "int", true, "number"),
+                ("long", "long", true, "number"),
+                ("decimal", "decimal", true, "number"),
+                ("bool", "bool", true, "boolean"),
+                ("datetime", "DateTime", true, "string"),
+                ("guid", "Guid", true, "string"),
+            }
+        )
+            workspace.AddProgrammaticModel(() =>
+                new PrimitiveType
+                {
+                    Name = name,
+                    CSharpType = csharp,
+                    IsValueType = isValueType,
+                    TypeScriptType = typeScript,
+                }
+            );
     }
 
     /// <summary>The directory above the generator's build output that contains the generator project, if any.</summary>
     private static string FindRoot()
     {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
-            if (File.Exists(Path.Combine(directory.FullName, GeneratorDirectory, $"{GeneratorDirectory}.csproj")))
+        for (
+            var directory = new DirectoryInfo(AppContext.BaseDirectory);
+            directory is not null;
+            directory = directory.Parent
+        )
+            if (
+                File.Exists(
+                    Path.Combine(
+                        directory.FullName,
+                        GeneratorDirectory,
+                        $"{GeneratorDirectory}.csproj"
+                    )
+                )
+            )
                 return directory.FullName;
         return Directory.GetCurrentDirectory();
     }

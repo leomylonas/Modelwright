@@ -11,11 +11,21 @@ public class CustomRegistryTests
         var first = new Item("First");
         var second = new Item("Second");
         var wrongType = new Other("Wrong");
-        var owner = new Owner([first, second], wrongType, [new("First"), new("both"), new("Wrong"), new("missing")]);
-        var snapshot = new WorkspaceBuilder().AddProgrammaticModel(() => owner)
+        var owner = new Owner(
+            [first, second],
+            wrongType,
+            [new("First"), new("both"), new("Wrong"), new("missing")]
+        );
+        var snapshot = new WorkspaceBuilder()
+            .AddProgrammaticModel(() => owner)
             .SetReferencePolicy<Owner>(nameof(Owner.Links), ReferencePolicy.Custom)
-            .SetCustomReferenceResolver((registry, query) => registry.Symbols.Where(symbol =>
-                ReferenceEquals(symbol.Scope, query.Scope) && (query.Identifier == "both" || symbol.Identifier == query.Identifier)))
+            .SetCustomReferenceResolver(
+                (registry, query) =>
+                    registry.Symbols.Where(symbol =>
+                        ReferenceEquals(symbol.Scope, query.Scope)
+                        && (query.Identifier == "both" || symbol.Identifier == query.Identifier)
+                    )
+            )
             .Build();
 
         var registry = snapshot.Registry;
@@ -36,10 +46,17 @@ public class CustomRegistryTests
         Assert.Empty(registry.GetIncomingReferences(second));
         Assert.Empty(registry.GetCandidateReferences(new Item("First")));
         Assert.Empty(registry.GetCandidateReferences(wrongType));
-        Assert.Equal([first, second], registry.GetCandidates(ambiguous.Query).Select(symbol => symbol.Target));
-        Assert.All(registry.References.Skip(2), occurrence => Assert.Empty(registry.GetCandidates(occurrence.Query)));
-        Assert.Equal([("MOD001", "missing"), ("MOD003", "Wrong"), ("MOD005", "both")],
-            snapshot.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Identifier)));
+        Assert.Equal(
+            [first, second],
+            registry.GetCandidates(ambiguous.Query).Select(symbol => symbol.Target)
+        );
+        Assert.All(registry.References.Skip(2), occurrence =>
+            Assert.Empty(registry.GetCandidates(occurrence.Query))
+        );
+        Assert.Equal(
+            [("MOD001", "missing"), ("MOD003", "Wrong"), ("MOD005", "both")],
+            snapshot.Diagnostics.Select(diagnostic => (diagnostic.Code, diagnostic.Identifier))
+        );
     }
 
     [Fact]
@@ -51,19 +68,37 @@ public class CustomRegistryTests
         var snapshot = new WorkspaceBuilder()
             .AddProgrammaticModel(() => new GlobalLink(link))
             .AddProgrammaticModel(() => owner)
-            .AddIndexStrategy<Item>((model, context) =>
-            {
-                var identifier = Assert.Single(context.Descriptor.Members, member => member.IsIdentifier);
-                var alias = "Public" + identifier.Property.GetValue(model);
-                return [new(alias, context.EnclosingScope.Parent!), new(alias, context.Scope.Parent!), new("bad.identifier")];
-            })
+            .AddIndexStrategy<Item>(
+                (model, context) =>
+                {
+                    var identifier = Assert.Single(context.Descriptor.Members, member =>
+                        member.IsIdentifier
+                    );
+                    var alias = "Public" + identifier.Property.GetValue(model);
+                    return
+                    [
+                        new(alias, context.EnclosingScope.Parent!),
+                        new(alias, context.Scope.Parent!),
+                        new("bad.identifier"),
+                    ];
+                }
+            )
             .Build();
 
         Assert.Same(item, link.Value);
-        Assert.Same(item, Assert.Single(snapshot.Registry.Symbols, symbol =>
-            symbol.Identifier == "PublicLocal" && ReferenceEquals(symbol.Scope, snapshot.Registry.GlobalScope)).Target);
-        Assert.Same(snapshot.Registry.GetScope(owner),
-            Assert.Single(snapshot.Registry.Symbols, symbol => symbol.Identifier == "Local").Scope);
+        Assert.Same(
+            item,
+            Assert
+                .Single(snapshot.Registry.Symbols, symbol =>
+                    symbol.Identifier == "PublicLocal"
+                    && ReferenceEquals(symbol.Scope, snapshot.Registry.GlobalScope)
+                )
+                .Target
+        );
+        Assert.Same(
+            snapshot.Registry.GetScope(owner),
+            Assert.Single(snapshot.Registry.Symbols, symbol => symbol.Identifier == "Local").Scope
+        );
         var diagnostic = Assert.Single(snapshot.Diagnostics);
         Assert.Equal(("MOD007", "bad.identifier"), (diagnostic.Code, diagnostic.Identifier));
     }
@@ -81,8 +116,13 @@ public class CustomRegistryTests
     private sealed record GlobalLink(ModelReference<Item> Link);
 
     [ModelScope]
-    private sealed record Owner(IReadOnlyList<Item> Items, Other Other,
-        [property: ReferenceScope(ReferencePolicy.Global)] IReadOnlyList<ModelReference<Item>> Links);
+    private sealed record Owner(
+        IReadOnlyList<Item> Items,
+        Other Other,
+        [property: ReferenceScope(ReferencePolicy.Global)] IReadOnlyList<ModelReference<Item>> Links
+    );
+
     private sealed record Item([property: ModelIdentifier] string Name);
+
     private sealed record Other([property: ModelIdentifier] string Name);
 }

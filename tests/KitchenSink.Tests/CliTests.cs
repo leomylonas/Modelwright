@@ -32,8 +32,14 @@ public sealed class CliTests
 
         Assert.Equal((0, ""), (check.Code, check.Err));
         Assert.Equal(0, generate.Code);
-        Assert.Contains("27 outputs (0 created, 0 updated, 0 moved, 27 unchanged), 0 schemas changed, manifest unchanged, 0 deleted", generate.Out);
-        Assert.Contains("27 outputs (0 created, 0 updated, 0 moved, 27 unchanged), 0 schemas changed, manifest unchanged, 0 deleted", again.Out);
+        Assert.Contains(
+            "27 outputs (0 created, 0 updated, 0 moved, 27 unchanged), 0 schemas changed, manifest unchanged, 0 deleted",
+            generate.Out
+        );
+        Assert.Contains(
+            "27 outputs (0 created, 0 updated, 0 moved, 27 unchanged), 0 schemas changed, manifest unchanged, 0 deleted",
+            again.Out
+        );
         Assert.Equal(before, copy.Snapshot());
     }
 
@@ -53,7 +59,9 @@ public sealed class CliTests
         Assert.Equal(0, generate.Code);
         var regenerated = copy.Snapshot();
         Assert.Equal(committed.Keys.Order(), regenerated.Keys.Order());
-        Assert.All(committed.Keys, path => Assert.Equal(committed[path].Text, regenerated[path].Text));
+        Assert.All(committed.Keys, path =>
+            Assert.Equal(committed[path].Text, regenerated[path].Text)
+        );
         Assert.All(GeneratedFiles, path => Assert.True(regenerated.ContainsKey(path), path));
     }
 
@@ -81,21 +89,31 @@ public sealed class CliTests
         var schema = copy.Run("schema");
 
         Assert.Equal(0, schema.Code);
-        Assert.Equal(before["schemas/entity.schema.json"].Text, copy.Read("schemas/entity.schema.json"));
+        Assert.Equal(
+            before["schemas/entity.schema.json"].Text,
+            copy.Read("schemas/entity.schema.json")
+        );
     }
 
     [Fact]
     public void Every_model_document_is_associated_with_its_committed_schema_for_the_ide()
     {
         using var copy = new ExampleCopy();
-        var documents = Directory.EnumerateFiles(copy.Path_("models"), "*.yaml", SearchOption.AllDirectories).ToArray();
+        var documents = Directory
+            .EnumerateFiles(copy.Path_("models"), "*.yaml", SearchOption.AllDirectories)
+            .ToArray();
 
         Assert.True(documents.Length >= 6);
         foreach (var document in documents)
         {
             var header = File.ReadLines(document).First();
             Assert.StartsWith("# yaml-language-server: $schema=", header);
-            var schema = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(document)!, header["# yaml-language-server: $schema=".Length..]));
+            var schema = Path.GetFullPath(
+                Path.Combine(
+                    Path.GetDirectoryName(document)!,
+                    header["# yaml-language-server: $schema=".Length..]
+                )
+            );
             Assert.True(File.Exists(schema), $"{document} points at {schema}");
         }
     }
@@ -112,27 +130,36 @@ public sealed class CliTests
         var status = copy.Read("app/KitchenSink.App/Generated/Enums/OrderStatus.g.cs");
 
         Assert.DoesNotContain('\r', customer + status);
-        Assert.Contains("""
+        Assert.Contains(
+            """
             /// <summary>
             /// A person or company that places orders.
             /// Customers are never deleted, only suspended.
             /// </summary>
             public partial class Customer
             {
-            """, customer);
-        Assert.Contains("""
+            """,
+            customer
+        );
+        Assert.Contains(
+            """
                 /// <summary>
                 /// Whether the customer may order.
                 /// Suspended customers keep their history.
                 /// </summary>
                 public CustomerStatus Status { get; set; }
-            """, customer);
-        Assert.Contains("""
+            """,
+            customer
+        );
+        Assert.Contains(
+            """
             public enum OrderStatus
             {
                 Draft,
                 Placed,
-            """, status);
+            """,
+            status
+        );
         Assert.EndsWith("}\n", status);
     }
 
@@ -145,7 +172,10 @@ public sealed class CliTests
         var orders = copy.Read("app/KitchenSink.App/Generated/Services/OrderService.g.cs");
 
         Assert.DoesNotContain("CreateAsync", lookup);
-        Assert.Contains("    Task<OrderDto> CreateAsync(Order entity, CancellationToken cancellationToken = default);", orders);
+        Assert.Contains(
+            "    Task<OrderDto> CreateAsync(Order entity, CancellationToken cancellationToken = default);",
+            orders
+        );
     }
 
     [Fact]
@@ -177,11 +207,20 @@ public sealed class CliTests
         var generate = copy.Run("generate");
 
         Assert.Equal(0, generate.Code);
-        Assert.Contains("update app/KitchenSink.App/Generated/Entities/OrderLine.g.cs", generate.Out);
-        Assert.Contains("update app/KitchenSink.App/Generated/Dtos/OrderLineDto.g.cs", generate.Out);
+        Assert.Contains(
+            "update app/KitchenSink.App/Generated/Entities/OrderLine.g.cs",
+            generate.Out
+        );
+        Assert.Contains(
+            "update app/KitchenSink.App/Generated/Dtos/OrderLineDto.g.cs",
+            generate.Out
+        );
         Assert.DoesNotContain("Entities/Customer.g.cs", generate.Out);
         Assert.DoesNotContain("Enums/", generate.Out);
-        Assert.Contains("public string? Note { get; set; }", copy.Read("app/KitchenSink.App/Generated/Entities/OrderLine.g.cs"));
+        Assert.Contains(
+            "public string? Note { get; set; }",
+            copy.Read("app/KitchenSink.App/Generated/Entities/OrderLine.g.cs")
+        );
         Assert.Equal(0, copy.Run("check").Code);
     }
 
@@ -189,7 +228,15 @@ public sealed class CliTests
     public void Invalid_model_reports_diagnostics_and_generate_writes_nothing()
     {
         using var copy = new ExampleCopy();
-        copy.Write("models/entities/sales/Order.yaml", copy.Read("models/entities/sales/Order.yaml").Replace("inverse: Customer.orders", "inverse: Customer.referrals", StringComparison.Ordinal));
+        copy.Write(
+            "models/entities/sales/Order.yaml",
+            copy.Read("models/entities/sales/Order.yaml")
+                .Replace(
+                    "inverse: Customer.orders",
+                    "inverse: Customer.referrals",
+                    StringComparison.Ordinal
+                )
+        );
         var before = copy.Snapshot();
 
         var generate = copy.Run("generate");
@@ -231,10 +278,13 @@ public sealed class CliTests
     [InlineData("models/application.yaml")]
     [InlineData("schemas/entity.schema.json")]
     [InlineData(".modelwright/manifest.json")]
-    public void Generator_inputs_models_and_schemas_are_protected_from_being_overwritten(string target)
+    public void Generator_inputs_models_and_schemas_are_protected_from_being_overwritten(
+        string target
+    )
     {
         using var copy = new ExampleCopy();
-        var builder = KitchenSinkGenerator.CreateBuilder(FormattingOptions.None)
+        var builder = KitchenSinkGenerator
+            .CreateBuilder(FormattingOptions.None)
             .AddTransformation("rogue", (_, context) => context.Emit(target, "overwritten\n"));
         var before = copy.Snapshot();
 

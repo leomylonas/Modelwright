@@ -11,5 +11,6 @@ public static class TemplateRenderer
         string.IsNullOrEmpty(text) ? [] : text.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n');
 
     /// <summary>Escapes text for use inside an XML doc comment.</summary>
-    public static string XmlEscape(string text) => System.Security.SecurityElement.Escape(text) ?? string.Empty;
+    public static string XmlEscape(string text) =>
+        System.Security.SecurityElement.Escape(text) ?? string.Empty;
 }

@@ -22,23 +22,32 @@ public sealed class MetamodelDescriptor
         Members = Array.AsReadOnly(members);
         containedMembers = members.Where(member => member.IsContainment).ToArray();
         containableMembers = members.Where(member => member.CanContain).ToArray();
-        referenceMembers = members.Where(member => member.ReferenceTargetType is not null).ToArray();
+        referenceMembers = members
+            .Where(member => member.ReferenceTargetType is not null)
+            .ToArray();
         IdentifierMembers = members.Where(member => member.IsIdentifier).ToArray();
     }
 
     /// <summary>The serialisable properties, ordered by ordinal CLR name.</summary>
     public IReadOnlyList<ModelMember> Members { get; }
+
     /// <summary>Whether the type declares a scope boundary, before workspace overrides.</summary>
     public bool OpensScope { get; }
+
     /// <summary>Describes a type without constructing a model or workspace.</summary>
-    public static MetamodelDescriptor For(Type type) => Descriptors.GetOrAdd(type, static type => new(type));
+    public static MetamodelDescriptor For(Type type) =>
+        Descriptors.GetOrAdd(type, static type => new(type));
 
     internal ModelMember[] IdentifierMembers { get; }
 
     internal IEnumerable<object> GetChildren(object element, ReferenceConfiguration configuration)
     {
         var type = element.GetType();
-        foreach (var member in configuration.HasContainmentOverrides ? containableMembers : containedMembers)
+        foreach (
+            var member in configuration.HasContainmentOverrides
+                ? containableMembers
+                : containedMembers
+        )
         {
             if (configuration.HasContainmentOverrides && !configuration.IsContainment(type, member))
                 continue;
@@ -61,8 +70,12 @@ public sealed class MetamodelDescriptor
         }
     }
 
-    internal IEnumerable<(IModelReference Reference, ModelMember Member, ReferenceItem Item,
-        ImmutableArray<ReferenceItem> NestedItemPath)> GetReferences(object element)
+    internal IEnumerable<(
+        IModelReference Reference,
+        ModelMember Member,
+        ReferenceItem Item,
+        ImmutableArray<ReferenceItem> NestedItemPath
+    )> GetReferences(object element)
     {
         foreach (var member in referenceMembers)
         {
@@ -72,14 +85,23 @@ public sealed class MetamodelDescriptor
             else if (value is not null && member.ReferenceCollection is { } collection)
             {
                 List<ReferenceItem>? path = collection.Item!.Item is null ? null : [];
-                foreach (var (reference, item, nestedItemPath) in GetCollectionReferences(value, collection, path))
+                foreach (
+                    var (reference, item, nestedItemPath) in GetCollectionReferences(
+                        value,
+                        collection,
+                        path
+                    )
+                )
                     yield return (reference, member, item, nestedItemPath);
             }
         }
     }
 
-    private static IEnumerable<(IModelReference Reference, ReferenceItem Item, ImmutableArray<ReferenceItem> NestedItemPath)>
-        GetCollectionReferences(object value, ReferenceShape collection, List<ReferenceItem>? path)
+    private static IEnumerable<(
+        IModelReference Reference,
+        ReferenceItem Item,
+        ImmutableArray<ReferenceItem> NestedItemPath
+    )> GetCollectionReferences(object value, ReferenceShape collection, List<ReferenceItem>? path)
     {
         var itemShape = collection.Item!;
         foreach (var (item, itemValue) in collection.ReadItems!(value))
@@ -94,21 +116,33 @@ public sealed class MetamodelDescriptor
                     yield return occurrence;
             }
             else if (itemValue is IModelReference reference)
-                yield return path is null ? (reference, item, []) : (reference, path[0], path.ToImmutableArray());
+                yield return path is null
+                    ? (reference, item, [])
+                    : (reference, path[0], path.ToImmutableArray());
             path?.RemoveAt(path.Count - 1);
         }
     }
 
     private static ModelMember[] Describe(Type type)
     {
-        var parameters = type.GetConstructors().SelectMany(constructor => constructor.GetParameters()).ToArray();
+        var parameters = type.GetConstructors()
+            .SelectMany(constructor => constructor.GetParameters())
+            .ToArray();
         return type.GetProperties(BindingFlags.Instance | BindingFlags.Public)
-            .Where(property => property.GetMethod?.IsPublic == true && property.GetIndexParameters().Length == 0
-                && (property.SetMethod?.IsPublic == true || parameters.Any(parameter =>
-                    parameter.ParameterType == property.PropertyType
-                    && StringComparer.OrdinalIgnoreCase.Equals(parameter.Name, property.Name)))
+            .Where(property =>
+                property.GetMethod?.IsPublic == true
+                && property.GetIndexParameters().Length == 0
+                && (
+                    property.SetMethod?.IsPublic == true
+                    || parameters.Any(parameter =>
+                        parameter.ParameterType == property.PropertyType
+                        && StringComparer.OrdinalIgnoreCase.Equals(parameter.Name, property.Name)
+                    )
+                )
                 && !property.IsDefined(typeof(IgnoreDataMemberAttribute))
-                && property.GetCustomAttribute<JsonIgnoreAttribute>()?.Condition != JsonIgnoreCondition.Always)
+                && property.GetCustomAttribute<JsonIgnoreAttribute>()?.Condition
+                    != JsonIgnoreCondition.Always
+            )
             .OrderBy(property => property.Name, StringComparer.Ordinal)
             .Select(property =>
             {
@@ -116,18 +150,27 @@ public sealed class MetamodelDescriptor
                 var shape = DescribeReference(memberType);
                 var collection = shape?.Item is not null;
                 var canContain = shape is null && !IsNonModel(memberType);
-                var declared = property.GetCustomAttribute<ModelContainmentAttribute>(inherit: true)?.IsContainment;
+                var declared = property
+                    .GetCustomAttribute<ModelContainmentAttribute>(inherit: true)
+                    ?.IsContainment;
                 if (declared == true && !canContain)
                     throw new InvalidOperationException(
-                        $"'{property.DeclaringType}.{property.Name}' cannot be containment: references and scalar values are never containment.");
-                return new ModelMember(property, canContain && declared != false,
-                    property.GetCustomAttribute<ModelIdentifierAttribute>(inherit: true) is not null,
-                    shape?.Target, collection, property.GetCustomAttribute<ReferenceScopeAttribute>(inherit: true)?.Policy,
-                    shape?.KeyType)
+                        $"'{property.DeclaringType}.{property.Name}' cannot be containment: references and scalar values are never containment."
+                    );
+                return new ModelMember(
+                    property,
+                    canContain && declared != false,
+                    property.GetCustomAttribute<ModelIdentifierAttribute>(inherit: true)
+                        is not null,
+                    shape?.Target,
+                    collection,
+                    property.GetCustomAttribute<ReferenceScopeAttribute>(inherit: true)?.Policy,
+                    shape?.KeyType
+                )
                 {
                     ReferenceCollection = collection ? shape : null,
                     DeclaredContainment = declared,
-                    CanContain = canContain
+                    CanContain = canContain,
                 };
             })
             .ToArray();
@@ -152,17 +195,32 @@ public sealed class MetamodelDescriptor
                 if (!contract.IsGenericType)
                     continue;
                 var genericType = contract.GetGenericTypeDefinition();
-                if (genericType != typeof(IDictionary<,>) && genericType != typeof(IReadOnlyDictionary<,>))
+                if (
+                    genericType != typeof(IDictionary<,>)
+                    && genericType != typeof(IReadOnlyDictionary<,>)
+                )
                     continue;
                 var arguments = contract.GenericTypeArguments;
                 if (DescribeReference(arguments[1], ancestors) is { } item)
-                    return new(item.Target, item, CreateItemReader(nameof(ReadMap), arguments), arguments[0]);
+                    return new(
+                        item.Target,
+                        item,
+                        CreateItemReader(nameof(ReadMap), arguments),
+                        arguments[0]
+                    );
             }
 
             foreach (var contract in contracts)
-                if (contract.IsGenericType && contract.GetGenericTypeDefinition() == typeof(IEnumerable<>)
-                    && DescribeReference(contract.GenericTypeArguments[0], ancestors) is { } item)
-                    return new(item.Target, item, CreateItemReader(nameof(ReadSequence), contract.GenericTypeArguments));
+                if (
+                    contract.IsGenericType
+                    && contract.GetGenericTypeDefinition() == typeof(IEnumerable<>)
+                    && DescribeReference(contract.GenericTypeArguments[0], ancestors) is { } item
+                )
+                    return new(
+                        item.Target,
+                        item,
+                        CreateItemReader(nameof(ReadSequence), contract.GenericTypeArguments)
+                    );
             return null;
         }
         finally
@@ -171,8 +229,12 @@ public sealed class MetamodelDescriptor
         }
     }
 
-    private static Func<object, IEnumerable<(ReferenceItem Item, object? Value)>> CreateItemReader(string method, Type[] arguments) =>
-        typeof(MetamodelDescriptor).GetMethod(method, BindingFlags.NonPublic | BindingFlags.Static)!
+    private static Func<object, IEnumerable<(ReferenceItem Item, object? Value)>> CreateItemReader(
+        string method,
+        Type[] arguments
+    ) =>
+        typeof(MetamodelDescriptor)
+            .GetMethod(method, BindingFlags.NonPublic | BindingFlags.Static)!
             .MakeGenericMethod(arguments)
             .CreateDelegate<Func<object, IEnumerable<(ReferenceItem, object?)>>>();
 
@@ -189,8 +251,12 @@ public sealed class MetamodelDescriptor
             yield return (new(index++, null), item);
     }
 
-    internal sealed record ReferenceShape(Type Target, ReferenceShape? Item = null,
-        Func<object, IEnumerable<(ReferenceItem Item, object? Value)>>? ReadItems = null, Type? KeyType = null);
+    internal sealed record ReferenceShape(
+        Type Target,
+        ReferenceShape? Item = null,
+        Func<object, IEnumerable<(ReferenceItem Item, object? Value)>>? ReadItems = null,
+        Type? KeyType = null
+    );
 
     /// <summary>The target type of a <see cref="ModelReference{T}"/> type, otherwise null.</summary>
     internal static Type? GetReferenceTarget(Type type) =>
@@ -198,8 +264,12 @@ public sealed class MetamodelDescriptor
             ? type.GenericTypeArguments[0]
             : null;
 
-    private static bool IsNonModel(Type type) => type.IsValueType || type == typeof(string)
-        || type == typeof(Uri) || type == typeof(Version) || typeof(IModelReference).IsAssignableFrom(type);
+    private static bool IsNonModel(Type type) =>
+        type.IsValueType
+        || type == typeof(string)
+        || type == typeof(Uri)
+        || type == typeof(Version)
+        || typeof(IModelReference).IsAssignableFrom(type);
 }
 
 /// <summary>Static modelling metadata for a serialisable property.</summary>
@@ -210,8 +280,15 @@ public sealed class MetamodelDescriptor
 /// <param name="IsReferenceCollection">Whether the property contains a collection of references.</param>
 /// <param name="DeclaredReferencePolicy">The declared policy, or null when the workspace default applies.</param>
 /// <param name="ReferenceKeyType">The outer dictionary's key type, or null for scalar and sequence references.</param>
-public sealed record ModelMember(PropertyInfo Property, bool IsContainment, bool IsIdentifier,
-    Type? ReferenceTargetType, bool IsReferenceCollection, ReferencePolicy? DeclaredReferencePolicy, Type? ReferenceKeyType = null)
+public sealed record ModelMember(
+    PropertyInfo Property,
+    bool IsContainment,
+    bool IsIdentifier,
+    Type? ReferenceTargetType,
+    bool IsReferenceCollection,
+    ReferencePolicy? DeclaredReferencePolicy,
+    Type? ReferenceKeyType = null
+)
 {
     /// <summary>The <see cref="ModelContainmentAttribute"/> value, or null when containment follows the property's type.</summary>
     public bool? DeclaredContainment { get; init; }
