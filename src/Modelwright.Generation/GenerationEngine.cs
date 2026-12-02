@@ -95,7 +95,7 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
             }
             catch (JsonException exception)
             {
-                return Failure(ManifestError(manifestPath, exception.Message));
+                return Failure(OwnedFileIntegrity.ManifestError(manifestPath, exception.Message));
             }
 
             var owned = new Dictionary<string, OwnedOutput>(StringComparer.OrdinalIgnoreCase);
@@ -106,12 +106,12 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
                 if (!policy.TryValidate(entry.Path, policy.OwnedKind(entry), out var path, out error))
                     return Failure(error);
                 if (path.RelativePath != entry.Path)
-                    return Failure(ManifestError(manifestPath, $"Owned path '{entry.Path}' is not canonical."));
+                    return Failure(OwnedFileIntegrity.ManifestError(manifestPath, $"Owned path '{entry.Path}' is not canonical."));
                 ownedPaths.Add(path);
             }
 
             if (GenerationPathPolicy.ValidateDistinct(ownedPaths) is { } collision)
-                return Failure(ManifestError(manifestPath, $"Inconsistent ownership at '{collision.Path}': {collision.Message}"));
+                return Failure(OwnedFileIntegrity.ManifestError(manifestPath, $"Inconsistent ownership at '{collision.Path}': {collision.Message}"));
 
             for (var index = 0; index < manifest.Length; index++)
             {
@@ -155,13 +155,6 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
                 destinations.Add((path, emission));
             }
             destinations.Sort((left, right) => StringComparer.Ordinal.Compare(left.Path.RelativePath, right.Path.RelativePath));
-            for (var index = 1; index < destinations.Count; index++)
-            {
-                var relativePath = destinations[index].Path.RelativePath;
-                if (relativePath == destinations[index - 1].Path.RelativePath)
-                    return Failure(new("GEN007", DiagnosticSeverity.Error, "The destination was emitted more than once.", Path: relativePath));
-            }
-
             if (GenerationPathPolicy.ValidateDistinct(destinations.Select(destination => destination.Path)) is { } duplicate)
                 return Failure(duplicate);
 
@@ -404,9 +397,6 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
     }
 
     private sealed record OwnedOutput(ValidatedGenerationPath Path, byte[]? Content, ManifestEntry Entry, RegionOutput? Regions);
-
-    private static Diagnostic ManifestError(ValidatedGenerationPath path, string message) =>
-        new("GEN012", DiagnosticSeverity.Error, $"Invalid ownership manifest: {message}", Path: path.RelativePath);
 
     private static Diagnostic RenderError(string transformation, string? template, string? path, Exception exception) =>
         new("GEN014", DiagnosticSeverity.Error,

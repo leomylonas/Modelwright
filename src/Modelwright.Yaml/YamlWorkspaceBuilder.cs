@@ -138,13 +138,20 @@ public sealed class YamlWorkspaceBuilder
             if (group.Skip(1).Any())
                 diagnostics.Add(new("YAML003", DiagnosticSeverity.Error, $"Root type '{group.Key}' has multiple model registrations."));
 
-        foreach (var group in registrations.GroupBy(registration => registration.SchemaPath, StringComparer.OrdinalIgnoreCase))
+        foreach (var (path, message) in SchemaDestinationConflicts())
+            diagnostics.Add(new("YAML003", DiagnosticSeverity.Error, message, Path: path));
+    }
+
+    // Different root types cannot share one schema destination; the comparison ignores case so schemas stay portable.
+    internal IEnumerable<(string Path, string Message)> SchemaDestinationConflicts()
+    {
+        foreach (var group in registrations.GroupBy(registration => registration.SchemaPath, StringComparer.OrdinalIgnoreCase)
+                     .OrderBy(group => group.Min(registration => registration.SchemaPath), StringComparer.Ordinal))
         {
             var types = group.Select(registration => registration.RootType).Distinct().Select(type => type.ToString()).Order(StringComparer.Ordinal).ToArray();
             if (types.Length > 1)
-                diagnostics.Add(new("YAML003", DiagnosticSeverity.Error,
-                    $"Multiple root types share a schema destination: {string.Join(", ", types)}.",
-                    Path: group.Select(registration => registration.SchemaPath).Min(StringComparer.Ordinal)));
+                yield return (group.Select(registration => registration.SchemaPath).Min(StringComparer.Ordinal)!,
+                    $"Multiple root types share a schema destination: {string.Join(", ", types)}.");
         }
     }
 

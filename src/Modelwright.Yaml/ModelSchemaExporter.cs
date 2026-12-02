@@ -73,16 +73,14 @@ public static class ModelSchemaExporter
     public static IReadOnlyList<ModelSchema> Export(YamlWorkspaceBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
+        foreach (var (_, message) in builder.SchemaDestinationConflicts())
+            throw new InvalidOperationException(message);
         var destinations = builder.Registrations
             .Select(registration => (registration.SchemaPath, registration.RootType))
             .Distinct()
             .OrderBy(destination => destination.SchemaPath, StringComparer.Ordinal)
             .ThenBy(destination => destination.RootType.ToString(), StringComparer.Ordinal)
             .ToArray();
-        foreach (var group in destinations.GroupBy(destination => destination.SchemaPath, StringComparer.OrdinalIgnoreCase))
-            if (group.Skip(1).Any())
-                throw new InvalidOperationException(
-                    $"Multiple root types share a schema destination: {string.Join(", ", group.Select(destination => destination.RootType))}.");
         return destinations.Select(destination => new ModelSchema(destination.RootType, destination.SchemaPath, Export(destination.RootType))).ToArray();
     }
 
@@ -122,7 +120,7 @@ public static class ModelSchemaExporter
         return schema;
     }
 
-    private static bool IsReference(Type type) => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ModelReference<>);
+    private static bool IsReference(Type type) => MetamodelDescriptor.GetReferenceTarget(type) is not null;
 
     private static Type? ElementType(Type collection) =>
         collection.IsArray ? collection.GetElementType() : collection.IsGenericType ? collection.GenericTypeArguments[^1] : null;

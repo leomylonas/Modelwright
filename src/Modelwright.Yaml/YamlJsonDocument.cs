@@ -151,7 +151,8 @@ internal static partial class YamlJsonDocument
         internal string? Member { get; } = member;
     }
 
-    private static JsonTokenType Classify(string value) => value switch
+    // How a plain (unquoted) scalar reads: a string only if no other YAML core-schema spelling applies.
+    internal static JsonTokenType Classify(string value) => value switch
     {
         "" or "~" or "null" or "Null" or "NULL" => JsonTokenType.Null,
         "true" or "True" or "TRUE" => JsonTokenType.True,

@@ -139,7 +139,8 @@ public sealed class MetamodelDescriptor
                 yield return (key, reference);
     }
 
-    private static Type? GetReferenceTarget(Type type) =>
+    /// <summary>The target type of a <see cref="ModelReference{T}"/> type, otherwise null.</summary>
+    internal static Type? GetReferenceTarget(Type type) =>
         type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ModelReference<>)
             ? type.GenericTypeArguments[0]
             : null;

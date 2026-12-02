@@ -135,7 +135,6 @@ public sealed class GenerationPathSafetyTests : IDisposable
 
     [Theory]
     [InlineData("out/File.cs", "out/file.cs")]
-    [InlineData(@"out\file.cs", "out/file.cs")]
     [InlineData("out", "out/nested/file.cs")]
     [InlineData("Out/first.cs", "out/second.cs")]
     public void ConflictingDestinationsAreRejectedBeforeTheyExistRegardlessOfOrder(string first, string second)
@@ -157,6 +156,17 @@ public sealed class GenerationPathSafetyTests : IDisposable
 
         Assert.Null(GenerationPathPolicy.ValidateDistinct([a!, b!]));
         Assert.Equal("GEN007", GenerationPathPolicy.ValidateDistinct([a!, a!])!.Code);
+    }
+
+    [Fact]
+    public void DifferentSpellingsOfOneCanonicalPathAreADuplicateReportedAtTheCanonicalPath()
+    {
+        var policy = CreatePolicy();
+        Assert.True(policy.TryValidate(@"out\file.cs", GenerationDestinationKind.Output, out var a, out _));
+        Assert.True(policy.TryValidate("out/file.cs", GenerationDestinationKind.Output, out var b, out _));
+
+        var diagnostic = GenerationPathPolicy.ValidateDistinct([a!, b!])!;
+        Assert.Equal(("GEN007", "out/file.cs"), (diagnostic.Code, diagnostic.Path));
     }
 
     [Fact]
