@@ -127,6 +127,46 @@ public sealed class YamlLoadingTests
         Assert.Equal("B", Assert.Single(snapshot.GetRoots<StrictModel>()).Name);
     }
 
+    [Fact]
+    public void Cancellation_stops_document_loading_before_later_documents_are_read()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var loader = new YamlWorkspaceBuilder().RegisterModel<Catalog>("models/*.yaml", "schemas/catalog.json");
+        IEnumerable<ModelDocument> Enumerate()
+        {
+            yield return new("models/a.yaml", "name: A");
+            cancellation.Cancel();
+            yield return new("models/b.yaml", "name: B");
+        }
+
+        var exception = Assert.ThrowsAny<OperationCanceledException>(() =>
+            loader.Build(new Documents(Enumerate()), cancellation.Token));
+        Assert.Equal(cancellation.Token, exception.CancellationToken);
+    }
+
+    [Fact]
+    public void Cancellation_reaches_programmatic_factories_and_directory_discovery()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var loader = new YamlWorkspaceBuilder().RegisterModel<Catalog>("models/*.yaml", "schemas/catalog.json");
+        loader.Workspace
+            .AddProgrammaticModel(() =>
+            {
+                cancellation.Cancel();
+                return new Catalog("Built-in", []);
+            })
+            .AddProgrammaticModel<Catalog>(() => throw new InvalidOperationException("A canceled build ran another factory"));
+
+        Assert.Throws<OperationCanceledException>(() => loader.Build("models/a.yaml", "name: A", cancellation.Token));
+
+        using var directory = new TemporaryDirectory();
+        directory.Write("models/a.yaml", "name: A");
+        using var canceled = new CancellationTokenSource();
+        canceled.Cancel();
+        Assert.Throws<OperationCanceledException>(() => new YamlWorkspaceBuilder()
+            .RegisterModel<Catalog>("models/*.yaml", "schemas/catalog.json").BuildFromDirectory(directory.Root, canceled.Token));
+    }
+
     private sealed class Documents(IEnumerable<ModelDocument> documents) : IModelDocumentProvider
     {
         public IEnumerable<ModelDocument> GetDocuments() => documents;

@@ -98,6 +98,22 @@ public sealed class CliHostTests : IDisposable
         Assert.Contains("1 warnings, 0 errors", result.Out);
     }
 
+    [Theory]
+    [InlineData("validate", "models")]
+    [InlineData("check")]
+    [InlineData("generate", "--dry-run")]
+    public void A_canceled_token_stops_model_loading_and_reports_cancellation(params string[] command)
+    {
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        using StringWriter output = new(), error = new();
+
+        var code = Builder().Build().Run([.. command, "--root", Repo()], output, error, cancellation.Token);
+
+        Assert.Equal(1, code);
+        Assert.Contains("CLI002", error.ToString());
+    }
+
     [Fact]
     public void Each_execution_creates_and_disposes_its_own_scope_for_validators()
     {

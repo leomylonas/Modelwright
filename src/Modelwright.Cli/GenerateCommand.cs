@@ -18,7 +18,7 @@ internal static class GenerateCommand
         string root, TextWriter output, TextWriter error, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var workspace = yaml.BuildFromDirectory(root);
+        var workspace = yaml.BuildFromDirectory(root, cancellationToken);
         var plan = generation.CreateEngine(yaml, options, root).Plan(workspace, root, cancellationToken);
         var diagnostics = mode switch
         {

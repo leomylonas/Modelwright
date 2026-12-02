@@ -28,22 +28,23 @@ public sealed class YamlWorkspaceBuilder
     }
 
     /// <summary>Builds a workspace using the supplied text as the only document input.</summary>
-    public WorkspaceSnapshot Build(string sourceIdentity, string text)
+    /// <exception cref="OperationCanceledException">The token was canceled; no snapshot is produced.</exception>
+    public WorkspaceSnapshot Build(string sourceIdentity, string text, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceIdentity);
         ArgumentNullException.ThrowIfNull(text);
-        return Build([(sourceIdentity, text, null)], []);
+        return Build([(sourceIdentity, text, null)], [], cancellationToken);
     }
 
     /// <summary>Builds a workspace from provider text without consulting the filesystem.</summary>
-    public WorkspaceSnapshot Build(IModelDocumentProvider provider)
+    public WorkspaceSnapshot Build(IModelDocumentProvider provider, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(provider);
-        return Build(provider.GetDocuments().Select(document => (document.Identity, (string?)document.Text, document.RootType)), []);
+        return Build(provider.GetDocuments().Select(document => (document.Identity, (string?)document.Text, document.RootType)), [], cancellationToken);
     }
 
     /// <summary>Discovers and reads matching files in a repository directory without following symbolic links.</summary>
-    public WorkspaceSnapshot BuildFromDirectory(string repositoryDirectory)
+    public WorkspaceSnapshot BuildFromDirectory(string repositoryDirectory, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(repositoryDirectory);
         var root = Path.GetFullPath(repositoryDirectory);
@@ -59,6 +60,7 @@ public sealed class YamlWorkspaceBuilder
             };
             foreach (var path in Directory.EnumerateFiles(root, "*", options))
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var identity = Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/');
                 if (!registrations.Any(registration => registration.Matches(identity)))
                     continue;
@@ -78,10 +80,11 @@ public sealed class YamlWorkspaceBuilder
         {
             diagnostics.Add(new("YAML005", DiagnosticSeverity.Error, $"Could not discover model documents: {exception.Message}", Path: root));
         }
-        return Build(inputs, diagnostics);
+        return Build(inputs, diagnostics, cancellationToken);
     }
 
-    private WorkspaceSnapshot Build(IEnumerable<(string Identity, string? Text, Type? RootType)> inputs, List<Diagnostic> diagnostics)
+    private WorkspaceSnapshot Build(IEnumerable<(string Identity, string? Text, Type? RootType)> inputs, List<Diagnostic> diagnostics,
+        CancellationToken cancellationToken)
     {
         var sourceMap = new WorkspaceSourceMapBuilder();
         ReportRegistrationConflicts(diagnostics);
@@ -90,6 +93,7 @@ public sealed class YamlWorkspaceBuilder
         HashSet<ModelDocumentRegistration> uncertain = [];
         foreach (var group in inputs.GroupBy(document => document.Identity, StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var identity = group.Key;
             var input = group.First();
             if (group.Skip(1).Any())
@@ -129,7 +133,7 @@ public sealed class YamlWorkspaceBuilder
                 diagnostics.Add(new("YAML004", DiagnosticSeverity.Error,
                     $"Singleton registration for '{registration.RootType}' requires exactly one document, but found {count}.", Path: registration.Pattern));
         }
-        return Workspace.BuildDocuments(documents, diagnostics, sourceMap.Build());
+        return Workspace.BuildDocuments(documents, diagnostics, sourceMap.Build(), cancellationToken);
     }
 
     private void ReportRegistrationConflicts(List<Diagnostic> diagnostics)

@@ -119,9 +119,9 @@ public sealed class WorkspaceBuilder
         BuildSnapshot(CreateProgrammaticModels(cancellationToken), cancellationToken);
 
     internal WorkspaceSnapshot BuildDocuments(List<WorkspaceDocument> documents, List<Diagnostic> diagnostics,
-        WorkspaceSourceMap? sourceMap = null) =>
+        WorkspaceSourceMap? sourceMap, CancellationToken cancellationToken) =>
         BuildSnapshot(documents.Where(document => document.Root is not null).Select(document => document.Root!)
-            .Concat(CreateProgrammaticModels(CancellationToken.None)), CancellationToken.None, documents, diagnostics, sourceMap);
+            .Concat(CreateProgrammaticModels(cancellationToken)), cancellationToken, documents, diagnostics, sourceMap);
 
     private WorkspaceSnapshot BuildSnapshot(IEnumerable<object> candidates, CancellationToken cancellationToken,
         List<WorkspaceDocument>? documents = null, List<Diagnostic>? documentDiagnostics = null,
