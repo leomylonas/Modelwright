@@ -99,6 +99,24 @@ public sealed class GenerationOwnershipValidatorTests : IDisposable
         Assert.False(File.Exists(Absolute(Manifest)));
     }
 
+    [Fact]
+    public void ReleasedCreateOnlyFileIsUnownedEvenWithAnExistingManifest()
+    {
+        var options = new GenerationPathOptions(Manifest);
+        Generate(options, output => output.Emit(Output, "managed"));
+        Generate(options, output => output.Emit(Output, "scaffold", GenerationMode.CreateOnly));
+        const string edited = "// <protected id=\"broken\">";
+        File.WriteAllText(Absolute(Output), edited);
+        var validator = new GenerationOwnershipValidator(options, root);
+
+        var selected = validator.ValidateOwnership(file: Output);
+
+        Assert.True(selected.IsValid);
+        Assert.Equal(Output, selected.UnownedPath);
+        Assert.True(validator.ValidateOwnership().IsValid);
+        Assert.Equal(edited, File.ReadAllText(Absolute(Output)));
+    }
+
     [Theory]
     [InlineData("not JSON")]
     [InlineData("""{"version":2,"entries":[]}""")]
