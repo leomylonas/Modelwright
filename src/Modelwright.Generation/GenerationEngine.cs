@@ -4,7 +4,7 @@ using Modelwright.Core;
 
 namespace Modelwright.Generation;
 
-/// <summary>Runs registered transformations and plans their managed text outputs.</summary>
+/// <summary>Runs registered transformations and plans their text outputs.</summary>
 public sealed partial class GenerationEngine(GenerationPathOptions paths, string? defaultRoot = null)
 {
     private readonly List<(string Name, Action<WorkspaceSnapshot, GenerationEmissionContext> Run)> transformations = [];
@@ -143,6 +143,7 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
             var identities = new OutputIdentities(owned);
             foreach (var (path, emission) in destinations)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (identities.AddDestination(path, emission) is { } duplicateId)
                     return Failure(duplicateId);
             }
@@ -157,13 +158,32 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
                 if (identities.Match(currentPath, emission, out var previous, out var atDestination) is { } conflict)
                     return Failure(conflict);
                 if (atDestination is null && GenerationFileSystem.GetAttributesIfPresent(path.FullPath) is not null)
+                {
+                    if (emission.Mode == GenerationMode.CreateOnly)
+                    {
+                        files.Add(PlannedFile.SkipUnowned(path));
+                        continue;
+                    }
                     return Failure(new("GEN008", DiagnosticSeverity.Error, "The destination exists and is not owned by the manifest.",
                         Path: currentPath, Transformation: emission.Transformation));
+                }
 
                 var existing = atDestination?.Content;
                 var moveFrom = previous is not null && previous.Path.RelativePath != currentPath ? previous.Path.RelativePath : null;
                 // Keep the move's source intact until its new destination has been written.
                 var writes = previous is null && atDestination is not null ? reuseAfterMoves ??= [] : files;
+
+                if (emission.Mode == GenerationMode.CreateOnly && existing is not null)
+                {
+                    if (previous?.Regions is { } released)
+                        foreach (var region in released.Regions)
+                            if (region.Enabled)
+                                diagnostics.Add(new("GEN005", DiagnosticSeverity.Warning,
+                                    $"Enabled region '{region.Id}' will no longer be managed; its contents will be preserved.",
+                                    Path: currentPath, Identifier: region.Id, Transformation: emission.Transformation));
+                    files.Add(new(path, GenerationDestinationKind.Output, existing, existing));
+                    continue;
+                }
 
                 string text;
                 try
@@ -175,6 +195,12 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
                     return Failure(RenderError(emission.Transformation, emission.Template, currentPath, exception));
+                }
+
+                if (emission.Mode == GenerationMode.CreateOnly)
+                {
+                    files.Add(new(path, GenerationDestinationKind.Output, null, GenerationManifest.Utf8.GetBytes(text)));
+                    continue;
                 }
 
                 var regions = ProtectedRegionParser.Parse(text, currentPath);

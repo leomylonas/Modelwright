@@ -6,7 +6,9 @@ public enum GenerationMode
     /// <summary>Replaces the complete owned file after validating its integrity.</summary>
     Overwrite,
     /// <summary>Replaces generated structure and disabled bodies while retaining enabled region bodies.</summary>
-    PreserveRegions
+    PreserveRegions,
+    /// <summary>Creates a file only if absent and does not retain ownership.</summary>
+    CreateOnly
 }
 
 /// <summary>Collects a transformation's text outputs without writing to disk.</summary>
@@ -41,7 +43,7 @@ public sealed class GenerationEmissionContext
         string? stableId = null)
     {
         ArgumentNullException.ThrowIfNull(render);
-        if (mode is not (GenerationMode.Overwrite or GenerationMode.PreserveRegions))
+        if (mode is not (GenerationMode.Overwrite or GenerationMode.PreserveRegions or GenerationMode.CreateOnly))
             throw new ArgumentOutOfRangeException(nameof(mode));
 
         emissions.Add(new(path, render, mode, transformation, template, stableId));
