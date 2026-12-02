@@ -2,6 +2,7 @@ using Modelwright.Yaml;
 
 namespace Modelwright.Cli;
 
+/// <summary>Loads, resolves and validates the models only. Ownership, rendering and writing are out of scope.</summary>
 internal static class ValidateModelsCommand
 {
     internal static int Run(YamlWorkspaceBuilder yaml, string root, TextWriter output, TextWriter error, CancellationToken cancellationToken)
