@@ -29,6 +29,30 @@ public sealed class CliHostTests : IDisposable
     }
 
     [Fact]
+    public void Every_registered_command_is_documented_in_help_and_dispatches()
+    {
+        var host = Builder().Build();
+        var root = Repo();
+
+        foreach (var command in CliCommands.All)
+        {
+            Assert.Contains($"  {command.Name} ", CliHost.Help + " ");
+            var result = Run(host, [.. command.Name.Split(' '), "--root", root]);
+            Assert.NotEqual(2, result.Code);
+        }
+    }
+
+    [Fact]
+    public void Unregistered_commands_extra_arguments_and_misplaced_options_are_usage_errors()
+    {
+        var host = Builder().Build();
+
+        foreach (var args in new string[][] { ["validate", "models", "extra"], ["generate", "now"], ["check", "--dry-run"], ["validate", "files", "a", "b"] })
+            Assert.Equal(2, Run(host, args).Code);
+        Assert.Equal(2, Run(host, "validate", "models", "--dry-run").Code);
+    }
+
+    [Fact]
     public void Help_succeeds_without_prompting_and_usage_errors_exit_two()
     {
         var host = Builder().Build();

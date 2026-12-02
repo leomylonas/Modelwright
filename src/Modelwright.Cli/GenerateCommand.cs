@@ -1,6 +1,5 @@
 using Modelwright.Core;
 using Modelwright.Generation;
-using Modelwright.Yaml;
 
 namespace Modelwright.Cli;
 
@@ -14,12 +13,12 @@ internal enum GenerateMode
 /// <summary>Plans the whole workspace, then applies it, previews it or tests its freshness. Prints counts and paths, never content.</summary>
 internal static class GenerateCommand
 {
-    internal static int Run(GenerateMode mode, YamlWorkspaceBuilder yaml, GenerationRegistrations generation, GenerationPathOptions options,
-        string root, TextWriter output, TextWriter error, CancellationToken cancellationToken)
+    internal static int Run(GenerateMode mode, CliContext context)
     {
+        var (output, error, cancellationToken) = (context.Output, context.Error, context.CancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        var workspace = yaml.BuildFromDirectory(root, cancellationToken);
-        var plan = generation.CreateEngine(yaml, options, root).Plan(workspace, root, cancellationToken);
+        var workspace = context.Yaml.BuildFromDirectory(context.Root, cancellationToken);
+        var plan = context.Generation.CreateEngine(context.Yaml, context.Options, context.Root).Plan(workspace, context.Root, cancellationToken);
         var diagnostics = mode switch
         {
             GenerateMode.Check => plan.Check(),

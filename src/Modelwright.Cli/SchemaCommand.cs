@@ -1,5 +1,4 @@
 using Modelwright.Generation;
-using Modelwright.Yaml;
 
 namespace Modelwright.Cli;
 
@@ -9,11 +8,11 @@ namespace Modelwright.Cli;
 /// </summary>
 internal static class SchemaCommand
 {
-    internal static int Run(YamlWorkspaceBuilder yaml, GenerationRegistrations generation, GenerationPathOptions options, string root,
-        TextWriter output, TextWriter error, CancellationToken cancellationToken)
+    internal static int Run(CliContext context)
     {
-        var plan = generation.CreateEngine(yaml, options, root).PlanSchemas(root, cancellationToken);
-        var diagnostics = plan.Apply(cancellationToken);
+        var (output, error) = (context.Output, context.Error);
+        var plan = context.Generation.CreateEngine(context.Yaml, context.Options, context.Root).PlanSchemas(context.Root, context.CancellationToken);
+        var diagnostics = plan.Apply(context.CancellationToken);
         var (errors, _) = DiagnosticFormat.Write(diagnostics, error);
 
         // A schema plan holds only schemas and then the manifest.

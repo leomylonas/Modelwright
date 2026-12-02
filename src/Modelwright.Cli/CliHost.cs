@@ -72,20 +72,9 @@ public sealed class CliHost
 
         try
         {
-            var root = GenerationRoot.Resolve(command.Root, defaultRoot);
-            var options = paths();
-            int Generate(GenerateMode mode) => GenerateCommand.Run(mode, yaml, generation, options, root, output, error, cancellationToken);
-            int ValidateFiles() => ValidateFilesCommand.Run(yaml, options, root, command.File, output, error, cancellationToken);
-            return command.Name switch
-            {
-                "schema" => SchemaCommand.Run(yaml, generation, options, root, output, error, cancellationToken),
-                "validate models" => ValidateModelsCommand.Run(yaml, root, output, error, cancellationToken),
-                "validate files" => ValidateFiles(),
-                "validate" => Math.Max(ValidateModelsCommand.Run(yaml, root, output, error, cancellationToken), ValidateFiles()),
-                "check" => Generate(GenerateMode.Check),
-                "generate" => Generate(command.DryRun ? GenerateMode.DryRun : GenerateMode.Apply),
-                _ => throw new InvalidOperationException($"Unhandled command '{command.Name}'."),
-            };
+            var context = new CliContext(yaml, generation, paths(), GenerationRoot.Resolve(command.Root, defaultRoot), command, output, error,
+                cancellationToken);
+            return command.Command!.Run(context);
         }
         catch (OperationCanceledException)
         {
@@ -100,13 +89,13 @@ public sealed class CliHost
     }
 }
 
-internal sealed record ParsedCommand(string Name, string? Root, bool ShowHelp, bool DryRun = false, string? File = null);
+internal sealed record ParsedCommand(CliCommand? Command, string? Root, bool ShowHelp, bool DryRun = false, string? File = null);
 
 internal static class CommandLine
 {
     internal static bool TryParse(string[] args, out ParsedCommand command, out string? error)
     {
-        command = new("", null, false);
+        command = new(null, null, false);
         error = null;
         string? root = null;
         var help = false;
@@ -149,22 +138,21 @@ internal static class CommandLine
 
         if (help)
         {
-            command = new("", null, true);
+            command = new(null, null, true);
             return true;
         }
-        var file = words is ["validate", "files", var selected] ? selected : null;
-        var name = file is null ? string.Join(' ', words) : "validate files";
-        if (name is not ("schema" or "validate" or "validate models" or "validate files" or "check" or "generate"))
+        if (!CliCommands.TryMatch(words, out var match, out var arguments))
         {
             error = words.Count == 0 ? "No command was given." : $"Unknown command '{string.Join(' ', words)}'.";
             return false;
         }
-        if (dryRun && name != "generate")
+        if (dryRun && !match.AcceptsDryRun)
         {
-            error = "Option --dry-run applies only to the generate command.";
+            error = $"Option --dry-run applies only to the {string.Join(" and ", CliCommands.All.Where(command => command.AcceptsDryRun).Select(command => command.Name))} command.";
             return false;
         }
-        command = new(name, root, false, dryRun, file);
+        var file = arguments.Count == 1 ? arguments[0] : null;
+        command = new(match, root, false, dryRun, file);
         return true;
     }
 }

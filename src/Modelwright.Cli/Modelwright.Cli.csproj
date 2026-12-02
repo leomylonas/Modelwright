@@ -5,6 +5,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Modelwright.Cli.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../Modelwright.Core/Modelwright.Core.csproj" />
     <ProjectReference Include="../Modelwright.Yaml/Modelwright.Yaml.csproj" />
     <ProjectReference Include="../Modelwright.Generation/Modelwright.Generation.csproj" />
