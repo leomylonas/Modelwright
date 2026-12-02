@@ -1,0 +1,184 @@
+using System.Text;
+using System.Text.Json;
+using Modelwright.Core;
+
+namespace Modelwright.Generation;
+
+/// <summary>Runs registered transformations and plans their managed text outputs.</summary>
+public sealed class GenerationEngine(GenerationPathOptions paths, string? defaultRoot = null)
+{
+    private readonly List<(string Name, Action<WorkspaceSnapshot, GenerationEmissionContext> Run)> transformations = [];
+
+    /// <summary>Registers a transformation to run in registration order on each valid workspace.</summary>
+    public GenerationEngine RegisterTransformation(string name, Action<WorkspaceSnapshot, GenerationEmissionContext> transformation)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(transformation);
+        transformations.Add((name, transformation));
+        return this;
+    }
+
+    /// <summary>Plans the whole workspace without modifying the repository.</summary>
+    public GenerationPlan Plan(WorkspaceSnapshot workspace, string? root = null, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var diagnostics = new List<Diagnostic>(workspace.Diagnostics);
+        if (!workspace.IsValid)
+            return new(diagnostics);
+
+        string? currentPath = root ?? defaultRoot;
+        try
+        {
+            var canonicalRoot = GenerationRoot.Resolve(root, defaultRoot);
+            if (!GenerationPathPolicy.TryCreate(canonicalRoot, paths, out var policy, out var error))
+                return Failure(error);
+            currentPath = paths.ManifestPath;
+            if (!policy.TryValidate(currentPath, GenerationDestinationKind.Manifest, out var manifestPath, out error))
+                return Failure(error);
+
+            var manifestBytes = GenerationFiles.Read(manifestPath.FullPath);
+            ManifestEntry[] manifest;
+            try
+            {
+                manifest = GenerationManifest.Read(manifestBytes);
+            }
+            catch (JsonException exception)
+            {
+                return Failure(ManifestError(manifestPath, exception.Message));
+            }
+
+            var owned = new Dictionary<string, (ValidatedGenerationPath Path, byte[]? Content)>(StringComparer.Ordinal);
+            var ownedPaths = new List<ValidatedGenerationPath>();
+            foreach (var entry in manifest)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!policy.TryValidate(entry.Path, GenerationDestinationKind.Output, out var path, out error))
+                    return Failure(error);
+                if (path.RelativePath != entry.Path)
+                    return Failure(ManifestError(manifestPath, $"Owned path '{entry.Path}' is not canonical."));
+                ownedPaths.Add(path);
+            }
+
+            if (GenerationPathPolicy.ValidateDistinct(ownedPaths) is { } collision)
+                return Failure(ManifestError(manifestPath, $"Inconsistent ownership at '{collision.Path}': {collision.Message}"));
+
+            for (var index = 0; index < manifest.Length; index++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var path = ownedPaths[index];
+                currentPath = path.RelativePath;
+                var existing = GenerationFiles.Read(path.FullPath);
+                if (existing is not null && !MatchesHash(existing, manifest[index].StructuralHash))
+                    return Failure(new("GEN001", DiagnosticSeverity.Error, "The owned file differs from its generated structure.", Path: currentPath));
+                owned.Add(path.RelativePath, (path, existing));
+            }
+
+            var emissions = new List<GenerationEmission>();
+            foreach (var (name, run) in transformations)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    run(workspace, new GenerationEmissionContext(emissions, name));
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    return Failure(RenderError(name, null, null, exception));
+                }
+            }
+
+            var destinations = new List<(ValidatedGenerationPath Path, GenerationEmission Emission)>(emissions.Count);
+            foreach (var emission in emissions)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!policy.TryValidate(emission.Path, GenerationDestinationKind.Output, out var path, out error))
+                    return Failure(error with { Transformation = emission.Transformation });
+                destinations.Add((path, emission));
+            }
+            destinations.Sort((left, right) => StringComparer.Ordinal.Compare(left.Path.RelativePath, right.Path.RelativePath));
+            for (var index = 1; index < destinations.Count; index++)
+            {
+                var relativePath = destinations[index].Path.RelativePath;
+                if (relativePath == destinations[index - 1].Path.RelativePath)
+                    return Failure(new("GEN007", DiagnosticSeverity.Error, "The destination was emitted more than once.", Path: relativePath));
+            }
+
+            if (GenerationPathPolicy.ValidateDistinct(destinations.Select(destination => destination.Path)) is { } duplicate)
+                return Failure(duplicate);
+
+            var files = new List<PlannedFile>();
+            var entries = new List<ManifestEntry>(destinations.Count);
+            foreach (var (path, emission) in destinations)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                currentPath = path.RelativePath;
+                byte[]? existing;
+                if (owned.Remove(currentPath, out var previous))
+                    existing = previous.Content;
+                else if (GenerationFileSystem.GetAttributesIfPresent(path.FullPath) is not null)
+                    return Failure(new("GEN008", DiagnosticSeverity.Error, "The destination exists and is not owned by the manifest.",
+                        Path: currentPath, Transformation: emission.Transformation));
+                else
+                    existing = null;
+
+                string text;
+                byte[] content;
+                try
+                {
+                    text = emission.Render() ?? throw new InvalidOperationException("Rendering returned null instead of text.");
+                    content = GenerationManifest.Utf8.GetBytes(Normalize(text));
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    return Failure(RenderError(emission.Transformation, emission.Template, currentPath, exception));
+                }
+
+                var regions = ProtectedRegionParser.Parse(text, currentPath);
+                if (regions.Diagnostics.Count != 0)
+                    return Failure(regions.Diagnostics[0] with { Transformation = emission.Transformation });
+                if (regions.Regions.Count != 0)
+                    return Failure(new("GEN003", DiagnosticSeverity.Error, "Overwrite outputs cannot contain protected-region markers.",
+                        Path: currentPath, Identifier: regions.Regions[0].Id, Transformation: emission.Transformation));
+
+                files.Add(new(path, GenerationDestinationKind.Output, existing, content));
+                entries.Add(GenerationManifest.Overwrite(currentPath, emission, content));
+            }
+
+            foreach (var stale in owned.OrderBy(item => item.Key, StringComparer.Ordinal).Select(item => item.Value))
+                files.Add(new(stale.Path, GenerationDestinationKind.Output, stale.Content, null));
+
+            files.Add(new(manifestPath, GenerationDestinationKind.Manifest, manifestBytes, GenerationManifest.Write(entries)));
+            return new(diagnostics, policy, files);
+        }
+        catch (Exception exception) when (GenerationFiles.IsIoFailure(exception))
+        {
+            return Failure(GenerationFiles.IoError(currentPath, exception));
+        }
+
+        GenerationPlan Failure(Diagnostic diagnostic) => new(diagnostics.Append(diagnostic));
+    }
+
+    private static string Normalize(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+
+    private static bool MatchesHash(byte[] content, string expected)
+    {
+        try
+        {
+            var text = GenerationManifest.Utf8.GetString(content);
+            var normalized = text.Contains('\r') ? GenerationManifest.Utf8.GetBytes(Normalize(text)) : content;
+            return GenerationManifest.Hash(normalized) == expected;
+        }
+        catch (DecoderFallbackException)
+        {
+            return false;
+        }
+    }
+
+    private static Diagnostic ManifestError(ValidatedGenerationPath path, string message) =>
+        new("GEN012", DiagnosticSeverity.Error, $"Invalid ownership manifest: {message}", Path: path.RelativePath);
+
+    private static Diagnostic RenderError(string transformation, string? template, string? path, Exception exception) =>
+        new("GEN014", DiagnosticSeverity.Error,
+            $"Transformation '{transformation}'{(template is null ? "" : $" (template '{template}')")} failed: {exception.Message}",
+            Path: path, Transformation: transformation);
+}
