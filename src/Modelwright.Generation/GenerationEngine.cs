@@ -4,7 +4,7 @@ using Modelwright.Core;
 
 namespace Modelwright.Generation;
 
-/// <summary>Runs registered transformations and plans their managed text outputs.</summary>
+/// <summary>Runs registered transformations and plans their text outputs.</summary>
 public sealed class GenerationEngine(GenerationPathOptions paths, string? defaultRoot = null)
 {
     private readonly List<(string Name, Action<WorkspaceSnapshot, GenerationEmissionContext> Run)> transformations = [];
@@ -143,13 +143,33 @@ public sealed class GenerationEngine(GenerationPathOptions paths, string? defaul
                 cancellationToken.ThrowIfCancellationRequested();
                 currentPath = path.RelativePath;
                 byte[]? existing;
-                if (owned.Remove(currentPath, out var previous))
+                owned.Remove(currentPath, out var previous);
+                if (previous is not null)
                     existing = previous.Content;
                 else if (GenerationFileSystem.GetAttributesIfPresent(path.FullPath) is not null)
+                {
+                    if (emission.Mode == GenerationMode.CreateOnly)
+                    {
+                        files.Add(PlannedFile.SkipUnowned(path));
+                        continue;
+                    }
                     return Failure(new("GEN008", DiagnosticSeverity.Error, "The destination exists and is not owned by the manifest.",
                         Path: currentPath, Transformation: emission.Transformation));
+                }
                 else
                     existing = null;
+
+                if (emission.Mode == GenerationMode.CreateOnly && existing is not null)
+                {
+                    if (previous?.Regions is { } released)
+                        foreach (var region in released.Regions)
+                            if (region.Enabled)
+                                diagnostics.Add(new("GEN005", DiagnosticSeverity.Warning,
+                                    $"Enabled region '{region.Id}' will no longer be managed; its contents will be preserved.",
+                                    Path: currentPath, Identifier: region.Id, Transformation: emission.Transformation));
+                    files.Add(new(path, GenerationDestinationKind.Output, existing, existing));
+                    continue;
+                }
 
                 string text;
                 try
@@ -161,6 +181,12 @@ public sealed class GenerationEngine(GenerationPathOptions paths, string? defaul
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
                     return Failure(RenderError(emission.Transformation, emission.Template, currentPath, exception));
+                }
+
+                if (emission.Mode == GenerationMode.CreateOnly)
+                {
+                    files.Add(new(path, GenerationDestinationKind.Output, null, GenerationManifest.Utf8.GetBytes(text)));
+                    continue;
                 }
 
                 var regions = ProtectedRegionParser.Parse(text, currentPath);
