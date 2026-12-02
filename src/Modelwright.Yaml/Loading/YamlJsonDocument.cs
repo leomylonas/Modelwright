@@ -2,16 +2,35 @@ using System.Buffers;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
-using System.Text.RegularExpressions;
 using Modelwright.Core;
 using YamlDotNet.Core;
 using YamlDotNet.Core.Events;
 
 namespace Modelwright.Yaml;
 
-internal static partial class YamlJsonDocument
+internal static class YamlJsonDocument
 {
-    internal static object Read(string text, Type rootType, out YamlNode tree)
+    internal static WorkspaceDocument Read(string identity, string text, Type rootType, List<Diagnostic> diagnostics, WorkspaceSourceMapBuilder sourceMap)
+    {
+        var lines = new YamlSourceLines(text);
+        try
+        {
+            var root = Deserialize(text, rootType, lines, out var tree);
+            YamlSourceBinder.Bind(identity, root, tree, sourceMap);
+            return new(identity, text, rootType, root);
+        }
+        catch (YamlException exception)
+        {
+            diagnostics.Add(new("YAML001", DiagnosticSeverity.Error, exception.Message, lines.Range(exception.Start, exception.End), identity));
+        }
+        catch (DocumentContractException exception)
+        {
+            diagnostics.Add(new("YAML002", DiagnosticSeverity.Error, exception.Message, exception.Range, identity, exception.Member));
+        }
+        return new(identity, text, rootType, Root: null);
+    }
+
+    private static object Deserialize(string text, Type rootType, YamlSourceLines lines, out YamlNode tree)
     {
         using var input = new StringReader(text);
         var parser = new Parser(input);
@@ -25,7 +44,6 @@ internal static partial class YamlJsonDocument
             throw Error(document, "YAML directives are not supported.");
         var buffer = new ArrayBufferWriter<byte>();
         List<TokenLocation> locations = [];
-        var lines = new YamlSourceLines(text);
         using (var writer = new Utf8JsonWriter(buffer))
             tree = WriteValue(parser, writer, locations, lines, rootType, null, 0);
         parser.Consume<DocumentEnd>();
@@ -83,7 +101,7 @@ internal static partial class YamlJsonDocument
                 {
                     var key = parser.Consume<Scalar>();
                     CheckNode(key);
-                    if (key.Style == ScalarStyle.Plain && (key.Value == "<<" || Classify(key.Value) != JsonTokenType.String))
+                    if (key.Style == ScalarStyle.Plain && (key.Value == "<<" || YamlScalar.Classify(key.Value) != JsonTokenType.String))
                         throw Error(key, "Mapping keys must be strings; YAML merge keys are not supported.");
                     if (!names.Add(key.Value))
                         throw Error(key, $"Duplicate mapping key '{key.Value}'.");
@@ -134,7 +152,7 @@ internal static partial class YamlJsonDocument
                 );
             case Scalar scalar:
                 parser.MoveNext();
-                var scalarKind = scalar.Style == ScalarStyle.Plain ? Classify(scalar.Value) : JsonTokenType.String;
+                var scalarKind = scalar.Style == ScalarStyle.Plain ? YamlScalar.Classify(scalar.Value) : JsonTokenType.String;
                 if (scalarKind == JsonTokenType.Null && (depth == 0 || nullability?.WriteState == NullabilityState.NotNull))
                     throw new DocumentContractException("A non-null value is required.", lines.Range(scalar.Start, scalar.End));
                 var enumType = type is null ? null : Nullable.GetUnderlyingType(type) ?? type;
@@ -182,21 +200,11 @@ internal static partial class YamlJsonDocument
 
     private readonly record struct TokenLocation(long EndOffset, Mark Start, Mark End);
 
-    internal sealed class DocumentContractException(string message, SourceRange range, string? member = null) : Exception(message)
+    private sealed class DocumentContractException(string message, SourceRange range, string? member = null) : Exception(message)
     {
         internal SourceRange Range { get; } = range;
         internal string? Member { get; } = member;
     }
-
-    // How a plain (unquoted) scalar reads: a string only if no other YAML core-schema spelling applies.
-    internal static JsonTokenType Classify(string value) =>
-        value switch
-        {
-            "" or "~" or "null" or "Null" or "NULL" => JsonTokenType.Null,
-            "true" or "True" or "TRUE" => JsonTokenType.True,
-            "false" or "False" or "FALSE" => JsonTokenType.False,
-            _ => JsonNumber().IsMatch(value) ? JsonTokenType.Number : JsonTokenType.String,
-        };
 
     private static void CheckNode(NodeEvent node)
     {
@@ -207,7 +215,4 @@ internal static partial class YamlJsonDocument
     }
 
     private static YamlException Error(ParsingEvent node, string message) => new(node.Start, node.End, message);
-
-    [GeneratedRegex(@"\A-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\z", RegexOptions.NonBacktracking)]
-    private static partial Regex JsonNumber();
 }

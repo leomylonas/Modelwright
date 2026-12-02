@@ -29,27 +29,15 @@ public sealed class CliHostTests : IDisposable
     }
 
     [Fact]
-    public void Every_registered_command_is_documented_in_help_and_dispatches()
-    {
-        var host = Builder().Build();
-        var root = Repo();
-
-        foreach (var command in CliCommands.All)
-        {
-            Assert.Contains($"  {command.Name} ", CliHost.Help + " ");
-            var result = Run(host, [.. command.Name.Split(' '), "--root", root]);
-            Assert.NotEqual(2, result.Code);
-        }
-    }
-
-    [Fact]
     public void Unregistered_commands_extra_arguments_and_misplaced_options_are_usage_errors()
     {
         var host = Builder().Build();
 
         foreach (var args in new string[][] { ["validate", "models", "extra"], ["generate", "now"], ["check", "--dry-run"], ["validate", "files", "a", "b"] })
             Assert.Equal(2, Run(host, args).Code);
-        Assert.Equal(2, Run(host, "validate", "models", "--dry-run").Code);
+        var dryRun = Run(host, "validate", "models", "--dry-run");
+        Assert.Equal(2, dryRun.Code);
+        Assert.Contains("Option --dry-run applies only to the generate command.", dryRun.Err);
     }
 
     [Theory]
@@ -79,8 +67,7 @@ public sealed class CliHostTests : IDisposable
         Assert.Equal(0, Run(host, "validate").Code);
         var result = Run(host, "validate", "--line-ending=lf");
         Assert.Equal(2, result.Code);
-        Assert.Contains("applies only", result.Err);
-        Assert.Contains("--line-ending", result.Err);
+        Assert.Contains("Option --line-ending applies only to generate, check and schema.", result.Err);
     }
 
     [Fact]
@@ -90,8 +77,28 @@ public sealed class CliHostTests : IDisposable
 
         var help = Run(host, "--help");
         Assert.Equal(0, help.Code);
-        Assert.Contains("validate models", help.Out);
-        Assert.Contains("--root", help.Out);
+        Assert.Empty(help.Err);
+        const string expectedHelp = """
+            Usage: <executable> <command> [options]
+
+            Commands:
+              schema                 Write registered JSON schemas whose content changed.
+              validate               Validate models, then file ownership. Writes nothing.
+              validate models        Load, resolve and validate models. Writes nothing.
+              validate files [path]  Validate manifest ownership of all managed files, or one file. Writes nothing.
+              check                  Plan generation and fail if any generated file or the manifest would change. Writes nothing.
+              generate               Plan and apply generation, writing changed files only.
+              generate --dry-run     Plan generation and list the operations and warnings. Writes nothing.
+
+            Options:
+              --root <path>          Repository root. Defaults to the configured root, then the working directory.
+              --line-ending <value>  auto, lf, or crlf. Overrides .modelwright.json for generate, check and schema.
+              -h, --help             Show this help.
+
+            Exit codes: 0 success, 1 failure, 2 usage error.
+            Summaries go to stdout; diagnostics go to stderr.
+            """;
+        Assert.Equal(expectedHelp + Environment.NewLine, help.Out);
 
         foreach (var args in new[] { Array.Empty<string>(), ["frobnicate"], ["schema", "--bogus"], ["schema", "--root"] })
         {

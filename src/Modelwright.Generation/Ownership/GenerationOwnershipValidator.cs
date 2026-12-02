@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Modelwright.Core;
 
 namespace Modelwright.Generation;
@@ -13,7 +12,6 @@ public sealed class GenerationOwnershipValidator(GenerationPathOptions paths, st
         cancellationToken.ThrowIfCancellationRequested();
         ValidatedGenerationPath manifestPath;
         GenerationPathPolicy policy;
-        ManifestEntry[] manifest;
         string? currentPath = root ?? defaultRoot;
         try
         {
@@ -25,50 +23,27 @@ public sealed class GenerationOwnershipValidator(GenerationPathOptions paths, st
             if (!policy.TryValidate(currentPath, GenerationDestinationKind.Manifest, out var validatedManifest, out error))
                 return new([error]);
             manifestPath = validatedManifest;
-            try
-            {
-                manifest = GenerationManifest.Read(GenerationFiles.Read(manifestPath.FullPath));
-            }
-            catch (DuplicateStableOutputIdException exception)
-            {
-                return new([exception.ToDiagnostic(manifestPath.RelativePath)]);
-            }
-            catch (JsonException exception)
-            {
-                return new([OwnedFileIntegrity.ManifestError(manifestPath, exception.Message)]);
-            }
         }
         catch (Exception exception) when (GenerationFiles.IsIoFailure(exception))
         {
             return new([GenerationFiles.IoError(currentPath, exception)]);
         }
 
-        var ownedPaths = new ValidatedGenerationPath[manifest.Length];
-        for (var index = 0; index < manifest.Length; index++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var path = manifest[index].Path;
-            if (!policy.TryDescribeOwnershipPath(manifest[index], out var destination, out var error))
-                return new([OwnedFileIntegrity.ManifestError(manifestPath, $"Invalid owned path '{path}': {error.Message}")]);
-            if (destination.RelativePath != path)
-                return new([OwnedFileIntegrity.ManifestError(manifestPath, $"Owned path '{path}' is not canonical.")]);
-            ownedPaths[index] = destination;
-        }
-
-        if (GenerationPathPolicy.ValidateDistinct(ownedPaths) is { } collision)
-            return new([OwnedFileIntegrity.ManifestError(manifestPath, $"Inconsistent ownership at '{collision.Path}': {collision.Message}")]);
+        if (!GenerationManifest.TryLoad(policy, manifestPath, inspectOwnedPaths: false, cancellationToken, out var manifest, out var manifestError))
+            return new([manifestError]);
+        var (_, entries, ownedPaths) = manifest;
 
         string? selectedPath = null;
         if (file is not null && !GenerationPathPolicy.TryNormalizeFilePath(file, out selectedPath))
             return new([new("GEN011", DiagnosticSeverity.Error, "The selected file must be a valid root-relative file path.", Path: file)]);
 
         var diagnostics = new List<Diagnostic>();
-        for (var index = 0; index < manifest.Length; index++)
+        for (var index = 0; index < entries.Length; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (selectedPath is not null && ownedPaths[index].RelativePath != selectedPath)
                 continue;
-            CheckFile(policy, manifestPath, ownedPaths[index], manifest[index], diagnostics, cancellationToken);
+            CheckFile(policy, manifestPath, ownedPaths[index], entries[index], diagnostics, cancellationToken);
             if (selectedPath is not null)
                 return new(diagnostics);
         }
@@ -91,9 +66,11 @@ public sealed class GenerationOwnershipValidator(GenerationPathOptions paths, st
         }
 
         byte[]? content;
+        RegionOutput? regions;
+        Diagnostic? integrityError;
         try
         {
-            content = GenerationFiles.Read(path.FullPath);
+            integrityError = OwnedFileIntegrity.ReadAndCheck(entry, manifestPath, path, out content, out regions);
         }
         catch (Exception exception) when (GenerationFiles.IsIoFailure(exception))
         {
@@ -105,7 +82,7 @@ public sealed class GenerationOwnershipValidator(GenerationPathOptions paths, st
             diagnostics.Add(new("GEN006", DiagnosticSeverity.Error, "The owned file is missing.", Path: entry.Path, Transformation: entry.Transformation));
             return;
         }
-        if (OwnedFileIntegrity.Check(entry, manifestPath, content, out var regions) is { } integrityError)
+        if (integrityError is not null)
         {
             diagnostics.Add(integrityError);
             return;

@@ -1,4 +1,3 @@
-using Modelwright.Core;
 using Modelwright.Generation;
 using Modelwright.Yaml;
 
@@ -20,26 +19,24 @@ public sealed class CliHost
     /// <summary>Exit code for a usage error.</summary>
     public const int UsageError = 2;
 
-    internal const string Help = """
-        Usage: <executable> <command> [options]
+    private static string Help()
+    {
+        var entries = CliCommands.HelpEntries().Select(entry => $"  {entry.Usage, -21}  {entry.Description}");
+        return $"""
+            Usage: <executable> <command> [options]
 
-        Commands:
-          schema                 Write registered JSON schemas whose content changed.
-          validate               Validate models, then file ownership. Writes nothing.
-          validate models        Load, resolve and validate models. Writes nothing.
-          validate files [path]  Validate manifest ownership of all managed files, or one file. Writes nothing.
-          check                  Plan generation and fail if any generated file or the manifest would change. Writes nothing.
-          generate               Plan and apply generation, writing changed files only.
-          generate --dry-run     Plan generation and list the operations and warnings. Writes nothing.
+            Commands:
+            {string.Join('\n', entries)}
 
-        Options:
-          --root <path>          Repository root. Defaults to the configured root, then the working directory.
-          --line-ending <value>  auto, lf, or crlf. Overrides .modelwright.json for generate, check and schema.
-          -h, --help             Show this help.
+            Options:
+              --root <path>          Repository root. Defaults to the configured root, then the working directory.
+              --line-ending <value>  auto, lf, or crlf. Overrides .modelwright.json for {CliCommands.LineEndingCommandNames}.
+              -h, --help             Show this help.
 
-        Exit codes: 0 success, 1 failure, 2 usage error.
-        Summaries go to stdout; diagnostics go to stderr.
-        """;
+            Exit codes: 0 success, 1 failure, 2 usage error.
+            Summaries go to stdout; diagnostics go to stderr.
+            """;
+    }
 
     private readonly YamlWorkspaceBuilder yaml;
     private readonly string? defaultRoot;
@@ -69,7 +66,7 @@ public sealed class CliHost
         }
         if (command.ShowHelp)
         {
-            output.WriteLine(Help);
+            output.WriteLine(Help());
             return Success;
         }
 
@@ -129,7 +126,7 @@ internal static class CommandLine
             var argument = args[i];
             if (argument is "-h" or "--help" || argument == "help" && words.Count == 0)
                 help = true;
-            else if (argument == "--dry-run")
+            else if (argument == CliCommands.DryRunOption)
                 dryRun = true;
             else if (argument == "--root" || argument.StartsWith("--root=", StringComparison.Ordinal))
             {
@@ -190,23 +187,21 @@ internal static class CommandLine
             command = new(null, null, true);
             return true;
         }
-        if (!CliCommands.TryMatch(words, out var match, out var arguments))
+        if (!CliCommands.TryMatch(words, out var match, out var file))
         {
             error = words.Count == 0 ? "No command was given." : $"Unknown command '{string.Join(' ', words)}'.";
             return false;
         }
         if (dryRun && !match.AcceptsDryRun)
         {
-            error =
-                $"Option --dry-run applies only to the {string.Join(" and ", CliCommands.All.Where(command => command.AcceptsDryRun).Select(command => command.Name))} command.";
+            error = $"Option {CliCommands.DryRunOption} applies only to the {CliCommands.DryRunCommandNames} command.";
             return false;
         }
         if (lineEnding is not null && !match.AcceptsLineEnding)
         {
-            error = "Option --line-ending applies only to generate, check and schema.";
+            error = $"Option --line-ending applies only to {CliCommands.LineEndingCommandNames}.";
             return false;
         }
-        var file = arguments.Count == 1 ? arguments[0] : null;
         command = new(match, root, false, dryRun, file, lineEnding);
         return true;
     }

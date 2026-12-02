@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Modelwright.Core;
 
 namespace Modelwright.Generation;
@@ -123,55 +122,24 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
             if (!policy.TryValidate(currentPath, GenerationDestinationKind.Manifest, out var manifestPath, out error))
                 return Failure(error);
 
-            var manifestBytes = GenerationFiles.Read(manifestPath.FullPath);
-            ManifestEntry[] manifest;
-            try
-            {
-                manifest = GenerationManifest.Read(manifestBytes);
-            }
-            catch (DuplicateStableOutputIdException exception)
-            {
-                return Failure(exception.ToDiagnostic(manifestPath.RelativePath));
-            }
-            catch (JsonException exception)
-            {
-                return Failure(OwnedFileIntegrity.ManifestError(manifestPath, exception.Message));
-            }
+            if (!GenerationManifest.TryLoad(policy, manifestPath, inspectOwnedPaths: true, cancellationToken, out var manifest, out error))
+                return Failure(error);
+            var (manifestBytes, entriesFromManifest, ownedPaths) = manifest;
+            var owned = new Dictionary<string, OwnedOutput>(entriesFromManifest.Length, StringComparer.OrdinalIgnoreCase);
 
-            var owned = new Dictionary<string, OwnedOutput>(StringComparer.OrdinalIgnoreCase);
-            var ownedPaths = new List<ValidatedGenerationPath>();
-            foreach (var entry in manifest)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!policy.TryValidate(entry.Path, policy.OwnedKind(entry), out var path, out error))
-                    return Failure(
-                        !GenerationPathPolicy.TryNormalizeFilePath(entry.Path, out _)
-                            ? OwnedFileIntegrity.ManifestError(manifestPath, $"Invalid owned path '{entry.Path}': {error.Message}")
-                            : error
-                    );
-                if (path.RelativePath != entry.Path)
-                    return Failure(OwnedFileIntegrity.ManifestError(manifestPath, $"Owned path '{entry.Path}' is not canonical."));
-                ownedPaths.Add(path);
-            }
-
-            if (GenerationPathPolicy.ValidateDistinct(ownedPaths) is { } collision)
-                return Failure(OwnedFileIntegrity.ManifestError(manifestPath, $"Inconsistent ownership at '{collision.Path}': {collision.Message}"));
-
-            for (var index = 0; index < manifest.Length; index++)
+            for (var index = 0; index < entriesFromManifest.Length; index++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var path = ownedPaths[index];
                 currentPath = path.RelativePath;
-                var entry = manifest[index];
+                var entry = entriesFromManifest[index];
                 if (schemaOnly && entry.Mode != ManifestMode.Schema)
                 {
                     owned.Add(path.RelativePath, new(path, null, entry, null));
                     continue;
                 }
 
-                var existing = GenerationFiles.Read(path.FullPath);
-                RegionOutput? regions = null;
-                if (existing is not null && OwnedFileIntegrity.Check(entry, manifestPath, existing, out regions) is { } integrityError)
+                if (OwnedFileIntegrity.ReadAndCheck(entry, manifestPath, path, out var existing, out var regions) is { } integrityError)
                     return Failure(integrityError);
                 owned.Add(path.RelativePath, new(path, existing, entry, regions));
             }

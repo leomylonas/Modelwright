@@ -69,7 +69,7 @@ public static partial class YamlModelSerializer
                 null,
                 null,
                 value,
-                SafePlain().IsMatch(value) && YamlJsonDocument.Classify(value) == JsonTokenType.String ? ScalarStyle.Plain : ScalarStyle.DoubleQuoted,
+                SafePlain().IsMatch(value) && YamlScalar.Classify(value) == JsonTokenType.String ? ScalarStyle.Plain : ScalarStyle.DoubleQuoted,
                 true,
                 true
             )

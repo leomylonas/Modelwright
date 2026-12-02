@@ -125,19 +125,24 @@ public sealed class GenerationOwnershipValidatorTests : IDisposable
     [InlineData(
         """{"version":1,"entries":[{"path":"../outside.txt","mode":"overwrite","transformation":"sample","structuralHash":"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}]}"""
     )]
+    [InlineData(
+        """{"version":1,"entries":[{"path":"owned\\file.txt","mode":"overwrite","transformation":"sample","structuralHash":"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}]}"""
+    )]
     public void InvalidManifestIsRejectedEvenWhenCheckingAnUnlistedFile(string json)
     {
         const string entry =
             """{"path":"owned.txt","mode":"overwrite","transformation":"sample","structuralHash":"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}""";
         Directory.CreateDirectory(Path.GetDirectoryName(Absolute(Manifest))!);
         File.WriteAllText(Absolute(Manifest), json.Replace("{ENTRY}", entry, StringComparison.Ordinal));
-        var validator = new GenerationOwnershipValidator(new(Manifest), root);
+        var options = new GenerationPathOptions(Manifest);
+        var validator = new GenerationOwnershipValidator(options, root);
 
         var all = validator.ValidateOwnership();
         var selected = validator.ValidateOwnership(file: "unlisted.txt");
         var error = Assert.Single(all.Diagnostics);
 
         Assert.Equal(("GEN012", DiagnosticSeverity.Error, Manifest), (error.Code, error.Severity, error.Path));
+        Assert.Equal(error, Assert.Single(new GenerationEngine(options, root).Plan(new WorkspaceBuilder().Build()).Diagnostics));
         Assert.Equal(error, Assert.Single(selected.Diagnostics));
         Assert.Null(selected.UnownedPath);
     }

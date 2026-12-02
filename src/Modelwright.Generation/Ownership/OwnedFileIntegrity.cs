@@ -5,7 +5,22 @@ namespace Modelwright.Generation;
 
 internal static class OwnedFileIntegrity
 {
-    internal static Diagnostic? Check(ManifestEntry entry, ValidatedGenerationPath manifestPath, byte[] content, out RegionOutput? regions)
+    internal static Diagnostic? ReadAndCheck(
+        ManifestEntry entry,
+        ValidatedGenerationPath manifestPath,
+        ValidatedGenerationPath path,
+        out byte[]? content,
+        out RegionOutput? regions
+    )
+    {
+        content = GenerationFiles.Read(path.FullPath);
+        if (content is not null)
+            return Check(entry, manifestPath, content, out regions);
+        regions = null;
+        return null;
+    }
+
+    private static Diagnostic? Check(ManifestEntry entry, ValidatedGenerationPath manifestPath, byte[] content, out RegionOutput? regions)
     {
         regions = null;
         string text;
@@ -45,12 +60,9 @@ internal static class OwnedFileIntegrity
             regions is not null
             && (regions.Regions.Count != entry.RegionBaselines!.Count || regions.Regions.Any(region => !entry.RegionBaselines.ContainsKey(region.Id)))
         )
-            return ManifestError(manifestPath, $"Region baselines do not match the owned structure of '{entry.Path}'.");
+            return GenerationManifest.Error(manifestPath, $"Region baselines do not match the owned structure of '{entry.Path}'.");
         return null;
     }
-
-    internal static Diagnostic ManifestError(ValidatedGenerationPath path, string message) =>
-        new("GEN012", DiagnosticSeverity.Error, $"Invalid ownership manifest: {message}", Path: path.RelativePath);
 
     private static Diagnostic StructureModified(ManifestEntry entry) =>
         new("GEN001", DiagnosticSeverity.Error, "The owned file differs from its generated structure.", Path: entry.Path, Transformation: entry.Transformation);

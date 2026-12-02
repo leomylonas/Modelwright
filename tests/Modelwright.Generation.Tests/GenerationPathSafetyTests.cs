@@ -1,3 +1,4 @@
+using Modelwright.Core;
 using Xunit;
 
 namespace Modelwright.Generation.Tests;
@@ -61,13 +62,25 @@ public sealed class GenerationPathSafetyTests : IDisposable
         Directory.CreateSymbolicLink(alias, root);
         var canonicalRoot = GenerationRoot.Resolve(alias);
         Assert.EndsWith($"{Path.DirectorySeparatorChar}root", canonicalRoot);
-        Assert.True(GenerationPathPolicy.TryCreate(canonicalRoot, new("manifest.json"), out var policy, out _));
+        var options = new GenerationPathOptions("manifest.json");
+        Assert.True(GenerationPathPolicy.TryCreate(canonicalRoot, options, out var policy, out _));
 
         Assert.True(policy!.TryValidate("out/file.cs", GenerationDestinationKind.Output, out var planned, out _));
+        var ownedPath = planned!.RelativePath;
+        var workspace = new WorkspaceBuilder().Build();
+        var engine = new GenerationEngine(options, defaultRoot: alias).RegisterTransformation("models", (_, output) => output.Emit(ownedPath, "managed"));
+        Assert.Empty(engine.Plan(workspace).Apply());
+        Directory.Delete(Path.Combine(root, "out"), recursive: true);
         Directory.CreateSymbolicLink(Path.Combine(root, "out"), outside);
 
-        Assert.False(policy.TryValidate(planned!.RelativePath, GenerationDestinationKind.Output, out _, out var diagnostic));
+        Assert.False(policy.TryValidate(ownedPath, GenerationDestinationKind.Output, out _, out var diagnostic));
         Assert.Equal("GEN011", diagnostic!.Code);
+        Assert.Equal(diagnostic, Assert.Single(engine.Plan(workspace).Diagnostics));
+        var validator = new GenerationOwnershipValidator(options, defaultRoot: alias);
+        Assert.Equal(diagnostic, Assert.Single(validator.ValidateOwnership(file: ownedPath).Diagnostics));
+        var unowned = validator.ValidateOwnership(file: "unlisted.cs");
+        Assert.True(unowned.IsValid);
+        Assert.Equal("unlisted.cs", unowned.UnownedPath);
         File.CreateSymbolicLink(Path.Combine(root, "dangling.cs"), Path.Combine(outside, "missing.cs"));
         Assert.False(policy.TryValidate("dangling.cs", GenerationDestinationKind.Output, out _, out _));
     }

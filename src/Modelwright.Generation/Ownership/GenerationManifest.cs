@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -23,7 +24,89 @@ internal sealed record GenerationManifest([property: JsonRequired] int Version, 
 
     internal static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
-    internal static ManifestEntry[] Read(byte[]? content)
+    internal static bool TryLoad(
+        GenerationPathPolicy policy,
+        ValidatedGenerationPath manifestPath,
+        bool inspectOwnedPaths,
+        CancellationToken cancellationToken,
+        out LoadedManifest manifest,
+        [NotNullWhen(false)] out Diagnostic? error
+    )
+    {
+        manifest = default;
+        byte[]? content;
+        ManifestEntry[] entries;
+        try
+        {
+            content = GenerationFiles.Read(manifestPath.FullPath);
+            entries = Parse(content);
+        }
+        catch (DuplicateStableOutputIdException exception)
+        {
+            error = exception.ToDiagnostic(manifestPath.RelativePath);
+            return false;
+        }
+        catch (JsonException exception)
+        {
+            error = Error(manifestPath, exception.Message);
+            return false;
+        }
+        catch (Exception exception) when (GenerationFiles.IsIoFailure(exception))
+        {
+            error = GenerationFiles.IoError(manifestPath.OriginalPath, exception);
+            return false;
+        }
+
+        ValidatedGenerationPath[] ownedPaths = entries.Length == 0 ? [] : new ValidatedGenerationPath[entries.Length];
+        for (var index = 0; index < entries.Length; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var entry = entries[index];
+            ValidatedGenerationPath? path;
+            if (inspectOwnedPaths)
+            {
+                if (!policy.TryValidate(entry.Path, policy.OwnedKind(entry), out path, out error))
+                {
+                    if (!GenerationPathPolicy.TryNormalizeFilePath(entry.Path, out _))
+                        error = InvalidOwnedPath(manifestPath, entry.Path, error);
+                    return false;
+                }
+            }
+            // Standalone validation inspects only the files it selects after checking the whole manifest.
+            else if (!policy.TryDescribeOwnershipPath(entry, out path, out error))
+            {
+                error = InvalidOwnedPath(manifestPath, entry.Path, error);
+                return false;
+            }
+
+            if (path.RelativePath != entry.Path)
+            {
+                error = Error(manifestPath, $"Owned path '{entry.Path}' is not canonical.");
+                return false;
+            }
+            ownedPaths[index] = path;
+        }
+
+        if (GenerationPathPolicy.ValidateDistinct(ownedPaths) is { } collision)
+        {
+            error = Error(manifestPath, $"Inconsistent ownership at '{collision.Path}': {collision.Message}");
+            return false;
+        }
+
+        manifest = new(content, entries, ownedPaths);
+        error = null;
+        return true;
+    }
+
+    private static Diagnostic InvalidOwnedPath(ValidatedGenerationPath manifestPath, string path, Diagnostic error) =>
+        Error(manifestPath, $"Invalid owned path '{path}': {error.Message}");
+
+    internal static Diagnostic Error(ValidatedGenerationPath path, string message) =>
+        new("GEN012", DiagnosticSeverity.Error, $"Invalid ownership manifest: {message}", Path: path.RelativePath);
+
+    internal readonly record struct LoadedManifest(byte[]? Content, ManifestEntry[] Entries, ValidatedGenerationPath[] OwnedPaths);
+
+    private static ManifestEntry[] Parse(byte[]? content)
     {
         if (content is null)
             return [];

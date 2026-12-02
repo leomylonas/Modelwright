@@ -1,5 +1,4 @@
 using Modelwright.Core;
-using YamlDotNet.Core;
 
 namespace Modelwright.Yaml;
 
@@ -132,7 +131,7 @@ public sealed class YamlWorkspaceBuilder
             counts[selected] = counts.GetValueOrDefault(selected) + 1;
             documents.Add(
                 input.Text is { } text
-                    ? Read(identity, text, selected.RootType, diagnostics, sourceMap)
+                    ? YamlJsonDocument.Read(identity, text, selected.RootType, diagnostics, sourceMap)
                     : new(identity, Text: null, selected.RootType, Root: null)
             );
         }
@@ -179,26 +178,5 @@ public sealed class YamlWorkspaceBuilder
                     $"Multiple root types share a schema destination: {string.Join(", ", types)}."
                 );
         }
-    }
-
-    private static WorkspaceDocument Read(string identity, string text, Type rootType, List<Diagnostic> diagnostics, WorkspaceSourceMapBuilder sourceMap)
-    {
-        try
-        {
-            var root = YamlJsonDocument.Read(text, rootType, out var tree);
-            YamlSourceBinder.Bind(identity, root, tree, sourceMap);
-            return new(identity, text, rootType, root);
-        }
-        catch (YamlException exception)
-        {
-            diagnostics.Add(
-                new("YAML001", DiagnosticSeverity.Error, exception.Message, new YamlSourceLines(text).Range(exception.Start, exception.End), identity)
-            );
-        }
-        catch (YamlJsonDocument.DocumentContractException exception)
-        {
-            diagnostics.Add(new("YAML002", DiagnosticSeverity.Error, exception.Message, exception.Range, identity, exception.Member));
-        }
-        return new(identity, text, rootType, Root: null);
     }
 }
