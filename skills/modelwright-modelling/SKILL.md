@@ -15,7 +15,7 @@ Ordinary classes and records; no base class. Use `required` and `init`, with non
 - Collections: `IReadOnlyList<T>` initialised to `[]`; dictionaries with string keys.
 - `[ModelIdentifier]` on a string property indexes the element by that name (case-sensitive, ordinal).
 - `[ModelScope]` on a class makes it open a scope; its name is its identifier. Scopes group members for `Local`, `Ancestors` and `Qualified` references.
-- `ModelReference<T>` is a named link to another element. Choose resolution with `[ReferenceScope(ReferencePolicy.X)]`: `Global`, `Local`, `Ancestors`, `Qualified` (dot-separated names through scopes) or `Custom`. Collections of references are allowed. On a record parameter, target the property: `[property: ReferenceScope(...)]`.
+- `ModelReference<T>` represents a reference to another element by identifier. Choose resolution with `[ReferenceScope(ReferencePolicy.X)]`: `Global`, `Local`, `Ancestors`, `Qualified` (dot-separated names through scopes) or `Custom`. Collections of references are allowed. On a record parameter, target the property: `[property: ReferenceScope(...)]`.
 - Annotations for editors only (`[Description]`, `[Range]`, `[MinLength]`, `[MaxLength]`, `[Length]`, `[StringLength]`, `[RegularExpression]`, `[DefaultValue]`) end up in the schema but the loader does not enforce them.
 
 Register in the generator builder:

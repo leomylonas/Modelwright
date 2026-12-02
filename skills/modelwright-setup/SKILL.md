@@ -15,7 +15,7 @@ Sources, in order of preference:
 
 1. GitHub Packages, with a package source and credentials the consumer already has (public packages there still need authenticated access).
 2. The `.nupkg` files attached to the public GitHub Release: download them into a directory and add it as a local feed in `nuget.config`. No credentials needed.
-3. Source: `dotnet pack --configuration Release --output artifacts` in the Modelwright repository, then use `artifacts` as a local feed (or a `ProjectReference`).
+3. Source: from the Modelwright repository root, pack the four `src` projects individually: `for project in src/*/*.csproj; do dotnet pack "$project" --configuration Release --output artifacts; done`. Use `artifacts` as a local feed, or reference the projects directly.
 
 Prefer central package management (`Directory.Packages.props`). Never commit credentials; read them from the environment.
 

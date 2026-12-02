@@ -9,9 +9,9 @@ A metamodel is plain C# (classes or records, no base class). Four attributes fro
 | `[ModelIdentifier]` | string property | The element's name in the symbol index. Must be a nonempty string without `.` (`MOD007`). |
 | `[ModelScope]` | class | Opens a scope named by the element's identifier. Contained elements are indexed inside it. Documents themselves open no scope. |
 | `[ReferenceScope(ReferencePolicy.…)]` | `ModelReference<T>` property, or a collection of them | How that reference searches for its target. |
-| `[ModelContainment(bool)]` | property holding model objects | Declares whether the property is actual containment. `[ModelContainment(false)]` marks a domain relationship that must not own its target. |
+| `[ModelContainment(bool)]` | property holding model objects | Declares whether the property holds contained elements. `[ModelContainment(false)]` excludes the property from containment. |
 
-Containment is what the workspace treats as ownership: parents, the element order and scopes. By default every serialisable property holding model objects (or a collection of them) is containment, and references and scalar values never are. A property can be a *domain relationship* that the model calls "composition" or "contains" without being actual containment; mark it `[ModelContainment(false)]`, or call `SetContainment<T>(nameof(T.Member), false)` on the workspace builder for a type you do not own. A workspace override beats the attribute, which beats the default. Only properties that can hold model objects qualify; marking a reference or scalar as containment throws. Containment never changes YAML or schemas: a non-contained property is still read, written and exported, but its objects are not elements of the snapshot, have no parent, and are not indexed unless they are also contained elsewhere.
+Containment determines each element's parent, element order and scope in the workspace. By default every serialisable property holding model objects (or a collection of them) participates in containment; references and scalar values never do. To exclude a domain relationship from containment, use `[ModelContainment(false)]` or call `SetContainment<T>(nameof(T.Member), false)` on the workspace builder. A workspace override takes precedence over the attribute, which takes precedence over the default. Only properties that can hold model objects qualify; marking a reference or scalar as containment throws. Containment never changes YAML or schemas: an excluded property is still read, written and exported, but the objects it holds are not indexed or included in the snapshot unless they are also contained elsewhere.
 
 A member of type `ModelReference<T>` is written in YAML as a plain identifier string and resolved after loading. Nested objects and collections are *contained*: an element can have one parent, and cycles are errors (`MOD004`). The kitchen-sink `Entity` opens a scope. Its identifier, `Name`, is declared with `[ModelIdentifier]` on the `DataType` base class; members inherited from a base class are part of the model like any other:
 
@@ -74,12 +74,12 @@ Some attributes are exported to the schema for editors and agents only: `[Descri
 
 ## References and scopes
 
-A reference finds a target by identifier, visible from the owning element, of a compatible type. `[ReferenceScope]` picks the search:
+A reference resolves to an element of a compatible type by identifier. The element that declares the reference determines where the search starts; `[ReferenceScope]` selects the search policy:
 
 | Policy | Searches |
 |---|---|
 | `Global` | Only the workspace's global scope, across all files. The default. |
-| `Local` | Only the owner's innermost scope. |
+| `Local` | Only the innermost scope of the element that declares the reference. |
 | `Ancestors` | Outward from the innermost scope, stopping at the first match. |
 | `Qualified` | A dot-separated path of named scopes from the global scope, such as `Order.customer`. |
 | `Custom` | The strategy set with `WorkspaceBuilder.SetCustomReferenceResolver`. |

@@ -50,9 +50,9 @@ Emit markers with `ProtectedRegionMarkers` (default style `ProtectedRegionStyle.
 
 `markers.Open(id, enabled: false, style)` and `markers.Close(id, style)`. IDs are ASCII letters, digits, `_ . : -`, without `--`, and unique per file. To customise: in the generated file set `enabled="true"` on that region and edit only the body. Disabled regions are reset to the default on regeneration (`GEN002` warns if you edited one; enable it first). A removed enabled region warns (`GEN005`); a deleted file with enabled regions warns (`GEN010`).
 
-## Identity and renames
+## Identity and moves
 
-Give outputs a `stableId` when their path can change (for example after renaming a model element). A changed path with the same ID is a **move**, which keeps enabled region bodies; without an ID the old file is deleted and a new one created, dropping the regions. IDs are case-sensitive and unique (`GEN016`); create-only outputs ignore them.
+Give outputs a `stableId` when their paths can change (for example after renaming a model element). A changed path with the same ID is a **move**, which keeps enabled region bodies. Without an ID, generation creates a new output and deletes the stale file, dropping the regions. IDs are case-sensitive and unique; duplicate IDs in the manifest are `GEN016`. Create-only outputs ignore stable IDs.
 
 ## Manifest and ownership
 

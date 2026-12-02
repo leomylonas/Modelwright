@@ -42,10 +42,14 @@ dotnet nuget add source ~/modelwright-feed --name modelwright-local
 
 ### Build and pack from source
 
+Pack the four projects under `src` individually to exclude the kitchen-sink example.
+
 ```sh
 git clone https://github.com/leomylonas/Modelwright
 cd Modelwright
-dotnet pack --configuration Release --output artifacts
+for project in src/*/*.csproj; do
+  dotnet pack "$project" --configuration Release --output artifacts
+done
 dotnet nuget add source "$PWD/artifacts" --name modelwright-local
 ```
 

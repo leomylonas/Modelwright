@@ -58,7 +58,11 @@ A transformation is `Action<WorkspaceSnapshot, GenerationEmissionContext>`. It r
 
 Paths are root-relative with forward slashes. Render errors, duplicate destinations and unsafe paths fail planning before any file is touched (`GEN014`, `GEN007`, `GEN011`).
 
+When the CLI runs a transformation, `context.Services` exposes the same scoped service provider that validators use. The scope stays open during planning, so deferred renderers can use those services too.
+
 Outside the CLI, use `GenerationEngine(paths, defaultRoot)`: `RegisterTransformation`, `RegisterSchema`, `RegisterFormatter`, then `Plan(snapshot, root)` (or `PlanAsync`) which returns a `GenerationPlan` without touching disk. `plan.Changes` lists creates, updates, moves and deletes (the manifest is last); `plan.Diagnostics` and `plan.IsValid` report problems; `plan.Check()` returns diagnostics for anything stale; `plan.Apply()` writes only changed files and fails with `GEN015` if a file changed after planning. `GenerationEngine.PlanSchemas` plans schemas alone. `GenerationOwnershipValidator` validates the manifest against files without loading models.
+
+When calling `Plan` or `PlanAsync` directly, pass `services:` to supply a service provider. Otherwise `GenerationEmissionContext.Services` is `null`.
 
 ## Protected marker syntax
 
@@ -126,9 +130,9 @@ Switching an owned output to `CreateOnly` releases it and keeps the file as is, 
                 GenerationMode.CreateOnly, "PageTemplate.tt");
 ```
 
-## Identity and rename rules
+## Identity and move rules
 
-A managed file's identity is its root-relative path, or an optional *stable ID*: a case-sensitive string unique among all managed outputs of the workspace, independent of model identifiers. With a stable ID, a changed path is a **move**: the new file is merged from the old one so enabled regions travel with it, then the old path is removed. Without an ID, a path change is a delete plus a create, and `GEN010` warns if the deleted file held enabled regions. Renames are never inferred from content. Stable IDs are ignored for `CreateOnly`.
+A managed output is identified by its root-relative path unless it has a *stable ID*: a case-sensitive string unique among managed outputs, independent of model identifiers. A path change with the same stable ID is a **move**. Generation merges enabled regions from the old file into the new file and removes the old path. Without a stable ID, generation creates a new output and deletes the stale file, warning with `GEN010` if the stale file held enabled regions. Generation never infers moves from content. `CreateOnly` ignores stable IDs.
 
 <!-- example: examples/KitchenSink/KitchenSink.Generator/Transformations/WebTransformation.cs -->
 ```csharp

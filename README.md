@@ -36,7 +36,7 @@ The framework supplies the machinery around those pieces:
 - Exporting JSON Schema from your C# metamodel, so editors and agents get early feedback on model files.
 - Planning generation deterministically.
 - Protecting hand-written code in regions that survive regeneration.
-- Tracking which generated files the generator owns, using a manifest. This makes renames and removals safe, and stale files get cleaned up.
+- Using an ownership manifest to move outputs and delete stale files safely.
 - Optional formatting.
 - Source-located diagnostics.
 - A standard CLI.

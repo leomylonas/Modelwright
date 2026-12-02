@@ -25,7 +25,7 @@ public sealed partial class DocumentationTests
         "Consumer project build and run", "Root configuration", "Metamodel attributes", "Registration",
         "YAML serialisation limits", "Static schemas", "Tooling-only schema metadata", "References and scopes",
         "DI and validators", "Source navigation", "T4 setup and composition", "Generation API", "Protected marker syntax",
-        "Modes", "Identity and rename rules", "Manifest ownership", "Path protection", "Formatting", "CLI",
+        "Modes", "Identity and move rules", "Manifest ownership", "Path protection", "Formatting", "CLI",
         "Diagnostic reference", "Failure recovery", "Trusted extensions", "Git recovery", "Limitations and non-goals",
     ];
 
