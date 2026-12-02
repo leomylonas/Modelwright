@@ -69,4 +69,4 @@ Add `T4.BuildTools` and `System.CodeDom` versions to `Directory.Packages.props`.
 
 ## Verify setup
 
-From the repository root: `dotnet restore`, `dotnet build -warnaserror`, then `dotnet run --project <Generator> -- validate --root .` and `... -- check --root .`. A fresh consumer with no models and no outputs is valid; `check` exiting 1 only means output or schemas are not generated yet, so run `schema` or `generate` once.
+From the repository root: `dotnet restore`, `dotnet build -warnaserror`, then `dotnet run --project <Generator> -- validate --root .` and `... -- check --root .`. `check` exits 1 until schemas and output exist, so run `schema` or `generate` once, then `check` again.
