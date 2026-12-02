@@ -1,0 +1,16 @@
+<#@ template language="C#" #>
+<# Write(new TsHeaderFragment("PageTemplate.tt", "Written once; edit freely, it is never overwritten.").TransformText()); #>
+
+import { useState } from "react";
+<# WriteLine($"import {{ {Entity.Name}Form, empty{Entity.Name} }} from \"../generated/components/{Entity.Name}Form\";"); #>
+<# WriteLine($"import type {{ {Entity.Name} }} from \"../generated/types/{Entity.Name}\";"); #>
+
+export function <#= Entity.Name #>Page() {
+  const [value, setValue] = useState<<#= Entity.Name #>>(empty<#= Entity.Name #>());
+  return (
+    <main>
+      <h1><#= Entity.Name #></h1>
+      <<#= Entity.Name #>Form value={value} onChange={setValue} />
+    </main>
+  );
+}

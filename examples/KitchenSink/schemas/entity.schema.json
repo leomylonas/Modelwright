@@ -13,6 +13,13 @@
       ],
       "description": "Documentation for the generated type. Multi-line text becomes a multi-line doc comment."
     },
+    "key": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "A stable key, independent of the name, that keeps the entity's web files and their protected regions through a rename."
+    },
     "properties": {
       "type": "array",
       "items": {

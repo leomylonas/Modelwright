@@ -1,4 +1,5 @@
 using KitchenSink.Generator;
+using KitchenSink.Generator.Formatting;
 using Modelwright.Cli;
 
 namespace KitchenSink.Tests;
@@ -6,7 +7,8 @@ namespace KitchenSink.Tests;
 /// <summary>A temporary copy of the kitchen-sink example, so commands never touch the committed files.</summary>
 internal sealed class ExampleCopy : IDisposable
 {
-    private static readonly string Source = FindExample();
+    /// <summary>The committed example, which holds the restored Node tools that copies leave behind.</summary>
+    public static readonly string Source = FindExample();
     private readonly string parent = Directory.CreateTempSubdirectory("kitchen-sink-").FullName;
 
     public ExampleCopy()
@@ -28,7 +30,7 @@ internal sealed class ExampleCopy : IDisposable
         File.WriteAllText(path, text);
     }
 
-    public (int Code, string Out, string Err) Run(params string[] args) => Run(KitchenSinkGenerator.CreateBuilder(), args);
+    public (int Code, string Out, string Err) Run(params string[] args) => Run(KitchenSinkGenerator.CreateBuilder(FormattingOptions.None), args);
 
     public (int Code, string Out, string Err) Run(CliBuilder builder, params string[] args)
     {
@@ -41,7 +43,8 @@ internal sealed class ExampleCopy : IDisposable
     public Dictionary<string, (string Text, DateTime Time)> Snapshot() =>
         Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories)
             .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")
-                && !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
+                && !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
+                && !path.Contains($"{Path.DirectorySeparatorChar}node_modules{Path.DirectorySeparatorChar}"))
             .ToDictionary(path => Path.GetRelativePath(Root, path).Replace('\\', '/'),
                 path => (File.ReadAllText(path), File.GetLastWriteTimeUtc(path)));
 
@@ -63,7 +66,7 @@ internal sealed class ExampleCopy : IDisposable
         foreach (var directory in Directory.EnumerateDirectories(from))
         {
             var name = Path.GetFileName(directory);
-            if (name is not ("bin" or "obj"))
+            if (name is not ("bin" or "obj" or "node_modules"))
                 Copy(directory, Path.Combine(to, name));
         }
     }
