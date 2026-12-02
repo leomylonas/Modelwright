@@ -33,7 +33,7 @@ Register each root type with a repository-relative pattern, a schema path and a 
             .RegisterModel<Enumeration>("models/enums/*.yaml", "schemas/enumeration.schema.json")
 ```
 
-Two registrations may not share a root type, and one document may not match two patterns unless a document provider selects the type (`YAML003`). Models that do not come from files, such as built-in types, are added programmatically:
+Two registrations may not share a root type, and one document may not match two patterns unless a document provider selects the type (`YAML003`). Models that do not come from files, such as built-in types, are added programmatically; the factory's type needs no `RegisterModel` call first:
 
 <!-- example: examples/KitchenSink/KitchenSink.Generator/KitchenSinkGenerator.cs -->
 ```csharp

@@ -56,7 +56,6 @@ public static class KitchenSinkGenerator
 
     private static void RegisterBuiltInTypes(Modelwright.Core.WorkspaceBuilder workspace)
     {
-        workspace.RegisterModel<PrimitiveType>();
         foreach (var (name, csharp, isValueType, typeScript) in new (string, string, bool, string)[]
         {
             ("string", "string", false, "string"), ("int", "int", true, "number"), ("long", "long", true, "number"),

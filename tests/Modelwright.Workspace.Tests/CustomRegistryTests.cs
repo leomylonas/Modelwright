@@ -68,6 +68,16 @@ public class CustomRegistryTests
         Assert.Equal(("MOD007", "bad.identifier"), (diagnostic.Code, diagnostic.Identifier));
     }
 
+    [Fact]
+    public void ProgrammaticModelsNeedNoPriorRootRegistration()
+    {
+        var item = new Item("Only");
+        var snapshot = new WorkspaceBuilder().AddProgrammaticModel(() => item).Build();
+
+        Assert.True(snapshot.IsValid);
+        Assert.Same(item, Assert.Single(snapshot.Registry.Symbols).Target);
+    }
+
     private sealed record GlobalLink(ModelReference<Item> Link);
 
     [ModelScope]

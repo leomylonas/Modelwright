@@ -24,7 +24,6 @@ Register in the generator builder:
 builder.RegisterModel<Library>("models/**/*.yaml", "schemas/library.schema.json");             // zero or more documents
 builder.RegisterModel<Settings>("models/settings.yaml", "schemas/settings.schema.json",
     DocumentCardinality.Singleton);                                                             // exactly one
-builder.Yaml.Workspace.RegisterModel<PrimitiveType>();                                         // programmatic only
 builder.Yaml.Workspace.AddProgrammaticModel(() => new PrimitiveType { Name = "string" });      // built-in elements
 ```
 
