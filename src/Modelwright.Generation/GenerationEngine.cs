@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using Modelwright.Core;
 
@@ -70,36 +69,8 @@ public sealed class GenerationEngine(GenerationPathOptions paths, string? defaul
                 var existing = GenerationFiles.Read(path.FullPath);
                 var entry = manifest[index];
                 RegionOutput? regions = null;
-                if (existing is not null)
-                {
-                    string? hash;
-                    if (entry.Mode == GenerationManifest.PreserveRegionsMode)
-                    {
-                        string text;
-                        try
-                        {
-                            text = GenerationManifest.Utf8.GetString(existing);
-                        }
-                        catch (DecoderFallbackException)
-                        {
-                            return Failure(StructureModified(currentPath));
-                        }
-                        var parsed = ProtectedRegionParser.Parse(text, currentPath);
-                        if (parsed.Diagnostics.Count != 0)
-                            return Failure(parsed.Diagnostics[0]);
-                        regions = new(text, parsed.Regions);
-                        hash = regions.StructuralHash();
-                    }
-                    else
-                    {
-                        hash = OverwriteHash(existing);
-                    }
-                    if (hash != entry.StructuralHash)
-                        return Failure(StructureModified(currentPath));
-                    if (regions is not null && (regions.Regions.Count != entry.RegionBaselines!.Count ||
-                        regions.Regions.Any(region => !entry.RegionBaselines.ContainsKey(region.Id))))
-                        return Failure(ManifestError(manifestPath, $"Region baselines do not match the owned structure of '{currentPath}'."));
-                }
+                if (existing is not null && OwnedFileIntegrity.Check(entry, manifestPath, existing, out regions) is { } integrityError)
+                    return Failure(integrityError);
                 owned.Add(path.RelativePath, new(path, existing, entry, regions));
             }
 
@@ -207,22 +178,6 @@ public sealed class GenerationEngine(GenerationPathOptions paths, string? defaul
 
         GenerationPlan Failure(Diagnostic diagnostic) => new(diagnostics.Append(diagnostic));
     }
-
-    private static string? OverwriteHash(byte[] content)
-    {
-        try
-        {
-            var text = GenerationManifest.Utf8.GetString(content);
-            return text.Contains('\r') ? GenerationManifest.HashText(text) : GenerationManifest.Hash(content);
-        }
-        catch (DecoderFallbackException)
-        {
-            return null;
-        }
-    }
-
-    private static Diagnostic StructureModified(string path) =>
-        new("GEN001", DiagnosticSeverity.Error, "The owned file differs from its generated structure.", Path: path);
 
     private sealed record OwnedOutput(ValidatedGenerationPath Path, byte[]? Content, ManifestEntry Entry, RegionOutput? Regions);
 
