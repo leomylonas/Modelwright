@@ -4,6 +4,7 @@
     <Description>Model registration, workspace navigation, scoped references, diagnostics, and validation for Modelwright.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Modelwright.Yaml" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
 </Project>
