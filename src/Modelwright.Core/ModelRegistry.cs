@@ -154,21 +154,20 @@ public sealed class ModelRegistry
 
         void Index(string identifier, object element, ModelScope scope, bool opensScope = false, SourceLocation? location = null)
         {
-            if (!scope.Symbols.TryGetValue(identifier, out var bucket))
-                scope.Symbols.Add(identifier, bucket = []);
             var type = element.GetType();
             var duplicate = opensScope && scope.Children.ContainsKey(identifier);
-            foreach (var other in bucket)
-            {
-                if (ReferenceEquals(other.Target, element))
-                    return;
-                duplicate |= other.TargetType.IsAssignableFrom(type) || type.IsAssignableFrom(other.TargetType);
-            }
+            if (scope.Symbols.TryGetValue(identifier, out var bucket))
+                foreach (var other in bucket)
+                {
+                    if (ReferenceEquals(other.Target, element))
+                        return;
+                    duplicate |= other.TargetType.IsAssignableFrom(type) || type.IsAssignableFrom(other.TargetType);
+                }
             if (duplicate)
                 diagnostics.Add(new("MOD002", DiagnosticSeverity.Error,
                     $"Duplicate identifier '{identifier}' in {DescribeScope(scope)}.", location?.Range, location?.Path, identifier));
             var symbol = new ModelSymbol(identifier, scope, element, location?.Range);
-            bucket.Add(symbol);
+            AddToBucket(scope.Symbols, identifier, symbol);
             symbols.Add(symbol);
         }
 

@@ -102,13 +102,13 @@
       "path": "schemas/entity.schema.json",
       "mode": "schema",
       "transformation": "schema",
-      "structuralHash": "sha256:252c988b98e80fe1a9d6e0d95068634d12ab38c050beb080976870e4d09b74d7"
+      "structuralHash": "sha256:936b5910b01178041f18b25b719ff4a8140d9a363d89fea840d76649e4c70428"
     },
     {
       "path": "schemas/enumeration.schema.json",
       "mode": "schema",
       "transformation": "schema",
-      "structuralHash": "sha256:d6bcfd81725624461f862344981b9cc3ab1bcda97334f346dd46350caa966288"
+      "structuralHash": "sha256:6bf422ebb4627007d3fe85d1f62f77b70b92d84214a73b32debd3ca6b34e8c79"
     },
     {
       "path": "web/src/generated/components/AddressForm.tsx",

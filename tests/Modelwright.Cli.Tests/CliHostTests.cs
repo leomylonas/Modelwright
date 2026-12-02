@@ -29,6 +29,30 @@ public sealed class CliHostTests : IDisposable
     }
 
     [Fact]
+    public void Every_registered_command_is_documented_in_help_and_dispatches()
+    {
+        var host = Builder().Build();
+        var root = Repo();
+
+        foreach (var command in CliCommands.All)
+        {
+            Assert.Contains($"  {command.Name} ", CliHost.Help + " ");
+            var result = Run(host, [.. command.Name.Split(' '), "--root", root]);
+            Assert.NotEqual(2, result.Code);
+        }
+    }
+
+    [Fact]
+    public void Unregistered_commands_extra_arguments_and_misplaced_options_are_usage_errors()
+    {
+        var host = Builder().Build();
+
+        foreach (var args in new string[][] { ["validate", "models", "extra"], ["generate", "now"], ["check", "--dry-run"], ["validate", "files", "a", "b"] })
+            Assert.Equal(2, Run(host, args).Code);
+        Assert.Equal(2, Run(host, "validate", "models", "--dry-run").Code);
+    }
+
+    [Fact]
     public void Help_succeeds_without_prompting_and_usage_errors_exit_two()
     {
         var host = Builder().Build();
@@ -96,6 +120,22 @@ public sealed class CliHostTests : IDisposable
         Assert.Equal(0, result.Code);
         Assert.Contains("warning WARN001", result.Err);
         Assert.Contains("1 warnings, 0 errors", result.Out);
+    }
+
+    [Theory]
+    [InlineData("validate", "models")]
+    [InlineData("check")]
+    [InlineData("generate", "--dry-run")]
+    public void A_canceled_token_stops_model_loading_and_reports_cancellation(params string[] command)
+    {
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        using StringWriter output = new(), error = new();
+
+        var code = Builder().Build().Run([.. command, "--root", Repo()], output, error, cancellation.Token);
+
+        Assert.Equal(1, code);
+        Assert.Contains("CLI002", error.ToString());
     }
 
     [Fact]

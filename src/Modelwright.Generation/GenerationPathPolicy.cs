@@ -227,7 +227,7 @@ public sealed class GenerationPathPolicy
                 continue;
 
             return collision.ExactDuplicate
-                ? new("GEN007", DiagnosticSeverity.Error, "The destination was emitted more than once.", Path: destination.OriginalPath)
+                ? new("GEN007", DiagnosticSeverity.Error, "The destination was emitted more than once.", Path: destination.RelativePath)
                 : Reject(destination.OriginalPath, $"The destination aliases or conflicts with '{collision.Path}'.");
         }
 
@@ -249,7 +249,7 @@ public sealed class GenerationPathPolicy
                 {
                     if (!prefix.SequenceEqual(spelling) || isFile != existing.IsFile)
                         return (existing.Path, false);
-                    return isFile ? (existing.Path, original == existing.Path) : null;
+                    return isFile ? (existing.Path, true) : null;
                 }
 
                 if (isFile)

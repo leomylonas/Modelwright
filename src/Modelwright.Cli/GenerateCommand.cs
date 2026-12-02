@@ -1,6 +1,5 @@
 using Modelwright.Core;
 using Modelwright.Generation;
-using Modelwright.Yaml;
 
 namespace Modelwright.Cli;
 
@@ -14,12 +13,12 @@ internal enum GenerateMode
 /// <summary>Plans the whole workspace, then applies it, previews it or tests its freshness. Prints counts and paths, never content.</summary>
 internal static class GenerateCommand
 {
-    internal static int Run(GenerateMode mode, YamlWorkspaceBuilder yaml, GenerationRegistrations generation, GenerationPathOptions options,
-        string root, TextWriter output, TextWriter error, CancellationToken cancellationToken)
+    internal static int Run(GenerateMode mode, CliContext context)
     {
+        var (output, error, cancellationToken) = (context.Output, context.Error, context.CancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        var workspace = yaml.BuildFromDirectory(root);
-        var plan = generation.CreateEngine(yaml, options, root).Plan(workspace, root, cancellationToken);
+        var workspace = context.Yaml.BuildFromDirectory(context.Root, cancellationToken);
+        var plan = context.Generation.CreateEngine(context.Yaml, context.Options, context.Root).Plan(workspace, context.Root, cancellationToken);
         var diagnostics = mode switch
         {
             GenerateMode.Check => plan.Check(),
@@ -33,12 +32,20 @@ internal static class GenerateCommand
             foreach (var change in plan.Changes.Where(change => change.Kind != GenerationChangeKind.Unchanged))
                 output.WriteLine($"  {Describe(change)}");
 
-        int Count(GenerationChangeKind kind) => plan.Changes.Count(change => change.Kind == kind);
-        output.WriteLine($"{name}: {workspace.Documents.Count} documents, {workspace.Elements.Count} models, {plan.Changes.Count} artefacts, "
-            + $"{Count(GenerationChangeKind.Create)} created, {Count(GenerationChangeKind.Update)} updated, {Count(GenerationChangeKind.Move)} moved, "
-            + $"{Count(GenerationChangeKind.Delete)} deleted, {Count(GenerationChangeKind.Unchanged)} unchanged, {warnings} warnings, {errors} errors");
+        output.WriteLine($"{name}: {workspace.Documents.Count} documents, {workspace.Elements.Count} models, {Summarise(plan.Summary)}, "
+            + $"{warnings} warnings, {errors} errors");
         return errors == 0 ? CliHost.Success : CliHost.Failure;
     }
+
+    internal static string Summarise(GenerationPlanSummary summary) =>
+        $"{summary.Artefacts} artefacts ({summary.Created} created, {summary.Updated} updated, {summary.Moved} moved, {summary.Unchanged} unchanged), "
+        + $"{summary.SchemasChanged} schemas changed, manifest {summary.Manifest switch
+        {
+            GenerationChangeKind.Create => "created",
+            GenerationChangeKind.Update => "updated",
+            GenerationChangeKind.Delete => "deleted",
+            _ => "unchanged",
+        }}, {summary.Deleted} stale deleted";
 
     internal static string Describe(GenerationChange change) => change.Kind switch
     {

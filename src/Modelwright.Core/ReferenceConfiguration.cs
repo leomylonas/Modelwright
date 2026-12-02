@@ -44,44 +44,73 @@ internal sealed class ReferenceConfiguration
     internal void SetPolicy(Type type, PropertyInfo property, ReferencePolicy policy)
     {
         var model = GetOrAdd(type);
-        if (model.Policies.TryGetValue(property.Name, out var existing) && existing.Policy != policy)
+        if (model.Policies.TryGetValue(property.Name, out var existing) && existing.Value != policy)
             throw new InvalidOperationException($"'{type}.{property.Name}' already has a different reference policy override.");
         model.Policies[property.Name] = (property.GetMethod!.GetBaseDefinition(), policy);
     }
 
     internal Func<object, string?>? GetIdentifier(Type type)
     {
-        if (overrides.Count != 0)
-            for (Type? current = type; current is not null; current = current.BaseType)
-                if (overrides.GetValueOrDefault(current)?.Identifier is { } selector)
-                    return selector;
+        foreach (var model in Chain(type))
+            if (model.Identifier is { } selector)
+                return selector;
         return null;
     }
 
     internal bool OpensScope(Type type, MetamodelDescriptor descriptor)
     {
-        if (overrides.Count != 0)
-            for (Type? current = type; current is not null; current = current.BaseType)
-                if (overrides.GetValueOrDefault(current)?.OpensScope is { } opensScope)
-                    return opensScope;
+        foreach (var model in Chain(type))
+            if (model.OpensScope is { } opensScope)
+                return opensScope;
         return descriptor.OpensScope;
     }
 
-    internal ReferencePolicy GetPolicy(Type type, ModelMember member)
+    internal ReferencePolicy GetPolicy(Type type, ModelMember member) =>
+        FindRule(type, member, static model => model.Policies, out var policy) ? policy : member.DeclaredReferencePolicy ?? DefaultPolicy;
+
+    internal bool HasContainmentOverrides { get; private set; }
+
+    internal void SetContainment(Type type, PropertyInfo property, bool isContainment)
     {
-        if (overrides.Count != 0)
-        {
-            MethodInfo? slot = null;
-            for (Type? current = type; current is not null; current = current.BaseType)
-                if (overrides.TryGetValue(current, out var model)
-                    && model.Policies.TryGetValue(member.Property.Name, out var rule))
+        var model = GetOrAdd(type);
+        if (model.Containment.TryGetValue(property.Name, out var existing) && existing.Value != isContainment)
+            throw new InvalidOperationException($"'{type}.{property.Name}' already has a contradictory containment override.");
+        model.Containment[property.Name] = (property.GetMethod!.GetBaseDefinition(), isContainment);
+        HasContainmentOverrides = true;
+    }
+
+    // Override, then attribute, then whether the property's type holds model elements.
+    internal bool IsContainment(Type type, ModelMember member) =>
+        member.CanContain && (FindRule(type, member, static model => model.Containment, out var isContainment)
+            ? isContainment : member.IsContainment);
+
+    // The most derived override of a member's property slot; a same-named property of another slot is not matched.
+    private bool FindRule<T>(Type type, ModelMember member, Func<ModelOverrides, Dictionary<string, (MethodInfo Slot, T Value)>> rules,
+        out T value)
+    {
+        MethodInfo? slot = null;
+        foreach (var model in Chain(type))
+            if (rules(model).TryGetValue(member.Property.Name, out var rule))
+            {
+                slot ??= member.Property.GetMethod!.GetBaseDefinition();
+                if (rule.Slot.DeclaringType == slot.DeclaringType && rule.Slot.HasSameMetadataDefinitionAs(slot))
                 {
-                    slot ??= member.Property.GetMethod!.GetBaseDefinition();
-                    if (rule.Slot.DeclaringType == slot.DeclaringType && rule.Slot.HasSameMetadataDefinitionAs(slot))
-                        return rule.Policy;
+                    value = rule.Value;
+                    return true;
                 }
-        }
-        return member.DeclaredReferencePolicy ?? DefaultPolicy;
+            }
+        value = default!;
+        return false;
+    }
+
+    // The overrides registered for a type and then each base type, most derived first.
+    private IEnumerable<ModelOverrides> Chain(Type type)
+    {
+        if (overrides.Count == 0)
+            yield break;
+        for (Type? current = type; current is not null; current = current.BaseType)
+            if (overrides.TryGetValue(current, out var model))
+                yield return model;
     }
 
     private ModelOverrides GetOrAdd(Type type)
@@ -97,6 +126,7 @@ internal sealed class ReferenceConfiguration
     {
         internal Func<object, string?>? Identifier { get; set; }
         internal bool? OpensScope { get; set; }
-        internal Dictionary<string, (MethodInfo Slot, ReferencePolicy Policy)> Policies { get; } = new(StringComparer.Ordinal);
+        internal Dictionary<string, (MethodInfo Slot, ReferencePolicy Value)> Policies { get; } = new(StringComparer.Ordinal);
+        internal Dictionary<string, (MethodInfo Slot, bool Value)> Containment { get; } = new(StringComparer.Ordinal);
     }
 }

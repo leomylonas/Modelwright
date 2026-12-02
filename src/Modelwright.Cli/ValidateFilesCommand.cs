@@ -6,11 +6,11 @@ namespace Modelwright.Cli;
 /// <summary>Reads the manifest and owned files only: never parses models, renders, formats or writes.</summary>
 internal static class ValidateFilesCommand
 {
-    internal static int Run(YamlWorkspaceBuilder yaml, GenerationPathOptions options, string root, string? file,
-        TextWriter output, TextWriter error, CancellationToken cancellationToken)
+    internal static int Run(CliContext context)
     {
-        var expanded = GenerationRegistrations.Expand(options, yaml, ModelSchemaExporter.Export(yaml));
-        var result = new GenerationOwnershipValidator(expanded).ValidateOwnership(file, root, cancellationToken);
+        var (output, error, file) = (context.Output, context.Error, context.Command.File);
+        var expanded = GenerationRegistrations.Expand(context.Options, context.Yaml, ModelSchemaExporter.Export(context.Yaml));
+        var result = new GenerationOwnershipValidator(expanded).ValidateOwnership(file, context.Root, context.CancellationToken);
         var (errors, warnings) = DiagnosticFormat.Write(result.Diagnostics, error);
         if (result.UnownedPath is { } unowned)
             output.WriteLine($"  {unowned}: not owned by the manifest");

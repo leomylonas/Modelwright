@@ -65,9 +65,7 @@ public static partial class YamlModelSerializer
     }
 
     private static void WriteString(Emitter emitter, string value) =>
-        emitter.Emit(new Scalar(null, null, value, SafePlain().IsMatch(value) && !Reserved(value) ? ScalarStyle.Plain : ScalarStyle.DoubleQuoted, true, true));
-
-    private static bool Reserved(string value) => value is "null" or "Null" or "NULL" or "true" or "True" or "TRUE" or "false" or "False" or "FALSE";
+        emitter.Emit(new Scalar(null, null, value, SafePlain().IsMatch(value) && YamlJsonDocument.Classify(value) == JsonTokenType.String ? ScalarStyle.Plain : ScalarStyle.DoubleQuoted, true, true));
 
     [GeneratedRegex(@"\A[A-Za-z_][A-Za-z0-9_.-]*(?: [A-Za-z0-9_.-]+)*\z", RegexOptions.NonBacktracking)]
     private static partial Regex SafePlain();

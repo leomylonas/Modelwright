@@ -61,7 +61,7 @@ internal static class YamlModelContract
     private sealed class ModelReferenceConverterFactory : JsonConverterFactory
     {
         public override bool CanConvert(Type typeToConvert) =>
-            typeToConvert.IsGenericType && typeToConvert.GetGenericTypeDefinition() == typeof(ModelReference<>);
+            MetamodelDescriptor.GetReferenceTarget(typeToConvert) is not null;
 
         public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options) =>
             (JsonConverter)Activator.CreateInstance(typeof(ModelReferenceConverter<>).MakeGenericType(typeToConvert.GenericTypeArguments))!;

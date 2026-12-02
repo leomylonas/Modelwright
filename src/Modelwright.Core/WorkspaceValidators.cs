@@ -84,7 +84,7 @@ internal sealed class WorkspaceValidators
             return;
         }
 
-        var name = context.GetIdentifier(element) ?? context.SourceMap.GetLocation(element)?.SemanticPath
+        var name = context.Describe(element)
             ?? $"#{context.Workspace.GetElementIndex(element) + 1}";
         context.Error(element, code, $"Validator '{typeof(TValidator)}' failed for '{element.GetType()}' element '{name}': {detail}", name);
     }

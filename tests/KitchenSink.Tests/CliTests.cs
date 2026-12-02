@@ -32,8 +32,8 @@ public sealed class CliTests
 
         Assert.Equal((0, ""), (check.Code, check.Err));
         Assert.Equal(0, generate.Code);
-        Assert.Contains(" 0 created, 0 updated, 0 moved, 0 deleted", generate.Out);
-        Assert.Contains(" 0 created, 0 updated, 0 moved, 0 deleted", again.Out);
+        Assert.Contains("0 created, 0 updated, 0 moved, 27 unchanged), 0 schemas changed, manifest unchanged, 0 stale deleted", generate.Out);
+        Assert.Contains("0 created, 0 updated, 0 moved, 27 unchanged), 0 schemas changed, manifest unchanged, 0 stale deleted", again.Out);
         Assert.Equal(before, copy.Snapshot());
     }
 
@@ -67,7 +67,7 @@ public sealed class CliTests
         var plan = copy.Run("generate", "--dry-run");
 
         Assert.Equal(0, plan.Code);
-        Assert.Contains(" 1 created", plan.Out);
+        Assert.Contains("(1 created, 0 updated, 0 moved, 26 unchanged)", plan.Out);
         Assert.Equal(before, copy.Snapshot());
     }
 

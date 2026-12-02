@@ -2,7 +2,7 @@
 
 A lightweight, .NET-native framework for model-driven engineering (MDE), built for the age of AI coding agents.
 
-> **Status:** pre-release. See the documentation below for what is implemented. Target first release: 0.1.0. Licence: MIT.
+> **Status:** pre-release. The four packages and the kitchen-sink example are implemented; see the documentation below. Target first release: 0.1.0. Licence: MIT.
 
 Documentation: [docs/index.md](docs/index.md). The kitchen-sink consumer is in [examples/KitchenSink](examples/KitchenSink).
 
@@ -51,7 +51,7 @@ Nothing in the framework is tied to a language or domain. The first consumers wi
 - **Safe.** Conflicts are checked before anything is written. Hand-written and input files are protected from overwrite.
 - **Simple.** Understandable public APIs, with no attempt to recreate EMF.
 
-## Planned packages
+## Packages
 
 | Package | Purpose |
 |---|---|
@@ -109,7 +109,7 @@ Register transformations with `AddTransformation` and formatters with `AddFormat
 
 Exit codes are 0 for success (warnings included), 1 for failure and 2 for a usage error. A one-line summary goes to stdout; diagnostics go to stderr as `path:line:column: severity CODE: message`, with 1-based positions. Machine-readable (JSON) output is deferred. Validators resolve scoped services from a DI scope that is created and disposed for each workspace build.
 
-Summaries are counts (documents, models, artefacts, created, updated, moved, deleted, unchanged, warnings, errors) plus one line per changed path for `generate` and `--dry-run`; generated content is never printed. `schema`, `generate` and `check` never overwrite an unowned file at a schema destination unless it is identical (`GEN008`), refuse protected inputs (`GEN011`), and treat an edited managed schema as an ownership error (`GEN001`). Fix those by restoring the schema or removing it and its manifest entry.
+Summaries are counts (documents, models, emitted artefacts with their created, updated, moved and unchanged counts, schemas changed, manifest state, stale files deleted, warnings, errors; schemas, the manifest and deletions are never counted as artefacts) plus one line per changed path for `generate` and `--dry-run`; generated content is never printed. `schema`, `generate` and `check` never overwrite an unowned file at a schema destination unless it is identical (`GEN008`), refuse protected inputs (`GEN011`), and treat an edited managed schema as an ownership error (`GEN001`). Fix those by restoring the schema or removing it and its manifest entry.
 
 ## Installing
 
@@ -147,7 +147,7 @@ dotnet pack src/Modelwright.Cli --configuration Release --output feed   # repeat
 
 Then add `feed` as a local source as above, or reference the projects directly. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Planned deliverables
+## Deliverables
 
 - The packages above, targeting .NET 10 and distributed via GitHub Packages and release assets.
 - A runnable "kitchen-sink" example consumer.

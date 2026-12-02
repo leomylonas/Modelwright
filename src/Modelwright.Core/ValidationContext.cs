@@ -33,7 +33,7 @@ public sealed class ValidationContext
     {
         var location = SourceMap.GetLocation(element);
         Report(new(code, severity, message, location?.Range, location?.Path,
-            identifier ?? GetIdentifier(element) ?? location?.SemanticPath));
+            identifier ?? Describe(element, location)));
     }
 
     /// <summary>Reports an informational diagnostic for an element.</summary>
@@ -48,7 +48,11 @@ public sealed class ValidationContext
     public void Error(object element, string code, string message, string? identifier = null) =>
         Report(element, code, DiagnosticSeverity.Error, message, identifier);
 
-    internal string? GetIdentifier(object element)
+    // The identifier or, failing that, the semantic path that names an element in diagnostics.
+    internal string? Describe(object element, SourceLocation? location = null) =>
+        GetIdentifier(element) ?? (location ?? SourceMap.GetLocation(element))?.SemanticPath;
+
+    private string? GetIdentifier(object element)
     {
         if (identifiers is null)
         {

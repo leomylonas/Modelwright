@@ -63,6 +63,7 @@ public sealed class CliCommandTests : IDisposable
         Assert.Contains("out/Hobbit.txt", first.Out);
         Assert.Contains(Manifest, first.Out);
         Assert.Contains("1 documents, 2 models", first.Out);
+        Assert.Contains("2 artefacts (2 created, 0 updated, 0 moved, 0 unchanged), 1 schemas changed, manifest created, 0 stale deleted", first.Out);
         Assert.DoesNotContain(Secret, first.Out + first.Err);
         Assert.StartsWith(Secret, File.ReadAllText(Path.Combine(root, "out/Hobbit.txt")));
         Assert.True(File.Exists(Path.Combine(root, "schemas/shelf.schema.json")));
@@ -75,7 +76,20 @@ public sealed class CliCommandTests : IDisposable
         Assert.Equal(0, second.Code);
         Assert.DoesNotContain("out/Hobbit.txt", second.Out);
         Assert.Contains("0 created, 0 updated", second.Out);
+        Assert.Contains("2 artefacts (0 created, 0 updated, 0 moved, 2 unchanged), 0 schemas changed, manifest unchanged, 0 stale deleted", second.Out);
         Assert.All(Snapshot(root), pair => Assert.Equal(old, pair.Value.Time));
+    }
+
+    [Fact]
+    public void Summary_counts_emitted_artefacts_only_and_reports_stale_deletions_separately()
+    {
+        var root = Repo();
+        Assert.Equal(0, Run(Builder(), "generate", "--root", root).Code);
+        File.WriteAllText(Path.Combine(root, "models/shelf.yaml"), "title: Dune\nbooks:\n  - name: Dune\n");
+
+        var result = Run(Builder(), "generate", "--dry-run", "--root", root);
+
+        Assert.Contains("2 artefacts (2 created, 0 updated, 0 moved, 0 unchanged), 0 schemas changed, manifest updated, 2 stale deleted", result.Out);
     }
 
     [Fact]

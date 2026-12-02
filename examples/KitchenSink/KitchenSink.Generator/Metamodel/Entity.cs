@@ -8,15 +8,6 @@ namespace KitchenSink.Generator.Metamodel;
 [Description("A domain entity, generated as a partial C# class with a DTO.")]
 public sealed class Entity : DataType
 {
-    /// <inheritdoc />
-    [ModelIdentifier]
-    [Description("The type name, in PascalCase.")]
-    public override required string Name { get; init; }
-
-    /// <inheritdoc />
-    [Description("Documentation for the generated type. Multi-line text becomes a multi-line doc comment.")]
-    public override string? Description { get; init; }
-
     /// <summary>An optional stable key that identifies this entity's web outputs across renames.</summary>
     /// <remarks>Becomes the stable output identity of the TypeScript type and React component, so renaming the entity moves them and keeps protected regions.</remarks>
     [Description("A stable key, independent of the name, that keeps the entity's web files and their protected regions through a rename.")]

@@ -5,7 +5,6 @@ namespace Modelwright.Core;
 /// <summary>Registers metamodel roots and builds workspace snapshots.</summary>
 public sealed class WorkspaceBuilder
 {
-    private readonly HashSet<Type> rootTypes = [];
     private readonly List<Func<object>> programmaticFactories = [];
     private readonly ReferenceConfiguration references = new();
     private readonly WorkspaceValidators validators = new();
@@ -30,14 +29,14 @@ public sealed class WorkspaceBuilder
         return this;
     }
 
-    /// <summary>Allows roots assignable to <typeparamref name="T"/>.</summary>
-    public WorkspaceBuilder RegisterModel<T>() where T : class
-    {
-        rootTypes.Add(typeof(T));
-        return this;
-    }
+    /// <summary>Declares <typeparamref name="T"/> as a model root type.</summary>
+    /// <remarks>
+    /// Optional: <see cref="AddProgrammaticModel{T}"/> and YAML registrations declare their own root types, in any order.
+    /// </remarks>
+    public WorkspaceBuilder RegisterModel<T>() where T : class => this;
 
     /// <summary>Registers a factory that supplies a fresh root and its contained models on each build.</summary>
+    /// <remarks>The root type needs no prior <see cref="RegisterModel{T}"/> call.</remarks>
     public WorkspaceBuilder AddProgrammaticModel<T>(Func<T> factory) where T : class
     {
         ArgumentNullException.ThrowIfNull(factory);
@@ -70,6 +69,18 @@ public sealed class WorkspaceBuilder
         if (member is null)
             throw new ArgumentException($"'{typeof(T)}' has no reference property named '{memberName}'.", nameof(memberName));
         references.SetPolicy(typeof(T), member.Property, policy);
+        return this;
+    }
+
+    /// <summary>Overrides whether a property is actual containment, taking precedence over <see cref="ModelContainmentAttribute"/>.</summary>
+    /// <remarks>Only properties that hold model elements qualify; references and scalar values are never containment.</remarks>
+    public WorkspaceBuilder SetContainment<T>(string memberName, bool isContainment) where T : class
+    {
+        var member = MetamodelDescriptor.For(typeof(T)).Members.SingleOrDefault(member =>
+            member.CanContain && StringComparer.Ordinal.Equals(member.Property.Name, memberName));
+        if (member is null)
+            throw new ArgumentException($"'{typeof(T)}' has no property named '{memberName}' that can hold model elements.", nameof(memberName));
+        references.SetContainment(typeof(T), member.Property, isContainment);
         return this;
     }
 
@@ -120,9 +131,9 @@ public sealed class WorkspaceBuilder
         BuildSnapshot(CreateProgrammaticModels(cancellationToken), cancellationToken);
 
     internal WorkspaceSnapshot BuildDocuments(List<WorkspaceDocument> documents, List<Diagnostic> diagnostics,
-        WorkspaceSourceMap? sourceMap = null) =>
+        WorkspaceSourceMap? sourceMap, CancellationToken cancellationToken) =>
         BuildSnapshot(documents.Where(document => document.Root is not null).Select(document => document.Root!)
-            .Concat(CreateProgrammaticModels(CancellationToken.None)), CancellationToken.None, documents, diagnostics, sourceMap);
+            .Concat(CreateProgrammaticModels(cancellationToken)), cancellationToken, documents, diagnostics, sourceMap);
 
     private WorkspaceSnapshot BuildSnapshot(IEnumerable<object> candidates, CancellationToken cancellationToken,
         List<WorkspaceDocument>? documents = null, List<Diagnostic>? documentDiagnostics = null,
@@ -141,9 +152,6 @@ public sealed class WorkspaceBuilder
         {
             cancellationToken.ThrowIfCancellationRequested();
             var root = factory() ?? throw new InvalidOperationException("A programmatic model factory returned null.");
-            if (!rootTypes.Any(type => type.IsInstanceOfType(root)))
-                throw new InvalidOperationException($"Programmatic model type '{root.GetType()}' has no registered root type.");
-
             yield return root;
         }
     }

@@ -11,6 +11,7 @@ public sealed class MetamodelDescriptor
 {
     private static readonly ConcurrentDictionary<Type, MetamodelDescriptor> Descriptors = new();
     private readonly ModelMember[] containedMembers;
+    private readonly ModelMember[] containableMembers;
     private readonly ModelMember[] referenceMembers;
 
     private MetamodelDescriptor(Type type)
@@ -19,6 +20,7 @@ public sealed class MetamodelDescriptor
         var members = Describe(type);
         Members = Array.AsReadOnly(members);
         containedMembers = members.Where(member => member.IsContainment).ToArray();
+        containableMembers = members.Where(member => member.CanContain).ToArray();
         referenceMembers = members.Where(member => member.ReferenceTargetType is not null).ToArray();
         IdentifierMembers = members.Where(member => member.IsIdentifier).ToArray();
     }
@@ -32,10 +34,14 @@ public sealed class MetamodelDescriptor
 
     internal ModelMember[] IdentifierMembers { get; }
 
-    internal IEnumerable<object> GetChildren(object element)
+    internal IEnumerable<object> GetChildren(object element, ReferenceConfiguration configuration)
     {
-        foreach (var member in containedMembers)
+        var type = element.GetType();
+        foreach (var member in configuration.HasContainmentOverrides ? containableMembers : containedMembers)
         {
+            if (configuration.HasContainmentOverrides && !configuration.IsContainment(type, member))
+                continue;
+
             var value = member.Property.GetValue(element);
             if (value is null || IsNonModel(value.GetType()))
                 continue;
@@ -117,11 +123,18 @@ public sealed class MetamodelDescriptor
                     collection = target is not null;
                 }
 
-                return new ModelMember(property, target is null && !IsNonModel(memberType),
+                var canContain = target is null && !IsNonModel(memberType);
+                var declared = property.GetCustomAttribute<ModelContainmentAttribute>(inherit: true)?.IsContainment;
+                if (declared == true && !canContain)
+                    throw new InvalidOperationException(
+                        $"'{property.DeclaringType}.{property.Name}' cannot be containment: references and scalar values are never containment.");
+                return new ModelMember(property, canContain && declared != false,
                     property.GetCustomAttribute<ModelIdentifierAttribute>(inherit: true) is not null,
                     target, collection, property.GetCustomAttribute<ReferenceScopeAttribute>(inherit: true)?.Policy, keyType)
                 {
-                    ReadMap = keyType is null ? null : CreateMapReader(keyType, target!)
+                    ReadMap = keyType is null ? null : CreateMapReader(keyType, target!),
+                    DeclaredContainment = declared,
+                    CanContain = canContain
                 };
             })
             .ToArray();
@@ -139,7 +152,8 @@ public sealed class MetamodelDescriptor
                 yield return (key, reference);
     }
 
-    private static Type? GetReferenceTarget(Type type) =>
+    /// <summary>The target type of a <see cref="ModelReference{T}"/> type, otherwise null.</summary>
+    internal static Type? GetReferenceTarget(Type type) =>
         type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ModelReference<>)
             ? type.GenericTypeArguments[0]
             : null;
@@ -150,7 +164,7 @@ public sealed class MetamodelDescriptor
 
 /// <summary>Static modelling metadata for a serialisable property.</summary>
 /// <param name="Property">The CLR property.</param>
-/// <param name="IsContainment">Whether the property can contain model elements.</param>
+/// <param name="IsContainment">Whether the property is actual containment by default: it holds model elements and is not declared otherwise.</param>
 /// <param name="IsIdentifier">Whether the property declares an identifier.</param>
 /// <param name="ReferenceTargetType">The expected reference target type, or null for a non-reference member.</param>
 /// <param name="IsReferenceCollection">Whether the property contains a collection of references.</param>
@@ -159,5 +173,11 @@ public sealed class MetamodelDescriptor
 public sealed record ModelMember(PropertyInfo Property, bool IsContainment, bool IsIdentifier,
     Type? ReferenceTargetType, bool IsReferenceCollection, ReferencePolicy? DeclaredReferencePolicy, Type? ReferenceKeyType = null)
 {
+    /// <summary>The <see cref="ModelContainmentAttribute"/> value, or null when containment follows the property's type.</summary>
+    public bool? DeclaredContainment { get; init; }
+
+    // Whether the property's type can hold model elements, whatever its declared or overridden containment.
+    internal bool CanContain { get; init; }
+
     internal Func<object, IEnumerable<(object? Key, IModelReference Reference)>>? ReadMap { get; init; }
 }
