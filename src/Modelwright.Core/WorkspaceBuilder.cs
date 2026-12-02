@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+
 namespace Modelwright.Core;
 
 /// <summary>Registers metamodel roots and builds workspace snapshots.</summary>
@@ -6,6 +8,27 @@ public sealed class WorkspaceBuilder
     private readonly HashSet<Type> rootTypes = [];
     private readonly List<Func<object>> programmaticFactories = [];
     private readonly ReferenceConfiguration references = new();
+    private readonly WorkspaceValidators validators = new();
+
+    /// <summary>Registers services for semantic validation.</summary>
+    /// <remarks>Validation creates and disposes a service provider and scope on each build.</remarks>
+    public IServiceCollection Services { get; } = new ServiceCollection();
+
+    /// <summary>Runs a DI-resolved validator on every element assignable to <typeparamref name="T"/>.</summary>
+    public WorkspaceBuilder AddValidator<T, TValidator>()
+        where T : class
+        where TValidator : class, IModelValidator<T>
+    {
+        validators.Add<T, TValidator>(Services);
+        return this;
+    }
+
+    /// <summary>Runs a DI-resolved validator once per workspace build.</summary>
+    public WorkspaceBuilder AddWorkspaceValidator<TValidator>() where TValidator : class, IWorkspaceValidator
+    {
+        validators.AddWorkspace<TValidator>(Services);
+        return this;
+    }
 
     /// <summary>Allows roots assignable to <typeparamref name="T"/>.</summary>
     public WorkspaceBuilder RegisterModel<T>() where T : class
@@ -78,13 +101,27 @@ public sealed class WorkspaceBuilder
         return this;
     }
 
-    /// <summary>Creates a snapshot from fresh invocations of the registered factories.</summary>
-    public WorkspaceSnapshot Build() => new(CreateProgrammaticModels(), references);
+    /// <summary>Creates and validates a snapshot from fresh invocations of the registered factories.</summary>
+    public WorkspaceSnapshot Build() => Build(CancellationToken.None);
 
-    private IEnumerable<object> CreateProgrammaticModels()
+    /// <summary>Creates and validates a snapshot from fresh invocations of the registered factories.</summary>
+    public WorkspaceSnapshot Build(CancellationToken cancellationToken) =>
+        BuildSnapshot(CreateProgrammaticModels(cancellationToken), cancellationToken);
+
+    private WorkspaceSnapshot BuildSnapshot(IEnumerable<object> candidates, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var workspace = new WorkspaceSnapshot(candidates, references);
+        validators.Run(workspace, Services, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        return workspace;
+    }
+
+    private IEnumerable<object> CreateProgrammaticModels(CancellationToken cancellationToken)
     {
         foreach (var factory in programmaticFactories)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var root = factory() ?? throw new InvalidOperationException("A programmatic model factory returned null.");
             if (!rootTypes.Any(type => type.IsInstanceOfType(root)))
                 throw new InvalidOperationException($"Programmatic model type '{root.GetType()}' has no registered root type.");
