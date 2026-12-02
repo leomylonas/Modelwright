@@ -9,14 +9,20 @@ public enum GenerationChangeKind
     Create,
     /// <summary>Replace an existing file.</summary>
     Update,
-    /// <summary>Remove a stale owned file.</summary>
+    /// <summary>Remove a stale or moved owned file from its old path.</summary>
     Delete,
     /// <summary>Leave an existing file as is.</summary>
-    Unchanged
+    Unchanged,
+    /// <summary>Write the new destination of a stable output identity.</summary>
+    Move
 }
 
 /// <summary>A planned file operation and its root-relative path.</summary>
-public sealed record GenerationChange(string Path, GenerationChangeKind Kind);
+public sealed record GenerationChange(string Path, GenerationChangeKind Kind)
+{
+    /// <summary>The previous root-relative path of a moved output, otherwise absent.</summary>
+    public string? PreviousPath { get; init; }
+}
 
 /// <summary>A read-only plan for the complete workspace, including its manifest.</summary>
 public sealed class GenerationPlan
@@ -31,7 +37,8 @@ public sealed class GenerationPlan
         Diagnostics = Diagnostic.Sorted(diagnostics);
         IsValid = !Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
         Changes = Array.AsReadOnly(this.files.Where(file => file.Change.HasValue)
-            .Select(file => new GenerationChange(file.Path.RelativePath, file.Change.GetValueOrDefault())).ToArray());
+            .Select(file => new GenerationChange(file.Path.RelativePath, file.Change.GetValueOrDefault()) { PreviousPath = file.PreviousPath })
+            .ToArray());
     }
 
     /// <summary>Planned changes, with the manifest last.</summary>
@@ -95,10 +102,12 @@ public sealed class GenerationPlan
     private IReadOnlyList<Diagnostic> Failure(Diagnostic diagnostic) => Diagnostic.Sorted(Diagnostics.Append(diagnostic));
 }
 
-internal sealed record PlannedFile(ValidatedGenerationPath Path, GenerationDestinationKind Kind, byte[]? Existing, byte[]? Desired)
+internal sealed record PlannedFile(ValidatedGenerationPath Path, GenerationDestinationKind Kind, byte[]? Existing, byte[]? Desired,
+    string? PreviousPath = null)
 {
     internal GenerationChangeKind? Change { get; private init; } = Desired is null
         ? Existing is null ? null : GenerationChangeKind.Delete
+        : PreviousPath is not null ? GenerationChangeKind.Move
         : Existing is null ? GenerationChangeKind.Create
         : Existing.AsSpan().SequenceEqual(Desired) ? GenerationChangeKind.Unchanged : GenerationChangeKind.Update;
 

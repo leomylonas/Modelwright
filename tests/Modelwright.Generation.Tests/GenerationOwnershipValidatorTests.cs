@@ -139,6 +139,30 @@ public sealed class GenerationOwnershipValidatorTests : IDisposable
     }
 
     [Fact]
+    public void DuplicateStableIdInTheManifestIsReportedForBothWorkspaceAndFileValidation()
+    {
+        var options = new GenerationPathOptions(Manifest);
+        Generate(options, output =>
+        {
+            output.Emit(Output, "first", stableId: "identity:one");
+            output.Emit("generated/second.txt", "second", stableId: "identity:two");
+        });
+        var corrupt = File.ReadAllText(Absolute(Manifest)).Replace("identity:two", "identity:one", StringComparison.Ordinal);
+        File.WriteAllText(Absolute(Manifest), corrupt);
+        var validator = new GenerationOwnershipValidator(options, root);
+
+        var all = validator.ValidateOwnership();
+        var selected = validator.ValidateOwnership(file: Output);
+
+        Assert.False(all.IsValid);
+        Assert.False(selected.IsValid);
+        var error = Assert.Single(all.Diagnostics);
+        Assert.Equal(("GEN016", DiagnosticSeverity.Error, Manifest, "identity:one"), (error.Code, error.Severity, error.Path, error.Identifier));
+        Assert.Equal(error, Assert.Single(selected.Diagnostics));
+        Assert.Equal(corrupt, File.ReadAllText(Absolute(Manifest)));
+    }
+
+    [Fact]
     public void RegionBaselineIdsMustMatchTheIntactStructureEvenForEnabledRegions()
     {
         var options = new GenerationPathOptions(Manifest);

@@ -21,21 +21,34 @@ public sealed class GenerationEmissionContext
         (this.emissions, this.transformation) = (emissions, transformation);
 
     /// <summary>Emits already-rendered text for a root-relative destination.</summary>
-    public void Emit(string path, string text, GenerationMode mode = GenerationMode.Overwrite, string? template = null)
+    /// <param name="path">Root-relative destination.</param>
+    /// <param name="text">Generated text.</param>
+    /// <param name="mode">How the output is owned and updated.</param>
+    /// <param name="template">Optional template provenance.</param>
+    /// <param name="stableId">Optional case-sensitive identity used to track managed output moves. Ignored for create-only outputs.</param>
+    public void Emit(string path, string text, GenerationMode mode = GenerationMode.Overwrite, string? template = null,
+        string? stableId = null)
     {
         ArgumentNullException.ThrowIfNull(text);
-        Emit(path, () => text, mode, template);
+        Emit(path, () => text, mode, template, stableId);
     }
 
     /// <summary>Emits a render delegate to evaluate during planning, after destinations have been collected.</summary>
-    public void Emit(string path, Func<string> render, GenerationMode mode = GenerationMode.Overwrite, string? template = null)
+    /// <param name="path">Root-relative destination.</param>
+    /// <param name="render">Delegate that returns the generated text.</param>
+    /// <param name="mode">How the output is owned and updated.</param>
+    /// <param name="template">Optional template provenance.</param>
+    /// <param name="stableId">Optional case-sensitive identity used to track managed output moves. Ignored for create-only outputs.</param>
+    public void Emit(string path, Func<string> render, GenerationMode mode = GenerationMode.Overwrite, string? template = null,
+        string? stableId = null)
     {
         ArgumentNullException.ThrowIfNull(render);
         if (mode is not (GenerationMode.Overwrite or GenerationMode.PreserveRegions or GenerationMode.CreateOnly))
             throw new ArgumentOutOfRangeException(nameof(mode));
 
-        emissions.Add(new(path, render, mode, transformation, template));
+        emissions.Add(new(path, render, mode, transformation, template, mode == GenerationMode.CreateOnly ? null : stableId));
     }
 }
 
-internal sealed record GenerationEmission(string Path, Func<string> Render, GenerationMode Mode, string Transformation, string? Template);
+internal sealed record GenerationEmission(string Path, Func<string> Render, GenerationMode Mode, string Transformation, string? Template,
+    string? StableId);
