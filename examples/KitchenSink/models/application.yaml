@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=../schemas/application.schema.json
+name: KitchenSink
+namespace: KitchenSink.App
+services:
+  - name: CustomerService
+    entity: Customer
+  - name: OrderService
+    entity: Order
+  - name: OrderLineLookup
+    entity: OrderLine
+    readOnly: true

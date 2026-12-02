@@ -1,0 +1,17 @@
+<#@ template language="C#" #>
+<#@ import namespace="KitchenSink.Generator.Shared" #>
+<# Write(new FileHeaderFragment("EnumTemplate.tt").TransformText()); #>
+
+namespace <#= Namespace #>;
+
+<# Write(new DocCommentFragment(Enumeration.Description).TransformText()); #>
+public enum <#= Enumeration.Name #>
+{
+<# PushIndent("    "); #>
+<# foreach (var value in Enumeration.Values) { #>
+<# Include(new DocCommentFragment(value.Description).TransformText()); #>
+<# WriteLine(value.Name + ","); #>
+<# } #>
+<# PopIndent(); #>
+}
+<#@ include file="Include.ttinclude" #>

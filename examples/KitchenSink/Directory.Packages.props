@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageVersion Include="T4.BuildTools" Version="3.0.0" />
+    <PackageVersion Include="System.CodeDom" Version="10.0.15" />
+  </ItemGroup>
+</Project>

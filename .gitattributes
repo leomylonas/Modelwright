@@ -1,0 +1,6 @@
+# Generated outputs and their inputs are LF on every platform: ownership hashes and the committed example depend on it.
+examples/KitchenSink/**/*.tt text eol=lf
+examples/KitchenSink/**/*.ttinclude text eol=lf
+examples/KitchenSink/**/*.yaml text eol=lf
+examples/KitchenSink/**/*.json text eol=lf
+examples/KitchenSink/**/*.g.cs text eol=lf

@@ -1,0 +1,24 @@
+<#@ template language="C#" #>
+<#@ import namespace="KitchenSink.Generator.Shared" #>
+<# Write(new FileHeaderFragment("ServiceTemplate.tt").TransformText()); #>
+
+namespace <#= Namespace #>;
+
+/// <summary>Operations of <#= Service.Name #>.</summary>
+public interface I<#= Service.Name #>
+{
+<# PushIndent("    "); #>
+<# Include(new ServiceMethodFragment(Service.Entity.Value.Name, Service.ReadOnly, implementation: false).TransformText()); #>
+<# PopIndent(); #>
+}
+
+/// <summary>An in-memory <see cref="I<#= Service.Name #>"/> for tests and samples.</summary>
+public sealed class InMemory<#= Service.Name #> : I<#= Service.Name #>
+{
+<# PushIndent("    "); #>
+<# WriteLine($"private readonly List<{Service.Entity.Value.Name}> items = [];"); #>
+<# Write("\n"); #>
+<# Include(new ServiceMethodFragment(Service.Entity.Value.Name, Service.ReadOnly, implementation: true).TransformText()); #>
+<# PopIndent(); #>
+}
+<#@ include file="Include.ttinclude" #>

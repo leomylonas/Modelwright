@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=../../../schemas/entity.schema.json
+name: Order
+description: A customer's order.
+properties:
+  - name: number
+    type: string
+    required: true
+  - name: placedOn
+    type: datetime
+    required: true
+  - name: total
+    type: decimal
+    required: true
+  - name: status
+    type: OrderStatus
+    required: true
+  - name: lines
+    type: OrderLine
+    collection: true
+relationships:
+  - name: customer
+    target: Customer
+    inverse: Customer.orders
+indexes:
+  - name: byNumber
+    properties: [number]
+    unique: true
+  - name: byStatus
+    properties: [status, placedOn]

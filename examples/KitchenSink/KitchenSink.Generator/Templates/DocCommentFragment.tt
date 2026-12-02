@@ -1,0 +1,9 @@
+<#@ template language="C#" #>
+<#@ import namespace="KitchenSink.Generator.Shared" #>
+<# if (Text is not null) { #>
+/// <summary>
+<# foreach (var line in TemplateRenderer.Lines(Text)) { #>
+<#= ("/// " + TemplateRenderer.XmlEscape(line)).TrimEnd() #>
+<# } #>
+/// </summary>
+<# } #>

@@ -1,0 +1,45 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "namespace": {
+      "type": "string",
+      "description": "The namespace of all generated C#."
+    },
+    "services": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "entity": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "readOnly": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "name",
+          "entity"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Services to generate."
+    }
+  },
+  "required": [
+    "name",
+    "namespace"
+  ],
+  "additionalProperties": false,
+  "description": "The application: output namespace and the services to generate."
+}

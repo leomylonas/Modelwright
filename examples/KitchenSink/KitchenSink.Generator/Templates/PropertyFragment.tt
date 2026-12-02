@@ -1,0 +1,4 @@
+<#@ template language="C#" #>
+<#@ import namespace="KitchenSink.Generator.Shared" #>
+<# Write(new DocCommentFragment(Property.Description).TransformText()); #>
+public <#= Property.EntityType() #> <#= CSharpNaming.ToPascal(Property.Name) #> { get; set; }<#= Property.Initializer() #>
