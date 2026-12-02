@@ -56,7 +56,9 @@ public sealed class GenerationPlan
 
             try
             {
-                if (!GenerationFiles.Matches(path.FullPath, file.Existing))
+                if (file.SkipsUnowned
+                    ? GenerationFileSystem.GetAttributesIfPresent(path.FullPath) is null
+                    : !GenerationFiles.Matches(path.FullPath, file.Existing))
                     return Failure(new("GEN015", DiagnosticSeverity.Error, "The file changed after planning; generate a new plan.",
                         Path: path.RelativePath));
             }
@@ -95,8 +97,17 @@ public sealed class GenerationPlan
 
 internal sealed record PlannedFile(ValidatedGenerationPath Path, GenerationDestinationKind Kind, byte[]? Existing, byte[]? Desired)
 {
-    internal GenerationChangeKind? Change { get; } = Desired is null
+    internal GenerationChangeKind? Change { get; private init; } = Desired is null
         ? Existing is null ? null : GenerationChangeKind.Delete
         : Existing is null ? GenerationChangeKind.Create
         : Existing.AsSpan().SequenceEqual(Desired) ? GenerationChangeKind.Unchanged : GenerationChangeKind.Update;
+
+    internal bool SkipsUnowned { get; private init; }
+
+    internal static PlannedFile SkipUnowned(ValidatedGenerationPath path) =>
+        new(path, GenerationDestinationKind.Output, null, null)
+        {
+            Change = GenerationChangeKind.Unchanged,
+            SkipsUnowned = true
+        };
 }
