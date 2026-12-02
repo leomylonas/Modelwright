@@ -72,6 +72,18 @@ public sealed class WorkspaceBuilder
         return this;
     }
 
+    /// <summary>Overrides whether a property is actual containment, taking precedence over <see cref="ModelContainmentAttribute"/>.</summary>
+    /// <remarks>Only properties that hold model elements qualify; references and scalar values are never containment.</remarks>
+    public WorkspaceBuilder SetContainment<T>(string memberName, bool isContainment) where T : class
+    {
+        var member = MetamodelDescriptor.For(typeof(T)).Members.SingleOrDefault(member =>
+            member.CanContain && StringComparer.Ordinal.Equals(member.Property.Name, memberName));
+        if (member is null)
+            throw new ArgumentException($"'{typeof(T)}' has no property named '{memberName}' that can hold model elements.", nameof(memberName));
+        references.SetContainment(typeof(T), member.Property, isContainment);
+        return this;
+    }
+
     /// <summary>Changes the policy for members with no override or attribute. The default is Global.</summary>
     public WorkspaceBuilder SetDefaultReferencePolicy(ReferencePolicy policy)
     {

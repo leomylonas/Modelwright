@@ -88,7 +88,7 @@ public sealed class WorkspaceSnapshot
         {
             nodes[element] = new(parent, root, elements.Count, End: 0);
             elements.Add(element);
-            pending.Push((element, MetamodelDescriptor.For(element.GetType()).GetChildren(element).GetEnumerator()));
+            pending.Push((element, MetamodelDescriptor.For(element.GetType()).GetChildren(element, configuration).GetEnumerator()));
         }
     }
 

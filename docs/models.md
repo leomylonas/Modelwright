@@ -2,13 +2,16 @@
 
 ## Metamodel attributes
 
-A metamodel is plain C# (classes or records, no base class). Three attributes from `Modelwright.Core` describe it; everything else is inferred from the CLR types.
+A metamodel is plain C# (classes or records, no base class). Four attributes from `Modelwright.Core` describe it; everything else is inferred from the CLR types.
 
 | Attribute | On | Effect |
 |---|---|---|
 | `[ModelIdentifier]` | string property | The element's name in the symbol index. Must be a nonempty string without `.` (`MOD007`). |
 | `[ModelScope]` | class | Opens a scope named by the element's identifier. Contained elements are indexed inside it. Documents themselves open no scope. |
 | `[ReferenceScope(ReferencePolicy.…)]` | `ModelReference<T>` property, or a collection of them | How that reference searches for its target. |
+| `[ModelContainment(bool)]` | property holding model objects | Declares whether the property is actual containment. `[ModelContainment(false)]` marks a domain relationship that must not own its target. |
+
+Containment is what the workspace treats as ownership: parents, the element order and scopes. By default every serialisable property holding model objects (or a collection of them) is containment, and references and scalar values never are. A property can be a *domain relationship* that the model calls "composition" or "contains" without being actual containment; mark it `[ModelContainment(false)]`, or call `SetContainment<T>(nameof(T.Member), false)` on the workspace builder for a type you do not own. A workspace override beats the attribute, which beats the default. Only properties that can hold model objects qualify; marking a reference or scalar as containment throws. Containment never changes YAML or schemas: a non-contained property is still read, written and exported, but its objects are not elements of the snapshot, have no parent, and are not indexed unless they are also contained elsewhere.
 
 A member of type `ModelReference<T>` is written in YAML as a plain identifier string and resolved after loading. Nested objects and collections are *contained*: an element can have one parent, and cycles are errors (`MOD004`). The kitchen-sink `Entity` opens a scope and names itself by `Name`:
 
