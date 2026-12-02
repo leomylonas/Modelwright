@@ -68,14 +68,19 @@ public sealed class WorkspaceSnapshot
 
             if (existing is { Index: >= 0, End: 0 })
             {
-                diagnostics.Add(new("MOD004", DiagnosticSeverity.Error,
-                    $"Containment cycle detected: '{parent.GetType()}' contains its ancestor '{element.GetType()}'."));
+                Report($"Containment cycle detected: '{parent.GetType()}' contains its ancestor '{element.GetType()}'.");
             }
             else if (!ReferenceEquals(parent, existing.Parent))
             {
                 var firstOwner = existing.Parent is null ? "a workspace root" : $"already contained by '{existing.Parent.GetType()}'";
-                diagnostics.Add(new("MOD004", DiagnosticSeverity.Error,
-                    $"Element '{element.GetType()}' cannot be contained by '{parent.GetType()}': it is {firstOwner}."));
+                Report($"Element '{element.GetType()}' cannot be contained by '{parent.GetType()}': it is {firstOwner}.");
+            }
+
+            // The offending element's location, otherwise its container's.
+            void Report(string message)
+            {
+                var location = SourceMap.GetLocation(element) ?? SourceMap.GetLocation(parent);
+                diagnostics.Add(new("MOD004", DiagnosticSeverity.Error, message, location?.Range, location?.Path, location?.SemanticPath));
             }
         }
 

@@ -167,6 +167,33 @@ public sealed class YamlLoadingTests
             .RegisterModel<Catalog>("models/*.yaml", "schemas/catalog.json").BuildFromDirectory(directory.Root, canceled.Token));
     }
 
+    [Fact]
+    public void Containment_conflicts_are_located_in_the_document_that_caused_them()
+    {
+        var loader = new YamlWorkspaceBuilder().RegisterModel<SharedLeafPair>("models/*.yaml", "schemas/pair.json");
+
+        var snapshot = loader.Build("models/pair.yaml", "left:\n  leaf:\n    name: Leaf\n");
+
+        var diagnostic = Assert.Single(snapshot.Diagnostics);
+        Assert.Equal("MOD004", diagnostic.Code);
+        Assert.Equal("models/pair.yaml", diagnostic.Path);
+        Assert.Equal(2, diagnostic.Range?.Start.Line);
+        Assert.NotNull(diagnostic.Identifier);
+    }
+
+    public sealed class SharedLeafPair
+    {
+        [System.Text.Json.Serialization.JsonConstructor]
+        public SharedLeafPair(Branch left) => (Left, Right) = (left, new Branch(left.Leaf));
+
+        public Branch Left { get; init; }
+        public Branch? Right { get; init; }
+    }
+
+    public sealed record Branch(Leaf Leaf);
+
+    public sealed record Leaf(string Name);
+
     private sealed class Documents(IEnumerable<ModelDocument> documents) : IModelDocumentProvider
     {
         public IEnumerable<ModelDocument> GetDocuments() => documents;
