@@ -83,6 +83,7 @@ public sealed class YamlWorkspaceBuilder
 
     private WorkspaceSnapshot Build(IEnumerable<(string Identity, string? Text, Type? RootType)> inputs, List<Diagnostic> diagnostics)
     {
+        var sourceMap = new WorkspaceSourceMapBuilder();
         ReportRegistrationConflicts(diagnostics);
         List<WorkspaceDocument> documents = [];
         Dictionary<ModelDocumentRegistration, int> counts = [];
@@ -117,7 +118,7 @@ public sealed class YamlWorkspaceBuilder
             var selected = matches[0];
             counts[selected] = counts.GetValueOrDefault(selected) + 1;
             documents.Add(input.Text is { } text
-                ? Read(identity, text, selected.RootType, diagnostics)
+                ? Read(identity, text, selected.RootType, diagnostics, sourceMap)
                 : new(identity, Text: null, selected.RootType, Root: null));
         }
 
@@ -128,7 +129,7 @@ public sealed class YamlWorkspaceBuilder
                 diagnostics.Add(new("YAML004", DiagnosticSeverity.Error,
                     $"Singleton registration for '{registration.RootType}' requires exactly one document, but found {count}.", Path: registration.Pattern));
         }
-        return Workspace.BuildDocuments(documents, diagnostics);
+        return Workspace.BuildDocuments(documents, diagnostics, sourceMap.Build());
     }
 
     private void ReportRegistrationConflicts(List<Diagnostic> diagnostics)
@@ -147,16 +148,19 @@ public sealed class YamlWorkspaceBuilder
         }
     }
 
-    private static WorkspaceDocument Read(string identity, string text, Type rootType, List<Diagnostic> diagnostics)
+    private static WorkspaceDocument Read(string identity, string text, Type rootType, List<Diagnostic> diagnostics,
+        WorkspaceSourceMapBuilder sourceMap)
     {
         try
         {
-            return new(identity, text, rootType, YamlJsonDocument.Read(text, rootType));
+            var root = YamlJsonDocument.Read(text, rootType, out var tree);
+            YamlSourceBinder.Bind(identity, root, tree, sourceMap);
+            return new(identity, text, rootType, root);
         }
         catch (YamlException exception)
         {
             diagnostics.Add(new("YAML001", DiagnosticSeverity.Error, exception.Message,
-                YamlJsonDocument.ToRange(exception.Start, exception.End), identity));
+                new YamlSourceLines(text).Range(exception.Start, exception.End), identity));
         }
         catch (YamlJsonDocument.DocumentContractException exception)
         {
