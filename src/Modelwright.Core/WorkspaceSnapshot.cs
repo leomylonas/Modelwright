@@ -5,7 +5,7 @@ public sealed class WorkspaceSnapshot
 {
     private readonly Dictionary<object, Node> nodes = new(ReferenceEqualityComparer.Instance);
 
-    internal WorkspaceSnapshot(IEnumerable<object> candidates)
+    internal WorkspaceSnapshot(IEnumerable<object> candidates, ReferenceConfiguration configuration)
     {
         var roots = new List<object>();
         var elements = new List<object>();
@@ -43,6 +43,7 @@ public sealed class WorkspaceSnapshot
 
         Roots = roots.AsReadOnly();
         Elements = elements.AsReadOnly();
+        Registry = new ModelRegistry(this, configuration, diagnostics);
         Diagnostics = Diagnostic.Sorted(diagnostics);
         IsValid = !Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
 
@@ -71,7 +72,7 @@ public sealed class WorkspaceSnapshot
         {
             nodes[element] = new(parent, root, elements.Count, End: 0);
             elements.Add(element);
-            pending.Push((element, ContainmentMembers.GetChildren(element).GetEnumerator()));
+            pending.Push((element, MetamodelDescriptor.For(element.GetType()).GetChildren(element).GetEnumerator()));
         }
     }
 
@@ -79,6 +80,8 @@ public sealed class WorkspaceSnapshot
     public IReadOnlyList<object> Roots { get; }
     /// <summary>All models, including roots, in depth-first preorder.</summary>
     public IReadOnlyList<object> Elements { get; }
+    /// <summary>The scopes, indexed symbols and reference occurrences in this snapshot.</summary>
+    public ModelRegistry Registry { get; }
     /// <summary>Workspace diagnostics in deterministic order.</summary>
     public IReadOnlyList<Diagnostic> Diagnostics { get; }
     /// <summary>Whether the workspace has no error diagnostics.</summary>
