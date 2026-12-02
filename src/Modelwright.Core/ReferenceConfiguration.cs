@@ -9,7 +9,7 @@ internal sealed class ReferenceConfiguration
 
     internal ReferencePolicy DefaultPolicy => defaultPolicy ?? ReferencePolicy.Global;
     internal Func<ModelRegistry, ReferenceQuery, IEnumerable<ModelSymbol>>? CustomResolver { get; private set; }
-    internal List<(Type Type, Func<object, IEnumerable<string>> Select)> Aliases { get; } = [];
+    internal List<(Type Type, Func<object, ModelIndexContext, IEnumerable<ModelIndexEntry>> Select)> IndexStrategies { get; } = [];
 
     internal void SetDefaultPolicy(ReferencePolicy policy)
     {
