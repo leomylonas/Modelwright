@@ -47,7 +47,7 @@ public sealed class GenerationEngine(GenerationPathOptions paths, string? defaul
                 return Failure(ManifestError(manifestPath, exception.Message));
             }
 
-            var owned = new Dictionary<string, (ValidatedGenerationPath Path, byte[]? Content)>(StringComparer.Ordinal);
+            var owned = new Dictionary<string, OwnedOutput>(StringComparer.Ordinal);
             var ownedPaths = new List<ValidatedGenerationPath>();
             foreach (var entry in manifest)
             {
@@ -68,9 +68,39 @@ public sealed class GenerationEngine(GenerationPathOptions paths, string? defaul
                 var path = ownedPaths[index];
                 currentPath = path.RelativePath;
                 var existing = GenerationFiles.Read(path.FullPath);
-                if (existing is not null && !MatchesHash(existing, manifest[index].StructuralHash))
-                    return Failure(new("GEN001", DiagnosticSeverity.Error, "The owned file differs from its generated structure.", Path: currentPath));
-                owned.Add(path.RelativePath, (path, existing));
+                var entry = manifest[index];
+                RegionOutput? regions = null;
+                if (existing is not null)
+                {
+                    string? hash;
+                    if (entry.Mode == GenerationManifest.PreserveRegionsMode)
+                    {
+                        string text;
+                        try
+                        {
+                            text = GenerationManifest.Utf8.GetString(existing);
+                        }
+                        catch (DecoderFallbackException)
+                        {
+                            return Failure(StructureModified(currentPath));
+                        }
+                        var parsed = ProtectedRegionParser.Parse(text, currentPath);
+                        if (parsed.Diagnostics.Count != 0)
+                            return Failure(parsed.Diagnostics[0]);
+                        regions = new(text, parsed.Regions);
+                        hash = regions.StructuralHash();
+                    }
+                    else
+                    {
+                        hash = OverwriteHash(existing);
+                    }
+                    if (hash != entry.StructuralHash)
+                        return Failure(StructureModified(currentPath));
+                    if (regions is not null && (regions.Regions.Count != entry.RegionBaselines!.Count ||
+                        regions.Regions.Any(region => !entry.RegionBaselines.ContainsKey(region.Id))))
+                        return Failure(ManifestError(manifestPath, $"Region baselines do not match the owned structure of '{currentPath}'."));
+                }
+                owned.Add(path.RelativePath, new(path, existing, entry, regions));
             }
 
             var emissions = new List<GenerationEmission>();
@@ -122,11 +152,11 @@ public sealed class GenerationEngine(GenerationPathOptions paths, string? defaul
                     existing = null;
 
                 string text;
-                byte[] content;
                 try
                 {
-                    text = emission.Render() ?? throw new InvalidOperationException("Rendering returned null instead of text.");
-                    content = GenerationManifest.Utf8.GetBytes(Normalize(text));
+                    text = GenerationManifest.Normalize(emission.Render() ?? throw new InvalidOperationException("Rendering returned null instead of text."));
+                    // Reject invalid UTF-16 before parsing or hashing so the renderer receives the diagnostic.
+                    GenerationManifest.Utf8.GetByteCount(text);
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
@@ -136,16 +166,36 @@ public sealed class GenerationEngine(GenerationPathOptions paths, string? defaul
                 var regions = ProtectedRegionParser.Parse(text, currentPath);
                 if (regions.Diagnostics.Count != 0)
                     return Failure(regions.Diagnostics[0] with { Transformation = emission.Transformation });
-                if (regions.Regions.Count != 0)
-                    return Failure(new("GEN003", DiagnosticSeverity.Error, "Overwrite outputs cannot contain protected-region markers.",
-                        Path: currentPath, Identifier: regions.Regions[0].Id, Transformation: emission.Transformation));
-
-                files.Add(new(path, GenerationDestinationKind.Output, existing, content));
-                entries.Add(GenerationManifest.Overwrite(currentPath, emission, content));
+                if (emission.Mode == GenerationMode.Overwrite)
+                {
+                    if (regions.Regions.Count != 0)
+                        return Failure(new("GEN003", DiagnosticSeverity.Error, "Overwrite outputs cannot contain protected-region markers.",
+                            Path: currentPath, Identifier: regions.Regions[0].Id, Transformation: emission.Transformation));
+                    var content = GenerationManifest.Utf8.GetBytes(text);
+                    var entry = GenerationManifest.Overwrite(currentPath, emission, content);
+                    if (previous?.Regions is { } oldRegions)
+                        RegionOutput.WarnOfRemovedRegions(oldRegions.Regions, entry, diagnostics);
+                    files.Add(new(path, GenerationDestinationKind.Output, existing, content));
+                    entries.Add(entry);
+                }
+                else
+                {
+                    var candidate = new RegionOutput(text, regions.Regions);
+                    // Merging changes only the state tokens and bodies; neither affects the structural hash.
+                    var entry = GenerationManifest.PreserveRegions(currentPath, emission, candidate.StructuralHash(), candidate.Baselines());
+                    var merged = previous?.Regions is { } oldRegions
+                        ? candidate.Merge(oldRegions, previous.Entry, entry, diagnostics)
+                        : text;
+                    files.Add(new(path, GenerationDestinationKind.Output, existing, GenerationManifest.Utf8.GetBytes(merged)));
+                    entries.Add(entry);
+                }
             }
 
             foreach (var stale in owned.OrderBy(item => item.Key, StringComparer.Ordinal).Select(item => item.Value))
+            {
+                stale.Regions?.WarnOfStaleDeletion(stale.Entry, diagnostics);
                 files.Add(new(stale.Path, GenerationDestinationKind.Output, stale.Content, null));
+            }
 
             files.Add(new(manifestPath, GenerationDestinationKind.Manifest, manifestBytes, GenerationManifest.Write(entries)));
             return new(diagnostics, policy, files);
@@ -158,21 +208,23 @@ public sealed class GenerationEngine(GenerationPathOptions paths, string? defaul
         GenerationPlan Failure(Diagnostic diagnostic) => new(diagnostics.Append(diagnostic));
     }
 
-    private static string Normalize(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
-
-    private static bool MatchesHash(byte[] content, string expected)
+    private static string? OverwriteHash(byte[] content)
     {
         try
         {
             var text = GenerationManifest.Utf8.GetString(content);
-            var normalized = text.Contains('\r') ? GenerationManifest.Utf8.GetBytes(Normalize(text)) : content;
-            return GenerationManifest.Hash(normalized) == expected;
+            return text.Contains('\r') ? GenerationManifest.HashText(text) : GenerationManifest.Hash(content);
         }
         catch (DecoderFallbackException)
         {
-            return false;
+            return null;
         }
     }
+
+    private static Diagnostic StructureModified(string path) =>
+        new("GEN001", DiagnosticSeverity.Error, "The owned file differs from its generated structure.", Path: path);
+
+    private sealed record OwnedOutput(ValidatedGenerationPath Path, byte[]? Content, ManifestEntry Entry, RegionOutput? Regions);
 
     private static Diagnostic ManifestError(ValidatedGenerationPath path, string message) =>
         new("GEN012", DiagnosticSeverity.Error, $"Invalid ownership manifest: {message}", Path: path.RelativePath);
