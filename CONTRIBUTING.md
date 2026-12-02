@@ -8,4 +8,15 @@ dotnet build --no-restore --configuration Release -warnaserror
 dotnet test --no-build --configuration Release
 ```
 
-To build the four NuGet packages locally, run `dotnet pack --configuration Release --output artifacts`.
+To build the four NuGet packages locally, run `dotnet pack` on each of the four projects under `src` with `--configuration Release --output artifacts` (a bare `dotnet pack` at the root would also pack the example). `dotnet test tests/KitchenSink.Tests --filter PackageConsumptionTests` packs them into a temporary feed and restores the kitchen-sink example from it.
+
+## Releasing
+
+Maintainers release by pushing a tag `vMAJOR.MINOR.PATCH` (for example `v0.1.0`; a suffix such as `-rc.1` makes a pre-release). The `Release` workflow:
+
+1. runs the full CI matrix and stops if any test fails;
+2. checks that the four package IDs are unclaimed on nuget.org (`scripts/check-package-ids.sh`; run it before the first tag too);
+3. packs every package with the tag's version, restores the kitchen-sink example from a feed of those exact files on Linux, macOS and Windows;
+4. pushes the `.nupkg` files to GitHub Packages using the workflow's `GITHUB_TOKEN` (only that job holds `packages: write` and `contents: write`) and creates a public GitHub Release with all packages attached.
+
+Set each package's visibility to public in the repository's package settings after the first publish so that the packages are linked to the repository. No personal access token or API key is stored anywhere.

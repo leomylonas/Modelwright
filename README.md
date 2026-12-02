@@ -109,6 +109,42 @@ Exit codes are 0 for success (warnings included), 1 for failure and 2 for a usag
 
 Summaries are counts (documents, models, artefacts, created, updated, moved, deleted, unchanged, warnings, errors) plus one line per changed path for `generate` and `--dry-run`; generated content is never printed. `schema`, `generate` and `check` never overwrite an unowned file at a schema destination unless it is identical (`GEN008`), refuse protected inputs (`GEN011`), and treat an edited managed schema as an ownership error (`GEN001`). Fix those by restoring the schema or removing it and its manifest entry.
 
+## Installing
+
+The four packages (`Modelwright.Core`, `Modelwright.Yaml`, `Modelwright.Generation`, `Modelwright.Cli`) share one version and are published to GitHub Packages. They are not on nuget.org. Every [GitHub Release](https://github.com/leomylonas/Modelwright/releases) also carries the `.nupkg` files (and `.snupkg` symbol packages) as public assets.
+
+Reference `Modelwright.Cli` for the whole framework, or the lower-level packages individually.
+
+### From GitHub Packages
+
+GitHub Packages requires credentials even to restore a public package. Create a personal access token (classic) with only the `read:packages` scope, keep it in an environment variable, and add the source to your **user-level** NuGet configuration. Never put the token in a `nuget.config` that you commit:
+
+```sh
+dotnet nuget add source https://nuget.pkg.github.com/leomylonas/index.json --name modelwright \
+  --username <your-github-user> --password "$GITHUB_PACKAGES_TOKEN" --store-password-in-clear-text
+```
+
+`--store-password-in-clear-text` is needed on Linux and macOS and writes the token to your user config (`~/.nuget/NuGet/NuGet.Config`), not to the repository. A repository `nuget.config` may declare the source URL alone, with `<packageSourceMapping>` sending `Modelwright.*` to it, and no credentials. In GitHub Actions, add the same source with `${{ secrets.GITHUB_TOKEN }}` for a repository that is allowed to read the packages.
+
+### From the release assets, without credentials
+
+Download the `.nupkg` files from a release into a folder and use it as a local feed:
+
+```sh
+mkdir feed && gh release download v0.1.0 --repo leomylonas/Modelwright --pattern '*.nupkg' --dir feed
+dotnet nuget add source "$PWD/feed" --name modelwright-local
+```
+
+Add `<PackageReference Include="Modelwright.Cli" Version="0.1.0" />` to your generator project. Restore takes the other dependencies from nuget.org. The release workflow runs exactly this against the kitchen-sink example (`examples/KitchenSink`) on Linux, macOS and Windows before it publishes.
+
+### From source
+
+```sh
+dotnet pack src/Modelwright.Cli --configuration Release --output feed   # repeat for Core, Yaml and Generation
+```
+
+Then add `feed` as a local source as above, or reference the projects directly. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Planned deliverables
 
 - The packages above, targeting .NET 10 and distributed via GitHub Packages and release assets.
