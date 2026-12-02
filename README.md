@@ -70,6 +70,14 @@ Register each root type with a repository-relative discovery pattern and schema 
 
 An invalid workspace retains the documents that loaded successfully. Loading diagnostics distinguish invalid YAML (`YAML001`), incompatible model data (`YAML002`), registration or identity conflicts (`YAML003`), singleton cardinality (`YAML004`), and file access failures (`YAML005`).
 
+#### JSON Schema export
+
+`ModelSchemaExporter.Export(typeof(Root))` returns a draft-07 JSON Schema for a registered root type, and `ModelSchemaExporter.Export(builder)` returns one `ModelSchema` (root type, registered schema path, text) per registration, ordered by schema path. The schema comes from the CLR types and their metadata alone, never from model files or instances, so the same metadata always produces the same text: members follow declaration order, and the text is indented with LF line endings and a trailing newline. Write each `ModelSchema.Text` to its `Path`; the schemas are checked in and diffed like source.
+
+The schema matches the loader's structure: camel-case names, required members, nullability of members, collection items and dictionary values, string enums, no unknown members at any level, and model references (including collections of them) as non-empty strings. Enum names are exported in camel case, while the loader also tolerates other casings. Point a YAML language server at the file with a modeline (`# yaml-language-server: $schema=../schemas/library.json`) or the `yaml.schemas` setting.
+
+Some annotations are exported for editors only: `[Description]` (`description`), `[Range]` (`minimum`/`maximum`), `[MinLength]`, `[MaxLength]`, `[Length]` and `[StringLength]` (`minLength`/`maxLength` on strings, `minItems`/`maxItems` on collections), `[RegularExpression]` (`pattern`) and `[DefaultValue]` (`default`). The loader does not enforce them, so a document can load while the editor flags it. On positional record parameters, target the property: `[property: Range(1, 9)]`.
+
 ## Planned deliverables
 
 - The packages above, targeting .NET 10 and distributed via GitHub Packages and release assets.
