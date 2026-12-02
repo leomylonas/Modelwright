@@ -50,7 +50,8 @@ internal static class YamlModelContract
         {
             var property = contract.Properties[i];
             if (property.IsExtensionData || property.AttributeProvider is not PropertyInfo clrProperty
-                || !members.Any(member => member.Property.Equals(clrProperty)))
+                || !members.Any(member => member.Property.DeclaringType == clrProperty.DeclaringType
+                    && member.Property.HasSameMetadataDefinitionAs(clrProperty)))
                 contract.Properties.RemoveAt(i);
         }
     }
