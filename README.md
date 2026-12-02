@@ -78,6 +78,30 @@ The schema matches the loader's structure: camel-case names, required members, n
 
 Some annotations are exported for editors only: `[Description]` (`description`), `[Range]` (`minimum`/`maximum`), `[MinLength]`, `[MaxLength]`, `[Length]` and `[StringLength]` (`minLength`/`maxLength` on strings, `minItems`/`maxItems` on collections), `[RegularExpression]` (`pattern`) and `[DefaultValue]` (`default`). The loader does not enforce them, so a document can load while the editor flags it. On positional record parameters, target the property: `[property: Range(1, 9)]`.
 
+### Command line
+
+A consumer executable composes its registrations with `CliBuilder` and passes its arguments to `CliHost.Run`:
+
+```csharp
+return new CliBuilder()
+    .RegisterModel<Library>("models/**/*.yaml", "schemas/library.schema.json")
+    .AddValidator<Book, BookValidator>()
+    .UseDefaultRoot("/path/to/repo")      // optional fallback
+    .Build()
+    .Run(args);
+```
+
+| Command | Behaviour |
+|---|---|
+| `schema` | Writes registered schemas whose content changed. Loads no models and runs no validators or transformations. |
+| `validate models` | Loads, resolves and validates the models. Writes and renders nothing. |
+
+`--root <path>` is the repository root. If it is absent the builder's `UseDefaultRoot` applies, then the working directory. The root is resolved once and every configured relative path is read from it, so the invocation directory does not matter. Nothing prompts, so the commands suit CI and agents.
+
+Exit codes are 0 for success (warnings included), 1 for failure and 2 for a usage error. A one-line summary goes to stdout; diagnostics go to stderr as `path:line:column: severity CODE: message`, with 1-based positions. Machine-readable (JSON) output is deferred. Validators resolve scoped services from a DI scope that is created and disposed for each workspace build.
+
+`schema` refuses to overwrite a file at a schema destination unless it is identical or declares the draft-07 dialect that Modelwright schemas use (`GEN008`), and refuses protected inputs (`GEN011`). It checks every schema before writing any. Recording schema ownership in the generation manifest, and the `validate files`, `check` and `generate` commands, are separate work.
+
 ## Planned deliverables
 
 - The packages above, targeting .NET 10 and distributed via GitHub Packages and release assets.
