@@ -4,7 +4,7 @@ using Modelwright.Core;
 namespace Modelwright.Generation;
 
 /// <summary>Runs registered transformations and plans their text outputs.</summary>
-public sealed class GenerationEngine(GenerationPathOptions paths, string? defaultRoot = null)
+public sealed partial class GenerationEngine(GenerationPathOptions paths, string? defaultRoot = null)
 {
     private readonly List<(string Name, Action<WorkspaceSnapshot, GenerationEmissionContext> Run)> transformations = [];
 
@@ -41,12 +41,16 @@ public sealed class GenerationEngine(GenerationPathOptions paths, string? defaul
             {
                 manifest = GenerationManifest.Read(manifestBytes);
             }
+            catch (DuplicateStableOutputIdException exception)
+            {
+                return Failure(exception.ToDiagnostic(manifestPath.RelativePath));
+            }
             catch (JsonException exception)
             {
                 return Failure(ManifestError(manifestPath, exception.Message));
             }
 
-            var owned = new Dictionary<string, OwnedOutput>(StringComparer.Ordinal);
+            var owned = new Dictionary<string, OwnedOutput>(StringComparer.OrdinalIgnoreCase);
             var ownedPaths = new List<ValidatedGenerationPath>();
             foreach (var entry in manifest)
             {
@@ -107,17 +111,24 @@ public sealed class GenerationEngine(GenerationPathOptions paths, string? defaul
             if (GenerationPathPolicy.ValidateDistinct(destinations.Select(destination => destination.Path)) is { } duplicate)
                 return Failure(duplicate);
 
+            var identities = new OutputIdentities(owned);
+            foreach (var (path, emission) in destinations)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (identities.AddDestination(path, emission) is { } duplicateId)
+                    return Failure(duplicateId);
+            }
+
             var files = new List<PlannedFile>();
+            List<PlannedFile>? reuseAfterMoves = null;
             var entries = new List<ManifestEntry>(destinations.Count);
             foreach (var (path, emission) in destinations)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 currentPath = path.RelativePath;
-                byte[]? existing;
-                owned.Remove(currentPath, out var previous);
-                if (previous is not null)
-                    existing = previous.Content;
-                else if (GenerationFileSystem.GetAttributesIfPresent(path.FullPath) is not null)
+                if (identities.Match(currentPath, emission, out var previous, out var atDestination) is { } conflict)
+                    return Failure(conflict);
+                if (atDestination is null && GenerationFileSystem.GetAttributesIfPresent(path.FullPath) is not null)
                 {
                     if (emission.Mode == GenerationMode.CreateOnly)
                     {
@@ -127,12 +138,15 @@ public sealed class GenerationEngine(GenerationPathOptions paths, string? defaul
                     return Failure(new("GEN008", DiagnosticSeverity.Error, "The destination exists and is not owned by the manifest.",
                         Path: currentPath, Transformation: emission.Transformation));
                 }
-                else
-                    existing = null;
+
+                var existing = atDestination?.Content;
+                var moveFrom = previous is not null && previous.Path.RelativePath != currentPath ? previous.Path.RelativePath : null;
+                // Keep the move's source intact until its new destination has been written.
+                var writes = previous is null && atDestination is not null ? reuseAfterMoves ??= [] : files;
 
                 if (emission.Mode == GenerationMode.CreateOnly && existing is not null)
                 {
-                    if (previous?.Regions is { } released)
+                    if (atDestination?.Regions is { } released)
                         foreach (var region in released.Regions)
                             if (region.Enabled)
                                 diagnostics.Add(new("GEN005", DiagnosticSeverity.Warning,
@@ -172,7 +186,7 @@ public sealed class GenerationEngine(GenerationPathOptions paths, string? defaul
                     var entry = GenerationManifest.Overwrite(currentPath, emission, content);
                     if (previous?.Regions is { } oldRegions)
                         RegionOutput.WarnOfRemovedRegions(oldRegions.Regions, entry, diagnostics);
-                    files.Add(new(path, GenerationDestinationKind.Output, existing, content));
+                    writes.Add(new(path, GenerationDestinationKind.Output, existing, content, moveFrom));
                     entries.Add(entry);
                 }
                 else
@@ -183,14 +197,20 @@ public sealed class GenerationEngine(GenerationPathOptions paths, string? defaul
                     var merged = previous?.Regions is { } oldRegions
                         ? candidate.Merge(oldRegions, previous.Entry, entry, diagnostics)
                         : text;
-                    files.Add(new(path, GenerationDestinationKind.Output, existing, GenerationManifest.Utf8.GetBytes(merged)));
+                    writes.Add(new(path, GenerationDestinationKind.Output, existing, GenerationManifest.Utf8.GetBytes(merged), moveFrom));
                     entries.Add(entry);
                 }
             }
 
+            if (reuseAfterMoves is not null)
+                files.AddRange(reuseAfterMoves);
+
             foreach (var stale in owned.OrderBy(item => item.Key, StringComparer.Ordinal).Select(item => item.Value))
             {
-                stale.Regions?.WarnOfStaleDeletion(stale.Entry, diagnostics);
+                if (identities.IsFinalPath(stale.Path.RelativePath))
+                    continue;
+                if (!identities.IsContinuing(stale.Entry))
+                    stale.Regions?.WarnOfStaleDeletion(stale.Entry, diagnostics);
                 files.Add(new(stale.Path, GenerationDestinationKind.Output, stale.Content, null));
             }
 

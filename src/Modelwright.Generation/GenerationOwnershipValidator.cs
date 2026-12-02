@@ -29,6 +29,10 @@ public sealed class GenerationOwnershipValidator(GenerationPathOptions paths, st
             {
                 manifest = GenerationManifest.Read(GenerationFiles.Read(manifestPath.FullPath));
             }
+            catch (DuplicateStableOutputIdException exception)
+            {
+                return new([exception.ToDiagnostic(manifestPath.RelativePath)]);
+            }
             catch (JsonException exception)
             {
                 return new([OwnedFileIntegrity.ManifestError(manifestPath, exception.Message)]);
