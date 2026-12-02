@@ -28,11 +28,13 @@ public static partial class YamlModelSerializer
         return text.ToString();
     }
 
+    /// <summary>Emits YAML for a JSON contract value, preserving the distinction between strings and other scalars.</summary>
     private static void Write(Emitter emitter, JsonElement element)
     {
         switch (element.ValueKind)
         {
             case JsonValueKind.Object:
+                // Empty collections use flow syntax so they remain distinct from absent or null values.
                 var properties = element.EnumerateObject().ToArray();
                 emitter.Emit(new MappingStart(null, null, true, properties.Length == 0 ? MappingStyle.Flow : MappingStyle.Block));
                 foreach (var property in properties)
@@ -63,6 +65,7 @@ public static partial class YamlModelSerializer
         }
     }
 
+    /// <summary>Quotes strings unless their plain spelling is safe and would reload as a string.</summary>
     private static void WriteString(Emitter emitter, string value) =>
         emitter.Emit(
             new Scalar(
@@ -75,6 +78,7 @@ public static partial class YamlModelSerializer
             )
         );
 
+    /// <summary>Recognises strings that can be emitted without YAML quoting or escaping.</summary>
     [GeneratedRegex(@"\A[A-Za-z_][A-Za-z0-9_.-]*(?: [A-Za-z0-9_.-]+)*\z", RegexOptions.NonBacktracking)]
     private static partial Regex SafePlain();
 }

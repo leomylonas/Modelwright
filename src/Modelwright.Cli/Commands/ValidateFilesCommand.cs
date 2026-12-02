@@ -6,6 +6,7 @@ namespace Modelwright.Cli;
 /// <summary>Reads the manifest and owned files only: never parses models, renders, formats or writes.</summary>
 internal static class ValidateFilesCommand
 {
+    /// <summary>Checks one selected file or all owned files; an unowned selection is reported separately from errors.</summary>
     internal static int Run(CliContext context)
     {
         var (output, error, file) = (context.Output, context.Error, context.Command.File);

@@ -1,0 +1,3 @@
+<#@ template language="C#" #>
+<#@ import namespace="Modelwright.Generation" #>
+<# Write(CSharpDocComments.FormatSummary(Text)); #>

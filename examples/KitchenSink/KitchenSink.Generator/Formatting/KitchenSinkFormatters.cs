@@ -6,6 +6,7 @@ namespace KitchenSink.Generator.Formatting;
 /// <summary>Registers the enabled formatters. Prettier runs before ESLint, so ESLint fixes see Prettier's layout.</summary>
 public static class KitchenSinkFormatters
 {
+    /// <summary>Registers the enabled formatters for the generated file types and returns the same builder.</summary>
     public static CliBuilder AddFormatters(this CliBuilder builder, FormattingOptions options)
     {
         if (options.CSharpier)
@@ -31,6 +32,7 @@ public static class KitchenSinkFormatters
 
         if (options.Prettier)
         {
+            // Select the configuration explicitly because Prettier edits a temporary candidate, not the final output.
             var prettier = Path.Combine(options.ToolsDirectory, "node_modules", "prettier", "bin", "prettier.cjs");
             var config = Path.Combine(options.ToolsDirectory, ".prettierrc.json");
             foreach (var pattern in new[] { "**/*.ts", "**/*.tsx" })

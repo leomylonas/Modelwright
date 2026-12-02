@@ -19,23 +19,32 @@ public sealed class CliHost
     /// <summary>Exit code for a usage error.</summary>
     public const int UsageError = 2;
 
-    private static string Help()
+    private static void WriteHelp(TextWriter output)
     {
-        var entries = CliCommands.HelpEntries().Select(entry => $"  {entry.Usage, -21}  {entry.Description}");
-        return $"""
-            Usage: <executable> <command> [options]
+        var commands = CliCommands.HelpEntries().ToArray();
+        var options = CommandLine.HelpEntries().ToArray();
+        var usageWidth = Math.Max(commands.Max(entry => entry.Usage.Length), options.Max(entry => entry.Usage.Length));
 
-            Commands:
-            {string.Join('\n', entries)}
+        output.Write("Usage: <executable> <command> [options]\n\n");
+        WriteSection("Commands", commands);
+        WriteSection("Options", options);
+        output.Write($"Exit codes: {Success} success, {Failure} failure, {UsageError} usage error.\n");
+        output.WriteLine("Summaries go to stdout; diagnostics go to stderr.");
 
-            Options:
-              --root <path>          Repository root. Defaults to the configured root, then the working directory.
-              --line-ending <value>  auto, lf, or crlf. Overrides .modelwright.json for {CliCommands.LineEndingCommandNames}.
-              -h, --help             Show this help.
-
-            Exit codes: 0 success, 1 failure, 2 usage error.
-            Summaries go to stdout; diagnostics go to stderr.
-            """;
+        void WriteSection(string heading, (string Usage, string Description)[] entries)
+        {
+            output.Write(heading);
+            output.Write(":\n");
+            foreach (var (usage, description) in entries)
+            {
+                output.Write("  ");
+                output.Write(usage.PadRight(usageWidth));
+                output.Write("  ");
+                output.Write(description);
+                output.Write('\n');
+            }
+            output.Write('\n');
+        }
     }
 
     private readonly YamlWorkspaceBuilder yaml;
@@ -60,13 +69,13 @@ public sealed class CliHost
         if (!CommandLine.TryParse(args, out var command, out var message))
         {
             if (message is not null)
-                error.WriteLine($"error CLI001: {message}");
-            error.WriteLine("Run with --help for usage.");
+                error.WriteLine(CliDiagnostics.UsageError(message));
+            error.WriteLine($"Run with {CommandLine.HelpOptionName} for usage.");
             return UsageError;
         }
         if (command.ShowHelp)
         {
-            output.WriteLine(Help());
+            WriteHelp(output);
             return Success;
         }
 
@@ -90,12 +99,12 @@ public sealed class CliHost
         }
         catch (OperationCanceledException)
         {
-            error.WriteLine("error CLI002: The operation was cancelled.");
+            error.WriteLine(CliDiagnostics.Cancelled());
             return Failure;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            error.WriteLine($"error CLI003: {exception.Message}");
+            error.WriteLine(CliDiagnostics.UnexpectedFailure(exception));
             return Failure;
         }
     }
@@ -110,8 +119,80 @@ internal sealed record ParsedCommand(
     GenerationLineEnding? LineEnding = null
 );
 
+/// <summary>Defines global options and parses arguments before resolving a command.</summary>
 internal static class CommandLine
 {
+    internal const string HelpOptionName = "--help";
+    private const string LineEndingOptionName = "--line-ending";
+
+    private enum OptionKind
+    {
+        Root,
+        LineEnding,
+        Help,
+    }
+
+    /// <summary>A global option's spellings, value syntax, and help text.</summary>
+    private sealed record Option(
+        OptionKind Kind,
+        string Name,
+        string Description,
+        string? ValueName = null,
+        string? Alias = null,
+        bool AllowOptionLikeValue = false
+    )
+    {
+        private string? AssignmentPrefix { get; } = ValueName is null ? null : Name + "=";
+
+        internal string Usage => $"{(Alias is null ? "" : Alias + ", ")}{Name}{(ValueName is null ? "" : $" <{ValueName}>")}";
+
+        /// <summary>Matches an option name, alias, or inline assignment without interpreting its value.</summary>
+        internal bool Matches(string argument) =>
+            argument == Name
+            || (Alias is not null && argument == Alias)
+            || (AssignmentPrefix is not null && argument.StartsWith(AssignmentPrefix, StringComparison.Ordinal));
+
+        /// <summary>Reads an inline or separate value for an already matched value-taking option.</summary>
+        internal string? ReadValue(string[] args, ref int index)
+        {
+            var argument = args[index];
+            if (argument != Name)
+                return argument[AssignmentPrefix!.Length..];
+            return index + 1 < args.Length && (AllowOptionLikeValue || !args[index + 1].StartsWith('-')) ? args[++index] : null;
+        }
+    }
+
+    private static readonly Option[] GlobalOptions =
+    [
+        new(
+            OptionKind.Root,
+            "--root",
+            "Repository root. Defaults to the configured root, then the working directory.",
+            ValueName: "path",
+            AllowOptionLikeValue: true
+        ),
+        new(
+            OptionKind.LineEnding,
+            LineEndingOptionName,
+            $"{RootConfiguration.LineEndingHelpValues}. Overrides {RootConfiguration.FileName} for {CliCommands.LineEndingCommandNames}.",
+            ValueName: "value"
+        ),
+        new(OptionKind.Help, HelpOptionName, "Show this help.", Alias: "-h"),
+    ];
+
+    /// <summary>Enumerates global option usage in display order.</summary>
+    internal static IEnumerable<(string Usage, string Description)> HelpEntries() => GlobalOptions.Select(option => (option.Usage, option.Description));
+
+    /// <summary>Finds the global option matching an argument, if any.</summary>
+    private static Option? FindOption(string argument)
+    {
+        foreach (var option in GlobalOptions)
+            if (option.Matches(argument))
+                return option;
+        return null;
+    }
+
+    /// <summary>Parses global and command-specific arguments, or reports why the arguments are invalid.</summary>
     internal static bool TryParse(string[] args, out ParsedCommand command, out string? error)
     {
         command = new(null, null, false);
@@ -124,58 +205,50 @@ internal static class CommandLine
         for (var i = 0; i < args.Length; i++)
         {
             var argument = args[i];
-            if (argument is "-h" or "--help" || argument == "help" && words.Count == 0)
+            var option = argument.StartsWith('-') ? FindOption(argument) : null;
+            if (option is { Kind: OptionKind.Help } || argument == "help" && words.Count == 0)
                 help = true;
             else if (argument == CliCommands.DryRunOption)
                 dryRun = true;
-            else if (argument == "--root" || argument.StartsWith("--root=", StringComparison.Ordinal))
+            else if (option is { Kind: OptionKind.Root })
             {
-                string? value;
-                if (argument == "--root")
-                    value = i + 1 < args.Length ? args[++i] : null;
-                else
-                    value = argument["--root=".Length..];
+                var value = option.ReadValue(args, ref i);
                 if (string.IsNullOrEmpty(value))
                 {
-                    error = "Option --root requires a path.";
+                    error = CliDiagnostics.MissingPath(option.Name);
                     return false;
                 }
                 if (root is not null)
                 {
-                    error = "Option --root was given more than once.";
+                    error = CliDiagnostics.DuplicateOption(option.Name);
                     return false;
                 }
                 root = value;
             }
-            else if (argument == "--line-ending" || argument.StartsWith("--line-ending=", StringComparison.Ordinal))
+            else if (option is { Kind: OptionKind.LineEnding })
             {
                 if (lineEnding is not null)
                 {
-                    error = "Option --line-ending was given more than once.";
+                    error = CliDiagnostics.DuplicateOption(option.Name);
                     return false;
                 }
 
-                var value =
-                    argument == "--line-ending"
-                        ? i + 1 < args.Length && !args[i + 1].StartsWith('-')
-                            ? args[++i]
-                            : null
-                        : argument["--line-ending=".Length..];
+                var value = option.ReadValue(args, ref i);
                 if (string.IsNullOrEmpty(value))
                 {
-                    error = $"Option --line-ending requires a value: {RootConfiguration.LineEndingValues}.";
+                    error = CliDiagnostics.MissingLineEnding(option.Name);
                     return false;
                 }
                 lineEnding = RootConfiguration.ParseLineEnding(value);
                 if (lineEnding is null)
                 {
-                    error = $"Invalid value '{value}' for --line-ending. Expected {RootConfiguration.LineEndingValues}.";
+                    error = CliDiagnostics.InvalidLineEnding(option.Name, value);
                     return false;
                 }
             }
             else if (argument.StartsWith('-'))
             {
-                error = $"Unknown option '{argument}'.";
+                error = CliDiagnostics.UnknownOption(argument);
                 return false;
             }
             else
@@ -189,17 +262,17 @@ internal static class CommandLine
         }
         if (!CliCommands.TryMatch(words, out var match, out var file))
         {
-            error = words.Count == 0 ? "No command was given." : $"Unknown command '{string.Join(' ', words)}'.";
+            error = words.Count == 0 ? CliDiagnostics.NoCommand : CliDiagnostics.UnknownCommand(words);
             return false;
         }
         if (dryRun && !match.AcceptsDryRun)
         {
-            error = $"Option {CliCommands.DryRunOption} applies only to the {CliCommands.DryRunCommandNames} command.";
+            error = CliDiagnostics.DryRunNotSupported();
             return false;
         }
         if (lineEnding is not null && !match.AcceptsLineEnding)
         {
-            error = $"Option --line-ending applies only to {CliCommands.LineEndingCommandNames}.";
+            error = CliDiagnostics.LineEndingNotSupported(LineEndingOptionName);
             return false;
         }
         command = new(match, root, false, dryRun, file, lineEnding);

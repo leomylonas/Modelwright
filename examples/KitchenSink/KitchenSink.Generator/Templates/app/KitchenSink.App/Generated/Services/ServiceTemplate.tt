@@ -21,4 +21,4 @@ public sealed class InMemory<#= Service.Name #> : I<#= Service.Name #>
 <# Include(new ServiceMethodFragment(Service.Entity.Value.Name, Service.ReadOnly, implementation: true).TransformText()); #>
 <# PopIndent(); #>
 }
-<#@ include file="Include.ttinclude" #>
+<#@ include file="../../../../Fragments/Include.ttinclude" #>

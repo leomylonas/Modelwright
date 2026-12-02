@@ -8,10 +8,12 @@ public sealed class ModelRegistry
     private readonly Dictionary<object, List<int>>? candidateReferences;
     private readonly Func<ModelRegistry, ReferenceQuery, IEnumerable<ModelSymbol>>? customResolver;
 
+    /// <summary>Indexes workspace symbols before resolving every reference occurrence against the completed index.</summary>
     internal ModelRegistry(WorkspaceSnapshot workspace, ReferenceConfiguration configuration, List<Diagnostic> diagnostics)
     {
         customResolver = configuration.CustomResolver;
         var symbols = new List<ModelSymbol>();
+        // Containment preorder guarantees a parent's effective scope exists before any child uses it.
         foreach (var element in workspace.Elements)
         {
             var type = element.GetType();
@@ -19,6 +21,7 @@ public sealed class ModelRegistry
             var enclosing = workspace.GetParent(element) is { } parent ? scopes[parent] : GlobalScope;
             var name = GetIdentifier(element, type, descriptor);
 
+            // A named scope is indexed in its enclosing scope; only its contents use the new scope.
             var opensScope = configuration.OpensScope(type, descriptor);
             if (name is not null)
                 Index(name, element, enclosing, opensScope, GetIdentifierLocation(element, type, descriptor));
@@ -42,11 +45,12 @@ public sealed class ModelRegistry
                         if (IsSegment(entry.Identifier))
                             Index(entry.Identifier, element, indexScope);
                         else
-                            ReportInvalidIdentifier(entry.Identifier, $"index alias for '{type}'");
+                            diagnostics.Add(ModelDiagnostics.InvalidIndexAlias(entry.Identifier, type));
                     }
         }
         Symbols = symbols.AsReadOnly();
 
+        // Keep candidate and resolved-reference indexes separate: ambiguity still leaves useful candidates.
         var references = new List<ReferenceOccurrence>();
         var candidatesByTarget = new Dictionary<object, List<int>>(ReferenceEqualityComparer.Instance);
         var wrappers = new Dictionary<IModelReference, (int First, List<int>? Repeated)>(ReferenceEqualityComparer.Instance);
@@ -71,23 +75,9 @@ public sealed class ModelRegistry
             else if (match.First is { } single)
                 AddCandidateReference(single.Target);
             if (target is null)
-            {
-                var (code, reason) =
-                    match.Multiple is not null ? ("MOD005", "multiple compatible targets are visible")
-                    : match.WrongType ? ("MOD003", "visible symbols have the wrong target type")
-                    : ("MOD001", "no visible symbol has this identifier");
-                diagnostics.Add(
-                    new(
-                        code,
-                        DiagnosticSeverity.Error,
-                        $"Could not resolve reference '{query.Identifier}' on '{member.Property.Name}' to '{query.TargetType}': {reason}.",
-                        location?.Range,
-                        location?.Path,
-                        query.Identifier
-                    )
-                );
-            }
+                diagnostics.Add(ModelDiagnostics.ReferenceNotResolved(query, member.Property.Name, location, match.Multiple is not null, match.WrongType));
 
+            // Keep offsets rather than copies so candidate lookups see occurrences after shared-wrapper invalidation.
             void AddCandidateReference(object candidateTarget)
             {
                 if (!candidatesByTarget.TryGetValue(candidateTarget, out var offsets))
@@ -117,20 +107,12 @@ public sealed class ModelRegistry
         void Invalidate(int offset)
         {
             var occurrence = references[offset];
+            // An unresolved occurrence already has a lookup diagnostic; report the conflict at the resolved sites.
             if (occurrence.Target is null)
                 return;
             references[offset] = occurrence with { Target = null };
             var location = workspace.SourceMap.GetOccurrenceLocation(occurrence);
-            diagnostics.Add(
-                new(
-                    "MOD005",
-                    DiagnosticSeverity.Error,
-                    $"Reference '{occurrence.Query.Identifier}' on '{occurrence.Member.Name}' shares a wrapper with an occurrence that resolves differently.",
-                    location?.Range,
-                    location?.Path,
-                    occurrence.Query.Identifier
-                )
-            );
+            diagnostics.Add(ModelDiagnostics.SharedReferenceWrapper(occurrence, location));
         }
 
         string? GetIdentifier(object element, Type type, MetamodelDescriptor descriptor)
@@ -140,7 +122,7 @@ public sealed class ModelRegistry
                 var selected = select(element);
                 if (selected is null || IsSegment(selected))
                     return selected;
-                ReportInvalidIdentifier(selected, $"identifier selected for '{type}'");
+                diagnostics.Add(ModelDiagnostics.InvalidIdentifier(selected, type));
                 return null;
             }
 
@@ -152,14 +134,13 @@ public sealed class ModelRegistry
             var identifier = property.GetValue(element) as string;
             if (IsSegment(identifier))
                 return identifier;
-            ReportInvalidIdentifier(
-                identifier,
-                $"identifier on '{type}.{property.Name}'",
-                workspace.SourceMap.GetMemberLocation(element, property.Name)?.Value
+            diagnostics.Add(
+                ModelDiagnostics.InvalidIdentifier(identifier, type, workspace.SourceMap.GetMemberLocation(element, property.Name)?.Value, property.Name)
             );
             return null;
         }
 
+        // A custom selector need not read any particular member, so it has no attributable property location.
         SourceLocation? GetIdentifierLocation(object element, Type type, MetamodelDescriptor descriptor) =>
             configuration.GetIdentifier(type) is null && descriptor.IdentifierMembers.Length == 1
                 ? workspace.SourceMap.GetMemberLocation(element, descriptor.IdentifierMembers[0].Property.Name)?.Value
@@ -168,6 +149,7 @@ public sealed class ModelRegistry
         void Index(string identifier, object element, ModelScope scope, bool opensScope = false, SourceLocation? location = null)
         {
             var type = element.GetType();
+            // Unrelated types can share an identifier; overlapping target types or sibling named scopes cannot.
             var duplicate = opensScope && scope.Children.ContainsKey(identifier);
             if (scope.Symbols.TryGetValue(identifier, out var bucket))
                 foreach (var other in bucket)
@@ -177,32 +159,11 @@ public sealed class ModelRegistry
                     duplicate |= other.TargetType.IsAssignableFrom(type) || type.IsAssignableFrom(other.TargetType);
                 }
             if (duplicate)
-                diagnostics.Add(
-                    new(
-                        "MOD002",
-                        DiagnosticSeverity.Error,
-                        $"Duplicate identifier '{identifier}' in {DescribeScope(scope)}.",
-                        location?.Range,
-                        location?.Path,
-                        identifier
-                    )
-                );
+                diagnostics.Add(ModelDiagnostics.DuplicateIdentifier(identifier, DescribeScope(scope), location));
             var symbol = new ModelSymbol(identifier, scope, element, location?.Range);
             AddToBucket(scope.Symbols, identifier, symbol);
             symbols.Add(symbol);
         }
-
-        void ReportInvalidIdentifier(string? identifier, string site, SourceLocation? location = null) =>
-            diagnostics.Add(
-                new(
-                    "MOD007",
-                    DiagnosticSeverity.Error,
-                    $"The {site} must be a nonempty string and cannot contain '.'.",
-                    location?.Range,
-                    location?.Path,
-                    identifier
-                )
-            );
     }
 
     /// <summary>The workspace's outermost scope. Documents do not open scopes.</summary>
@@ -242,6 +203,7 @@ public sealed class ModelRegistry
                 yield return References[offset];
     }
 
+    /// <summary>Applies the query's scope policy and records both compatible candidates and wrong-type matches.</summary>
     private CandidateMatch Lookup(ReferenceQuery query)
     {
         var match = new CandidateMatch();
@@ -257,6 +219,7 @@ public sealed class ModelRegistry
                     Visit(query.Scope, name);
                 break;
             case ReferencePolicy.Ancestors:
+                // A wrong-type name in a nearer scope does not hide a compatible target farther out.
                 if (IsSegment(name))
                     for (ModelScope? scope = query.Scope; scope is not null && match.First is null; scope = scope.Parent)
                         Visit(scope, name);
@@ -303,6 +266,7 @@ public sealed class ModelRegistry
                 match.WrongType = true;
         }
 
+        // A qualified path may cross multiple same-named scopes already reported as duplicates.
         void VisitQualified(ModelScope scope, string[] segments, int index)
         {
             var segment = segments[index];
@@ -320,6 +284,7 @@ public sealed class ModelRegistry
         internal List<ModelSymbol>? Multiple { get; private set; }
         internal bool WrongType { get; set; }
 
+        /// <summary>Records a compatible symbol, allocating a list only once the match is ambiguous.</summary>
         internal void Add(ModelSymbol symbol)
         {
             if (First is null)
@@ -328,6 +293,7 @@ public sealed class ModelRegistry
                 (Multiple ??= [First]).Add(symbol);
         }
 
+        /// <summary>Checks target identity so custom resolution can collapse aliases for the same object.</summary>
         internal readonly bool ContainsTarget(object target)
         {
             if (ReferenceEquals(First?.Target, target))
@@ -340,13 +306,16 @@ public sealed class ModelRegistry
         }
     }
 
+    /// <summary>Tests whether a name can be used as one segment of a qualified identifier.</summary>
     private static bool IsSegment([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? name) => !string.IsNullOrWhiteSpace(name) && !name.Contains('.');
 
+    /// <summary>Names a scope for diagnostics, distinguishing global, named and anonymous scopes.</summary>
     private static string DescribeScope(ModelScope scope) =>
         scope.Owner is null ? "global scope"
         : scope.Name is { } name ? $"scope '{name}'"
         : $"the anonymous scope of '{scope.Owner.GetType()}'";
 
+    /// <summary>Appends a value without replacing other entries for the same name.</summary>
     private static void AddToBucket<T>(Dictionary<string, List<T>> index, string key, T value)
     {
         if (!index.TryGetValue(key, out var bucket))

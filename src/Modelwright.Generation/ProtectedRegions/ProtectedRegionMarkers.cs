@@ -30,6 +30,7 @@ public sealed class ProtectedRegionMarkers
         return $"{prefix} </protected id=\"{id}\">{suffix}";
     }
 
+    /// <summary>Returns the enclosing comment syntax for the requested marker style.</summary>
     private static (string Prefix, string Suffix) GetDelimiters(ProtectedRegionStyle style) =>
         style switch
         {
@@ -40,6 +41,7 @@ public sealed class ProtectedRegionMarkers
             _ => throw new ArgumentOutOfRangeException(nameof(style)),
         };
 
+    /// <summary>Rejects an ID that cannot be emitted verbatim in every supported marker style.</summary>
     private static void ValidateId(string id)
     {
         ArgumentNullException.ThrowIfNull(id);
@@ -49,8 +51,10 @@ public sealed class ProtectedRegionMarkers
         }
     }
 
+    /// <summary>Checks the shared identifier grammar for emitted markers, parsed markers and manifest region baselines.</summary>
     internal static bool IsValidId(ReadOnlySpan<char> id)
     {
+        // XML comments cannot contain a double hyphen, so forbid it consistently across styles.
         if (id.IsEmpty || id.Contains("--", StringComparison.Ordinal))
         {
             return false;

@@ -3,6 +3,8 @@ using Modelwright.Core;
 namespace Modelwright.Generation;
 
 /// <summary>Checks recorded ownership without loading models, running generation, or writing files.</summary>
+/// <param name="paths">The path policy configuration for the manifest and its managed files.</param>
+/// <param name="defaultRoot">The repository root to use when the call does not supply an override.</param>
 public sealed class GenerationOwnershipValidator(GenerationPathOptions paths, string? defaultRoot = null)
 {
     /// <summary>Validates all managed files, or only the selected root-relative file, against the manifest.</summary>
@@ -26,7 +28,7 @@ public sealed class GenerationOwnershipValidator(GenerationPathOptions paths, st
         }
         catch (Exception exception) when (GenerationFiles.IsIoFailure(exception))
         {
-            return new([GenerationFiles.IoError(currentPath, exception)]);
+            return new([GenerationDiagnostics.IoError(currentPath, exception)]);
         }
 
         if (!GenerationManifest.TryLoad(policy, manifestPath, inspectOwnedPaths: false, cancellationToken, out var manifest, out var manifestError))
@@ -35,7 +37,7 @@ public sealed class GenerationOwnershipValidator(GenerationPathOptions paths, st
 
         string? selectedPath = null;
         if (file is not null && !GenerationPathPolicy.TryNormalizeFilePath(file, out selectedPath))
-            return new([new("GEN011", DiagnosticSeverity.Error, "The selected file must be a valid root-relative file path.", Path: file)]);
+            return new([GenerationDiagnostics.InvalidPath(file, GenerationDiagnostics.PathReasons.InvalidSelectedPath)]);
 
         var diagnostics = new List<Diagnostic>();
         for (var index = 0; index < entries.Length; index++)
@@ -50,6 +52,7 @@ public sealed class GenerationOwnershipValidator(GenerationPathOptions paths, st
         return new(diagnostics, unownedPath: selectedPath);
     }
 
+    /// <summary>Validates a selected file's destination, generated structure and disabled-region defaults.</summary>
     private static void CheckFile(
         GenerationPathPolicy policy,
         ValidatedGenerationPath manifestPath,
@@ -74,12 +77,13 @@ public sealed class GenerationOwnershipValidator(GenerationPathOptions paths, st
         }
         catch (Exception exception) when (GenerationFiles.IsIoFailure(exception))
         {
-            diagnostics.Add(GenerationFiles.IoError(path.RelativePath, exception));
+            diagnostics.Add(GenerationDiagnostics.IoError(path.RelativePath, exception));
             return;
         }
+        // Planning can recreate a missing managed file, but standalone validation reports it as an error.
         if (content is null)
         {
-            diagnostics.Add(new("GEN006", DiagnosticSeverity.Error, "The owned file is missing.", Path: entry.Path, Transformation: entry.Transformation));
+            diagnostics.Add(GenerationDiagnostics.OwnedFileMissing(entry));
             return;
         }
         if (integrityError is not null)
@@ -89,22 +93,12 @@ public sealed class GenerationOwnershipValidator(GenerationPathOptions paths, st
         }
         if (regions is null)
             return;
+        // Structural integrity excludes all region bodies; only disabled bodies must match their defaults.
         foreach (var region in regions.Regions)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (!region.Enabled && GenerationManifest.HashText(regions.Text.AsSpan()[region.Body]) != entry.RegionBaselines![region.Id])
-            {
-                diagnostics.Add(
-                    new(
-                        "GEN002",
-                        DiagnosticSeverity.Error,
-                        $"Disabled region '{region.Id}' differs from its generated default.",
-                        Path: entry.Path,
-                        Identifier: region.Id,
-                        Transformation: entry.Transformation
-                    )
-                );
-            }
+                diagnostics.Add(GenerationDiagnostics.DisabledRegionChanged(region.Id, entry));
         }
     }
 }
@@ -112,6 +106,7 @@ public sealed class GenerationOwnershipValidator(GenerationPathOptions paths, st
 /// <summary>Ownership diagnostics and, for a selected file, its unowned path if it is not managed.</summary>
 public sealed class GenerationOwnershipValidationResult
 {
+    /// <summary>Captures sorted diagnostics and the normalized path of an unowned selection, if any.</summary>
     internal GenerationOwnershipValidationResult(IEnumerable<Diagnostic> diagnostics, string? unownedPath = null)
     {
         Diagnostics = Diagnostic.Sorted(diagnostics);

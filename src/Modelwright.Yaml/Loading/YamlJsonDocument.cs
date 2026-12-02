@@ -10,6 +10,7 @@ namespace Modelwright.Yaml;
 
 internal static class YamlJsonDocument
 {
+    /// <summary>Loads one typed document and binds its source map, retaining a failed document entry if loading reports an error.</summary>
     internal static WorkspaceDocument Read(string identity, string text, Type rootType, List<Diagnostic> diagnostics, WorkspaceSourceMapBuilder sourceMap)
     {
         var lines = new YamlSourceLines(text);
@@ -21,15 +22,16 @@ internal static class YamlJsonDocument
         }
         catch (YamlException exception)
         {
-            diagnostics.Add(new("YAML001", DiagnosticSeverity.Error, exception.Message, lines.Range(exception.Start, exception.End), identity));
+            diagnostics.Add(YamlDiagnostics.InvalidYaml(identity, exception.Message, lines.Range(exception.Start, exception.End)));
         }
         catch (DocumentContractException exception)
         {
-            diagnostics.Add(new("YAML002", DiagnosticSeverity.Error, exception.Message, exception.Range, identity, exception.Member));
+            diagnostics.Add(YamlDiagnostics.InvalidModelData(identity, exception.Message, exception.Range, exception.Member));
         }
         return new(identity, text, rootType, Root: null);
     }
 
+    /// <summary>Feeds one YAML document through the JSON model contract and maps contract errors back to YAML spans.</summary>
     private static object Deserialize(string text, Type rootType, YamlSourceLines lines, out YamlNode tree)
     {
         using var input = new StringReader(text);
@@ -41,7 +43,7 @@ internal static class YamlJsonDocument
             document.Version is not null
             || document.Tags?.Any(tag => !Constants.DefaultTagDirectives.Contains(tag, ReferenceEqualityComparer.Instance)) == true
         )
-            throw Error(document, "YAML directives are not supported.");
+            throw Error(document, YamlDiagnostics.DirectivesNotSupported);
         var buffer = new ArrayBufferWriter<byte>();
         List<TokenLocation> locations = [];
         using (var writer = new Utf8JsonWriter(buffer))
@@ -52,10 +54,11 @@ internal static class YamlJsonDocument
         try
         {
             return JsonSerializer.Deserialize(buffer.WrittenSpan, rootType, YamlModelContract.Options)
-                ?? throw new JsonException("The document root cannot be null.");
+                ?? throw new JsonException(YamlDiagnostics.RootCannotBeNull);
         }
         catch (JsonException exception)
         {
+            // The JSON buffer is a single line, so the reported byte position indexes the entire buffer.
             var offset = exception.BytePositionInLine ?? 0;
             var index = locations.BinarySearch(
                 new(offset, default, default),
@@ -70,6 +73,7 @@ internal static class YamlJsonDocument
         }
     }
 
+    /// <summary>Translates a YAML value into JSON while capturing its source tree and the emitted token boundaries.</summary>
     private static YamlNode WriteValue(
         IParser parser,
         Utf8JsonWriter writer,
@@ -82,10 +86,11 @@ internal static class YamlJsonDocument
     {
         var current = parser.Current!;
         var contract = type is null ? null : YamlModelContract.Options.GetTypeInfo(type);
-        if (depth == 64)
-            throw Error(current, "YAML nesting exceeds the limit of 64 levels.");
+        const int maxDepth = 64;
+        if (depth == maxDepth)
+            throw Error(current, YamlDiagnostics.NestingLimitExceeded(maxDepth));
         if (current is AnchorAlias)
-            throw Error(current, "YAML aliases are not supported.");
+            throw Error(current, YamlDiagnostics.AliasesNotSupported);
         if (current is NodeEvent node)
             CheckNode(node);
 
@@ -102,9 +107,9 @@ internal static class YamlJsonDocument
                     var key = parser.Consume<Scalar>();
                     CheckNode(key);
                     if (key.Style == ScalarStyle.Plain && (key.Value == "<<" || YamlScalar.Classify(key.Value) != JsonTokenType.String))
-                        throw Error(key, "Mapping keys must be strings; YAML merge keys are not supported.");
+                        throw Error(key, YamlDiagnostics.InvalidMappingKey);
                     if (!names.Add(key.Value))
-                        throw Error(key, $"Duplicate mapping key '{key.Value}'.");
+                        throw Error(key, YamlDiagnostics.DuplicateMappingKey(key.Value));
                     writer.WritePropertyName(key.Value);
                     Track(writer, locations, key.Start, key.End);
                     var member = contract?.Kind switch
@@ -152,19 +157,18 @@ internal static class YamlJsonDocument
                 );
             case Scalar scalar:
                 parser.MoveNext();
+                // Only plain scalars are eligible for non-string JSON types; quoted values retain their spelling.
                 var scalarKind = scalar.Style == ScalarStyle.Plain ? YamlScalar.Classify(scalar.Value) : JsonTokenType.String;
                 if (scalarKind == JsonTokenType.Null && (depth == 0 || nullability?.WriteState == NullabilityState.NotNull))
-                    throw new DocumentContractException("A non-null value is required.", lines.Range(scalar.Start, scalar.End));
+                    throw new DocumentContractException(YamlDiagnostics.NonNullValueRequired, lines.Range(scalar.Start, scalar.End));
+                // The JSON enum converter also accepts case-insensitive names, which this contract forbids.
                 var enumType = type is null ? null : Nullable.GetUnderlyingType(type) ?? type;
                 if (
                     enumType?.IsEnum == true
                     && scalarKind != JsonTokenType.Null
                     && (scalarKind != JsonTokenType.String || !YamlModelContract.MatchesEnumSpelling(enumType, scalar.Value))
                 )
-                    throw new DocumentContractException(
-                        "An enum value must use a valid string name with its exact casing.",
-                        lines.Range(scalar.Start, scalar.End)
-                    );
+                    throw new DocumentContractException(YamlDiagnostics.InvalidEnumValue, lines.Range(scalar.Start, scalar.End));
                 switch (scalarKind)
                 {
                     case JsonTokenType.Null:
@@ -186,33 +190,36 @@ internal static class YamlJsonDocument
                 Track(writer, locations, scalar.Start, scalar.End);
                 return new YamlScalarNode(lines.Range(scalar.Start, scalar.End));
             default:
-                throw Error(current, "Expected a YAML mapping, sequence or scalar.");
+                throw Error(current, YamlDiagnostics.InvalidNode);
         }
     }
 
-    // A block collection's end event sits at the next token, so its content ends where its last child ends.
-    // A flow collection ends after its single closing bracket.
+    /// <summary>Finds the YAML span of a collection, ending at the closer for flow syntax or at the last child for block syntax.</summary>
     private static SourceRange Extent(YamlSourceLines lines, bool flow, Mark start, Mark closer, SourcePosition? lastChildEnd) =>
         new(lines.Position(start.Index), flow || lastChildEnd is null ? lines.Position(closer.Index + 1) : lastChildEnd.Value);
 
+    /// <summary>Associates the current JSON byte boundary with the originating YAML token or span.</summary>
     private static void Track(Utf8JsonWriter writer, List<TokenLocation> locations, Mark start, Mark end) =>
         locations.Add(new(writer.BytesCommitted + writer.BytesPending, start, end));
 
     private readonly record struct TokenLocation(long EndOffset, Mark Start, Mark End);
 
+    /// <summary>A model-contract failure already translated to a YAML span and optional member path.</summary>
     private sealed class DocumentContractException(string message, SourceRange range, string? member = null) : Exception(message)
     {
         internal SourceRange Range { get; } = range;
         internal string? Member { get; } = member;
     }
 
+    /// <summary>Rejects YAML metadata that would bypass the restricted JSON-like document contract.</summary>
     private static void CheckNode(NodeEvent node)
     {
         if (!node.Anchor.IsEmpty)
-            throw Error(node, "YAML anchors are not supported.");
+            throw Error(node, YamlDiagnostics.AnchorsNotSupported);
         if (!node.Tag.IsEmpty)
-            throw Error(node, "Explicit YAML tags are not supported.");
+            throw Error(node, YamlDiagnostics.TagsNotSupported);
     }
 
+    /// <summary>Creates a YAML syntax error at the offending parser event.</summary>
     private static YamlException Error(ParsingEvent node, string message) => new(node.Start, node.End, message);
 }

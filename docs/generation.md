@@ -34,7 +34,7 @@ T4 is recommended, not required: a transformation is any C# that calls `Emit`. T
 
 Each `.tt` becomes a partial class. Put its inputs in a hand-written partial companion in the same folder, so templates take typed parameters instead of a loose session dictionary:
 
-<!-- example: examples/KitchenSink/KitchenSink.Generator/Templates/FormTemplate.cs -->
+<!-- example: examples/KitchenSink/KitchenSink.Generator/Templates/web/src/generated/components/FormTemplate.cs -->
 ```csharp
 public partial class FormTemplate(Entity entity)
 {
@@ -46,15 +46,9 @@ public partial class FormTemplate(Entity entity)
 
 Compose output from fragment templates (file headers, doc comments) rendered to text and written with the current indentation. A fragment is itself a template with its own typed companion:
 
-<!-- example: examples/KitchenSink/KitchenSink.Generator/Templates/DocCommentFragment.tt -->
+<!-- example: examples/KitchenSink/KitchenSink.Generator/Templates/Fragments/DocCommentFragment.tt -->
 ```
-<# if (Text is not null) { #>
-/// <summary>
-<# foreach (var line in TemplateRenderer.Lines(Text)) { #>
-<#= ("/// " + TemplateRenderer.XmlEscape(line)).TrimEnd() #>
-<# } #>
-/// </summary>
-<# } #>
+<# Write(CSharpDocComments.FormatSummary(Text)); #>
 ```
 
 Templates in subfolders need their output directory created before preprocessing; the example's project file has a small target for it. Determinism is your job: avoid clocks, randomness, unordered iteration and environment input in templates, because `check` reports any difference as stale output.
@@ -68,7 +62,7 @@ A transformation is `Action<WorkspaceSnapshot, GenerationEmissionContext>`. It r
         foreach (var enumeration in workspace.GetRoots<Enumeration>())
             context.Emit(
                 $"{types}/{enumeration.Name}.ts",
-                () => TemplateRenderer.Normalize(new TsEnumTemplate(enumeration).TransformText()),
+                () => TemplateText.Normalize(new TsEnumTemplate(enumeration).TransformText()),
                 GenerationMode.Overwrite,
                 "TsEnumTemplate.tt"
             );
@@ -83,6 +77,12 @@ Outside the CLI, use `GenerationEngine(paths, defaultRoot)`: `RegisterTransforma
 When calling `Plan` or `PlanAsync` directly, pass `services:` to supply a service provider. Otherwise `GenerationEmissionContext.Services` is `null`.
 
 For direct API calls, set `GenerationEngine.LineEnding` to `GenerationLineEnding.Lf`, `GenerationLineEnding.CrLf`, or `GenerationLineEnding.Auto` (the default) before planning. The engine does not read `.modelwright.json` itself.
+
+## String literals
+
+Use `Modelwright.Generation.StringLiteral.CSharp(string value)` or `StringLiteral.TypeScript(string value)` to insert text into generated source as a complete double-quoted string literal. Both reject `null` and preserve the input's UTF-16 code units, escaping double quotes, backslashes, controls, line separators and surrogate code units. For example, passing `"a\nb"` returns the source text `"a\nb"` with a backslash followed by `n`, not a physical line break.
+
+These helpers produce ordinary source literals, not identifiers, comments, JSX attributes, or HTML-safe text. Quote the value before embedding it in the surrounding expression; do not add another pair of quotes.
 
 ## Protected marker syntax
 
@@ -104,7 +104,7 @@ Names and attributes are case-sensitive, in that order, with double-quoted value
 
 Generate them with `ProtectedRegionMarkers` (`Open(id, enabled, style)`, `Close(id, style)`) rather than by hand. The template emits them, and a region is **disabled** (generator-owned) until a person changes it to `enabled="true"`:
 
-<!-- example: examples/KitchenSink/KitchenSink.Generator/Templates/FormTemplate.tt -->
+<!-- example: examples/KitchenSink/KitchenSink.Generator/Templates/web/src/generated/components/FormTemplate.tt -->
 ```
 <# WriteLine(Markers.Open("extra-fields", style: ProtectedRegionStyle.Jsx)); #>
 ```
@@ -143,7 +143,7 @@ Switching an owned output to `CreateOnly` releases it and keeps the file as is, 
 ```csharp
             context.Emit(
                 $"{KitchenSinkGenerator.WebOutputDirectory}/components/{entity.Name}Form.tsx",
-                () => TemplateRenderer.Normalize(new FormTemplate(entity).TransformText()),
+                () => TemplateText.Normalize(new FormTemplate(entity).TransformText()),
                 GenerationMode.PreserveRegions,
                 "FormTemplate.tt",
                 StableId(entity, "form")
@@ -151,7 +151,7 @@ Switching an owned output to `CreateOnly` releases it and keeps the file as is, 
 
             context.Emit(
                 $"{KitchenSinkGenerator.WebPagesDirectory}/{entity.Name}Page.tsx",
-                () => TemplateRenderer.Normalize(new PageTemplate(entity).TransformText()),
+                () => TemplateText.Normalize(new PageTemplate(entity).TransformText()),
                 GenerationMode.CreateOnly,
                 "PageTemplate.tt"
             );

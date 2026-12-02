@@ -18,6 +18,7 @@ public sealed class ModelDocumentRegistration
 {
     private readonly Regex matcher;
 
+    /// <summary>Creates a registration with a reusable matcher for its discovery glob.</summary>
     internal ModelDocumentRegistration(Type rootType, string pattern, string schemaPath, DocumentCardinality cardinality)
     {
         RootType = rootType;
@@ -39,8 +40,10 @@ public sealed class ModelDocumentRegistration
     /// <summary>The required number of matching documents.</summary>
     public DocumentCardinality Cardinality { get; }
 
+    /// <summary>Tests a slash-separated document identity against the registration's case-sensitive glob.</summary>
     internal bool Matches(string identity) => matcher.IsMatch(identity);
 
+    /// <summary>Requires repository-relative path segments without traversal or platform-specific separators.</summary>
     internal static void ValidatePath(string path, string parameter)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path, parameter);
@@ -48,6 +51,7 @@ public sealed class ModelDocumentRegistration
             throw new ArgumentException("Expected a repository-relative path using '/' between segments.", parameter);
     }
 
+    /// <summary>Compiles an anchored glob in which only a whole-segment recursive wildcard can cross directories.</summary>
     private static Regex CompilePattern(string pattern)
     {
         var expression = new StringBuilder(@"\A");
@@ -57,6 +61,7 @@ public sealed class ModelDocumentRegistration
             var segment = segments[i];
             if (segment == "**")
             {
+                // A middle recursive segment can consume no directories; a trailing one must match a nonempty suffix.
                 expression.Append(i == segments.Length - 1 ? ".+" : "(?:[^/]+/)*");
                 continue;
             }

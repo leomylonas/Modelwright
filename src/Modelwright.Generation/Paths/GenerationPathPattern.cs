@@ -7,6 +7,7 @@ internal readonly struct GenerationPathPattern
     private readonly string _literalPrefix;
     private readonly string[]? _segments;
 
+    /// <summary>Stores a literal path or separates a glob into segments with a fixed directory prefix.</summary>
     internal GenerationPathPattern(string pattern)
     {
         var wildcard = pattern.AsSpan().IndexOfAny('*', '?');
@@ -21,8 +22,10 @@ internal readonly struct GenerationPathPattern
         _literalPrefix = separator < 0 ? "" : pattern[..separator];
     }
 
+    /// <summary>Tests a root-relative path against the pattern, optionally rejecting conflicts from replacing a parent or child.</summary>
     internal bool Matches(string path, bool protectAncestors = false)
     {
+        // Replacing an ancestor of the fixed prefix could remove a protected subtree, even if the glob has no current matches.
         if (protectAncestors && ContainsPath(path, _literalPrefix))
             return true;
         if (_literalPrefix.Length != 0 && !ContainsPath(_literalPrefix, path))
@@ -44,11 +47,14 @@ internal readonly struct GenerationPathPattern
         return false;
     }
 
+    /// <summary>Checks whether two literal paths are equal or one contains the other.</summary>
     internal static bool Overlaps(string first, string second) => ContainsPath(first, second) || ContainsPath(second, first);
 
+    /// <summary>Tests equality or directory ancestry without treating a partial segment as a match.</summary>
     private static bool ContainsPath(string parent, string path) =>
         path.StartsWith(parent, StringComparison.OrdinalIgnoreCase) && (path.Length == parent.Length || path[parent.Length] == '/');
 
+    /// <summary>Matches a root-anchored glob, with double-star segments spanning any number of directories.</summary>
     private static bool MatchesGlob(string[] segments, ReadOnlySpan<char> path)
     {
         var index = 0;
@@ -81,6 +87,7 @@ internal readonly struct GenerationPathPattern
             index = retryIndex;
         }
 
+        // Once the path is exhausted, only double-star segments can match the empty suffix.
         while (index < segments.Length && segments[index] == "**")
             ++index;
         return index == segments.Length;

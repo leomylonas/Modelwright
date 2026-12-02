@@ -31,7 +31,7 @@ public sealed class LineEndingTests : IDisposable
             _ => Environment.NewLine,
         };
         Assert.Empty(engine.Plan(workspace).Apply());
-        Assert.Equal($"first{newline}second{newline}third{newline}last", Read(Output));
+        Assert.Equal($"first{newline}second{newline}third\u2028fourth{newline}last", Read(Output));
         Assert.Equal($"scaffold{newline}initial{newline}", Read(Scaffold));
         Assert.Equal($"{{{newline}  \"value\": 1{newline}}}{newline}", Read(Schema));
         var manifest = Read(Manifest);
@@ -60,10 +60,10 @@ public sealed class LineEndingTests : IDisposable
         Assert.Equal(2, diagnostics.Count);
         Assert.Contains(diagnostics, diagnostic => diagnostic is { Code: "GEN009", Path: Output });
         Assert.Contains(diagnostics, diagnostic => diagnostic is { Code: "GEN009", Path: Schema });
-        Assert.Equal($"first{previousNewline}second{previousNewline}third{previousNewline}last", Read(Output));
+        Assert.Equal($"first{previousNewline}second{previousNewline}third\u2028fourth{previousNewline}last", Read(Output));
         Assert.Empty(plan.Apply());
 
-        Assert.Equal($"first{nextNewline}second{nextNewline}third{nextNewline}last", Read(Output));
+        Assert.Equal($"first{nextNewline}second{nextNewline}third\u2028fourth{nextNewline}last", Read(Output));
         Assert.Equal($"scaffold{previousNewline}initial{previousNewline}", Read(Scaffold));
         Assert.Equal(manifest, File.ReadAllBytes(Absolute(Manifest)));
         Assert.True(new GenerationOwnershipValidator(options, root).ValidateOwnership().IsValid);
@@ -136,7 +136,7 @@ public sealed class LineEndingTests : IDisposable
         new GenerationEngine(options, root)
             .RegisterTransformation("test", (_, output) =>
             {
-                output.Emit(Output, "first\r\nsecond\rthird\nlast");
+                output.Emit(Output, "first\r\nsecond\rthird\u2028fourth\nlast");
                 output.Emit(Scaffold, "scaffold\rinitial\n", GenerationMode.CreateOnly);
             })
             .RegisterSchema(Schema, "{\r\n  \"value\": 1\r}\n");

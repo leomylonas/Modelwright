@@ -11,6 +11,7 @@ internal sealed class ReferenceConfiguration
     internal Func<ModelRegistry, ReferenceQuery, IEnumerable<ModelSymbol>>? CustomResolver { get; private set; }
     internal List<(Type Type, Func<object, ModelIndexContext, IEnumerable<ModelIndexEntry>> Select)> IndexStrategies { get; } = [];
 
+    /// <summary>Records the workspace fallback policy, rejecting an incompatible second registration.</summary>
     internal void SetDefaultPolicy(ReferencePolicy policy)
     {
         if (defaultPolicy is { } existing && existing != policy)
@@ -18,6 +19,7 @@ internal sealed class ReferenceConfiguration
         defaultPolicy = policy;
     }
 
+    /// <summary>Registers the workspace resolver for custom queries; a different resolver cannot replace it.</summary>
     internal void SetCustomResolver(Func<ModelRegistry, ReferenceQuery, IEnumerable<ModelSymbol>> resolver)
     {
         if (CustomResolver is not null && CustomResolver != resolver)
@@ -25,6 +27,7 @@ internal sealed class ReferenceConfiguration
         CustomResolver = resolver;
     }
 
+    /// <summary>Registers a single identifier selector for the specified class, replacing its attribute-based lookup.</summary>
     internal void SetIdentifier<T>(Func<T, string?> selector)
         where T : class
     {
@@ -34,6 +37,7 @@ internal sealed class ReferenceConfiguration
         model.Identifier = element => selector((T)element);
     }
 
+    /// <summary>Overrides whether a class opens a scope and rejects contradictory registrations for that class.</summary>
     internal void SetScope(Type type, bool opensScope)
     {
         var model = GetOrAdd(type);
@@ -42,6 +46,7 @@ internal sealed class ReferenceConfiguration
         model.OpensScope = opensScope;
     }
 
+    /// <summary>Registers a resolution policy against a property slot so an override also applies to inherited implementations.</summary>
     internal void SetPolicy(Type type, PropertyInfo property, ReferencePolicy policy)
     {
         var model = GetOrAdd(type);
@@ -50,6 +55,7 @@ internal sealed class ReferenceConfiguration
         model.Policies[property.Name] = (property.GetMethod!.GetBaseDefinition(), policy);
     }
 
+    /// <summary>Finds the most specific registered identifier selector, or null to use declared metadata.</summary>
     internal Func<object, string?>? GetIdentifier(Type type)
     {
         foreach (var model in Chain(type))
@@ -58,6 +64,7 @@ internal sealed class ReferenceConfiguration
         return null;
     }
 
+    /// <summary>Uses the most specific scope override, falling back to the type's declared scope metadata.</summary>
     internal bool OpensScope(Type type, MetamodelDescriptor descriptor)
     {
         foreach (var model in Chain(type))
@@ -66,11 +73,13 @@ internal sealed class ReferenceConfiguration
         return descriptor.OpensScope;
     }
 
+    /// <summary>Chooses a member override, then its attribute, then the workspace fallback policy.</summary>
     internal ReferencePolicy GetPolicy(Type type, ModelMember member) =>
         FindRule(type, member, static model => model.Policies, out var policy) ? policy : member.DeclaredReferencePolicy ?? DefaultPolicy;
 
     internal bool HasContainmentOverrides { get; private set; }
 
+    /// <summary>Overrides containment for a property slot and enables override lookup during traversal.</summary>
     internal void SetContainment(Type type, PropertyInfo property, bool isContainment)
     {
         var model = GetOrAdd(type);
@@ -80,17 +89,18 @@ internal sealed class ReferenceConfiguration
         HasContainmentOverrides = true;
     }
 
-    // Override, then attribute, then whether the property's type holds model elements.
+    /// <summary>Checks containment eligibility before applying a workspace override or the member's default.</summary>
     internal bool IsContainment(Type type, ModelMember member) =>
         member.CanContain && (FindRule(type, member, static model => model.Containment, out var isContainment) ? isContainment : member.IsContainment);
 
-    // The most derived override of a member's property slot; a same-named property of another slot is not matched.
+    /// <summary>Finds the most derived rule for a property slot, ignoring same-named properties in different slots.</summary>
     private bool FindRule<T>(Type type, ModelMember member, Func<ModelOverrides, Dictionary<string, (MethodInfo Slot, T Value)>> rules, out T value)
     {
         MethodInfo? slot = null;
         foreach (var model in Chain(type))
             if (rules(model).TryGetValue(member.Property.Name, out var rule))
             {
+                // Resolve the slot only after a name match; a hidden property must not inherit the original rule.
                 slot ??= member.Property.GetMethod!.GetBaseDefinition();
                 if (rule.Slot.DeclaringType == slot.DeclaringType && rule.Slot.HasSameMetadataDefinitionAs(slot))
                 {
@@ -102,7 +112,7 @@ internal sealed class ReferenceConfiguration
         return false;
     }
 
-    // The overrides registered for a type and then each base type, most derived first.
+    /// <summary>Enumerates registered overrides for a class and its base classes, most derived first.</summary>
     private IEnumerable<ModelOverrides> Chain(Type type)
     {
         if (overrides.Count == 0)
@@ -112,6 +122,7 @@ internal sealed class ReferenceConfiguration
                 yield return model;
     }
 
+    /// <summary>Gets the registration bucket for a class; interfaces do not participate in the override chain.</summary>
     private ModelOverrides GetOrAdd(Type type)
     {
         if (!type.IsClass)

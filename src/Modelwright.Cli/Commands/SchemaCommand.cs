@@ -8,6 +8,7 @@ namespace Modelwright.Cli;
 /// </summary>
 internal static class SchemaCommand
 {
+    /// <summary>Applies the schema-only plan and reports changed schema destinations without counting its manifest update.</summary>
     internal static int Run(CliContext context)
     {
         var (output, error) = (context.Output, context.Error);

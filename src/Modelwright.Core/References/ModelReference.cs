@@ -27,6 +27,7 @@ public sealed class ModelReference<T>(string identifier) : IModelReference
 
     Type IModelReference.TargetType => typeof(T);
 
+    /// <inheritdoc />
     void IModelReference.Bind(object? value) => target = (T?)value;
 }
 
@@ -34,5 +35,7 @@ internal interface IModelReference
 {
     string Identifier { get; }
     Type TargetType { get; }
+
+    /// <summary>Assigns the registry's compatible target, or clears the binding when no unique target exists.</summary>
     void Bind(object? value);
 }

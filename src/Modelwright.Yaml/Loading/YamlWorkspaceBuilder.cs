@@ -72,18 +72,20 @@ public sealed class YamlWorkspaceBuilder
                 }
                 catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
-                    diagnostics.Add(new("YAML005", DiagnosticSeverity.Error, $"Could not read model document: {exception.Message}", Path: identity));
+                    diagnostics.Add(YamlDiagnostics.DocumentReadFailed(identity, exception));
                 }
+                // A discovered but unreadable file still counts towards its registration's cardinality.
                 inputs.Add((identity, text, null));
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            diagnostics.Add(new("YAML005", DiagnosticSeverity.Error, $"Could not discover model documents: {exception.Message}", Path: root));
+            diagnostics.Add(YamlDiagnostics.DocumentDiscoveryFailed(root, exception));
         }
         return Build(inputs, diagnostics, cancellationToken, services);
     }
 
+    /// <summary>Selects one registration per input identity and builds a snapshot with typed documents and source locations.</summary>
     private WorkspaceSnapshot Build(
         IEnumerable<(string Identity, string? Text, Type? RootType)> inputs,
         List<Diagnostic> diagnostics,
@@ -103,7 +105,7 @@ public sealed class YamlWorkspaceBuilder
             var input = group.First();
             if (group.Skip(1).Any())
             {
-                diagnostics.Add(new("YAML003", DiagnosticSeverity.Error, "The document provider returned this identity more than once.", Path: identity));
+                diagnostics.Add(YamlDiagnostics.RepeatedIdentity(identity));
                 uncertain.UnionWith(registrations.Where(registration => registration.Matches(identity)));
                 documents.Add(new(identity, Text: null, RootType: null, Root: null));
                 continue;
@@ -114,14 +116,9 @@ public sealed class YamlWorkspaceBuilder
                 .ToArray();
             if (matches.Length != 1)
             {
-                var message =
-                    matches.Length == 0
-                        ? input.RootType is null
-                            ? "No model registration matches this document."
-                            : $"No model registration for '{input.RootType}' matches this document."
-                        : $"Multiple model registrations match this document: {string.Join(", ", matches
-                        .Select(match => $"{match.RootType} ({match.Pattern})").Order(StringComparer.Ordinal))}.";
-                diagnostics.Add(new("YAML003", DiagnosticSeverity.Error, message, Path: identity));
+                diagnostics.Add(
+                    matches.Length == 0 ? YamlDiagnostics.NoRegistration(identity, input.RootType) : YamlDiagnostics.AmbiguousRegistration(identity, matches)
+                );
                 uncertain.UnionWith(registrations.Where(registration => registration.Matches(identity)));
                 documents.Add(new(identity, input.Text, RootType: null, Root: null));
                 continue;
@@ -136,33 +133,28 @@ public sealed class YamlWorkspaceBuilder
             );
         }
 
+        // Ambiguous identities may account for a missing singleton; report their primary error instead.
         foreach (var registration in registrations)
         {
             var count = counts.GetValueOrDefault(registration);
             if (registration.Cardinality == DocumentCardinality.Singleton && (count > 1 || count == 0 && !uncertain.Contains(registration)))
-                diagnostics.Add(
-                    new(
-                        "YAML004",
-                        DiagnosticSeverity.Error,
-                        $"Singleton registration for '{registration.RootType}' requires exactly one document, but found {count}.",
-                        Path: registration.Pattern
-                    )
-                );
+                diagnostics.Add(YamlDiagnostics.SingletonCardinality(registration, count));
         }
         return Workspace.BuildDocuments(documents, diagnostics, sourceMap.Build(), cancellationToken, services);
     }
 
+    /// <summary>Reports duplicate root registrations and schema destinations reused by different root types.</summary>
     private void ReportRegistrationConflicts(List<Diagnostic> diagnostics)
     {
         foreach (var group in registrations.GroupBy(registration => registration.RootType))
             if (group.Skip(1).Any())
-                diagnostics.Add(new("YAML003", DiagnosticSeverity.Error, $"Root type '{group.Key}' has multiple model registrations."));
+                diagnostics.Add(YamlDiagnostics.RepeatedRegistration(group.Key));
 
         foreach (var (path, message) in SchemaDestinationConflicts())
-            diagnostics.Add(new("YAML003", DiagnosticSeverity.Error, message, Path: path));
+            diagnostics.Add(YamlDiagnostics.SharedSchemaDestination(path, message));
     }
 
-    // Different root types cannot share one schema destination; the comparison ignores case so schemas stay portable.
+    /// <summary>Finds schema destinations shared by different types, ignoring case to keep generated paths portable.</summary>
     internal IEnumerable<(string Path, string Message)> SchemaDestinationConflicts()
     {
         foreach (
@@ -175,7 +167,7 @@ public sealed class YamlWorkspaceBuilder
             if (types.Length > 1)
                 yield return (
                     group.Select(registration => registration.SchemaPath).Min(StringComparer.Ordinal)!,
-                    $"Multiple root types share a schema destination: {string.Join(", ", types)}."
+                    YamlDiagnostics.SharedSchemaDestinationMessage(types)
                 );
         }
     }

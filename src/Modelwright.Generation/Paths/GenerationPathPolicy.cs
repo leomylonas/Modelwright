@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using Modelwright.Core;
+using PathReasons = Modelwright.Generation.GenerationDiagnostics.PathReasons;
 
 namespace Modelwright.Generation;
 
@@ -22,6 +23,7 @@ public enum GenerationDestinationKind
 /// <summary>Root-relative configuration for generation paths.</summary>
 /// <remarks>Globs are anchored at the root: <c>*</c> and <c>?</c> match within a segment;
 /// a segment consisting of <c>**</c> matches zero or more segments.</remarks>
+/// <param name="ManifestPath">The root-relative path reserved for the ownership manifest.</param>
 public sealed record GenerationPathOptions(string ManifestPath)
 {
     /// <summary>Registered model discovery patterns, including inputs that do not exist yet.</summary>
@@ -46,6 +48,7 @@ public sealed record GenerationPathOptions(string ManifestPath)
 /// <summary>A destination with its portable manifest spelling and native absolute path.</summary>
 public sealed class ValidatedGenerationPath
 {
+    /// <summary>Retains the supplied spelling for diagnostics alongside the normalized relative and absolute paths.</summary>
     internal ValidatedGenerationPath(string originalPath, string relativePath, string fullPath) =>
         (OriginalPath, RelativePath, FullPath) = (originalPath, relativePath, fullPath);
 
@@ -73,6 +76,7 @@ public sealed class GenerationPathPolicy
     private readonly List<GenerationPathPattern> _protectedPaths;
     private readonly List<GenerationPathPattern> _allowedOutputs;
 
+    /// <summary>Stores the canonical root and the compiled selection rules for an invocation.</summary>
     private GenerationPathPolicy(
         string root,
         string manifestPath,
@@ -100,25 +104,25 @@ public sealed class GenerationPathPolicy
                 || !string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(canonicalRoot)), canonicalRoot, StringComparison.Ordinal)
             )
             {
-                diagnostic = Reject(canonicalRoot, "The invocation root must be a canonical absolute path.");
+                diagnostic = GenerationDiagnostics.InvalidPath(canonicalRoot, PathReasons.NonCanonicalRoot);
                 return false;
             }
 
             if (CheckRoot(canonicalRoot) is { } rootViolation)
             {
-                diagnostic = Reject(canonicalRoot, rootViolation);
+                diagnostic = GenerationDiagnostics.InvalidPath(canonicalRoot, rootViolation);
                 return false;
             }
         }
         catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException)
         {
-            diagnostic = Reject(canonicalRoot, $"Cannot inspect the invocation root: {exception.Message}");
+            diagnostic = GenerationDiagnostics.InvalidPath(canonicalRoot, PathReasons.CannotInspectRoot(exception));
             return false;
         }
 
         if (!TryNormalize(options.ManifestPath, allowWildcards: false, out var manifestPath))
         {
-            diagnostic = Reject(options.ManifestPath, "The manifest path must be a valid root-relative file path.");
+            diagnostic = GenerationDiagnostics.InvalidPath(options.ManifestPath, PathReasons.InvalidManifestPath);
             return false;
         }
 
@@ -129,13 +133,13 @@ public sealed class GenerationPathPolicy
         {
             if (!TryNormalize(schema, allowWildcards: false, out var schemaPath))
             {
-                diagnostic = Reject(schema, "A schema path must be a valid root-relative file path.");
+                diagnostic = GenerationDiagnostics.InvalidPath(schema, PathReasons.InvalidSchemaPath);
                 return false;
             }
 
             if (reserved.Add(schemaPath, schema) is { } collision)
             {
-                diagnostic = Reject(schema, $"The schema destination conflicts with reserved destination '{collision.Path}'.");
+                diagnostic = GenerationDiagnostics.InvalidPath(schema, PathReasons.ReservedSchemaDestination(collision.Path));
                 return false;
             }
 
@@ -176,6 +180,7 @@ public sealed class GenerationPathPolicy
         return false;
     }
 
+    /// <summary>Validates and describes a manifest entry's destination without inspecting it on disk.</summary>
     internal bool TryDescribeOwnershipPath(
         ManifestEntry entry,
         [NotNullWhen(true)] out ValidatedGenerationPath? destination,
@@ -188,6 +193,7 @@ public sealed class GenerationPathPolicy
         : _schemaPaths.Contains(entry.Path) ? GenerationDestinationKind.Schema
         : GenerationDestinationKind.RetiredSchema;
 
+    /// <summary>Normalizes a destination and checks its configured role before building its absolute path.</summary>
     private bool TryDescribe(
         string? path,
         GenerationDestinationKind kind,
@@ -198,13 +204,13 @@ public sealed class GenerationPathPolicy
         destination = null;
         if (!TryNormalize(path, allowWildcards: false, out var relativePath))
         {
-            diagnostic = Reject(path, "Generation destinations must be valid root-relative file paths without traversal or ambiguous segments.");
+            diagnostic = GenerationDiagnostics.InvalidPath(path, PathReasons.InvalidDestination);
             return false;
         }
 
         if (CheckSelection(relativePath, kind) is { } selectionViolation)
         {
-            diagnostic = Reject(path, selectionViolation);
+            diagnostic = GenerationDiagnostics.InvalidPath(path, selectionViolation);
             return false;
         }
 
@@ -214,15 +220,18 @@ public sealed class GenerationPathPolicy
         return true;
     }
 
+    /// <summary>Checks that the root and destination still satisfy filesystem constraints.</summary>
     internal Diagnostic? Inspect(ValidatedGenerationPath destination)
     {
         try
         {
-            return (CheckRoot(Root) ?? CheckDestination(destination.RelativePath)) is { } violation ? Reject(destination.OriginalPath, violation) : null;
+            return (CheckRoot(Root) ?? CheckDestination(destination.RelativePath)) is { } violation
+                ? GenerationDiagnostics.InvalidPath(destination.OriginalPath, violation)
+                : null;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return Reject(destination.OriginalPath, $"Cannot inspect the generation destination: {exception.Message}");
+            return GenerationDiagnostics.InvalidPath(destination.OriginalPath, PathReasons.CannotInspectDestination(exception));
         }
     }
 
@@ -237,8 +246,8 @@ public sealed class GenerationPathPolicy
                 continue;
 
             return collision.ExactDuplicate
-                ? new("GEN007", DiagnosticSeverity.Error, "The destination was emitted more than once.", Path: destination.RelativePath)
-                : Reject(destination.OriginalPath, $"The destination aliases or conflicts with '{collision.Path}'.");
+                ? GenerationDiagnostics.DuplicateDestination(destination.RelativePath)
+                : GenerationDiagnostics.InvalidPath(destination.OriginalPath, PathReasons.AliasedDestination(collision.Path));
         }
 
         return null;
@@ -248,6 +257,7 @@ public sealed class GenerationPathPolicy
     {
         private readonly Dictionary<string, (string Path, bool IsFile)> _claims = new(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>Claims a file and its parent directories, returning the prior claim when their spellings or roles conflict.</summary>
         internal (string Path, bool ExactDuplicate)? Add(string normalized, string original)
         {
             var lookup = _claims.GetAlternateLookup<ReadOnlySpan<char>>();
@@ -259,6 +269,7 @@ public sealed class GenerationPathPolicy
                 {
                     if (!prefix.SequenceEqual(spelling) || isFile != existing.IsFile)
                         return (existing.Path, false);
+                    // An identical directory can be shared; its ancestors were already checked by the prior claim.
                     return isFile ? (existing.Path, true) : null;
                 }
 
@@ -276,35 +287,36 @@ public sealed class GenerationPathPolicy
         }
     }
 
-    // Temporary siblings need not match output selection, but may never touch protected or reserved paths.
+    /// <summary>Checks a temporary sibling against protected and reserved paths without requiring an output allowlist match.</summary>
     internal Diagnostic? CheckTemporaryPath(string path) =>
-        CheckSelection(path, GenerationDestinationKind.Output, temporary: true) is { } violation ? Reject(path, violation) : null;
+        CheckSelection(path, GenerationDestinationKind.Output, temporary: true) is { } violation ? GenerationDiagnostics.InvalidPath(path, violation) : null;
 
+    /// <summary>Returns the first policy violation for a normalized path and its intended write role.</summary>
     private string? CheckSelection(string path, GenerationDestinationKind kind, bool temporary = false)
     {
         foreach (var input in _protectedPaths)
         {
             if (input.Matches(path, protectAncestors: true))
-                return "The destination conflicts with a protected input.";
+                return PathReasons.ProtectedInput;
         }
 
         switch (kind)
         {
             case GenerationDestinationKind.Manifest:
-                return path == _manifestPath ? null : "The destination is not the configured manifest path.";
+                return path == _manifestPath ? null : PathReasons.NotManifestPath;
             case GenerationDestinationKind.Schema:
-                return _schemaPaths.Contains(path) ? null : "The destination is not a registered schema path.";
+                return _schemaPaths.Contains(path) ? null : PathReasons.NotSchemaPath;
             case GenerationDestinationKind.RetiredSchema:
                 if (_schemaPaths.Contains(path))
-                    return "The destination is a registered schema path.";
-                return GenerationPathPattern.Overlaps(_manifestPath, path) ? "The destination conflicts with the reserved manifest path." : null;
+                    return PathReasons.RegisteredSchemaPath;
+                return GenerationPathPattern.Overlaps(_manifestPath, path) ? PathReasons.ReservedManifestPath : null;
             case GenerationDestinationKind.Output:
                 if (GenerationPathPattern.Overlaps(_manifestPath, path))
-                    return "The destination conflicts with the reserved manifest path.";
+                    return PathReasons.ReservedManifestPath;
                 foreach (var schema in _schemaPaths)
                 {
                     if (GenerationPathPattern.Overlaps(schema, path))
-                        return "The destination conflicts with a reserved schema path.";
+                        return PathReasons.ReservedSchemaPath;
                 }
 
                 if (temporary || _allowedOutputs.Count == 0)
@@ -315,12 +327,13 @@ public sealed class GenerationPathPolicy
                         return null;
                 }
 
-                return "The destination is outside the configured output paths.";
+                return PathReasons.OutsideAllowedOutputs;
             default:
                 throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown generation destination kind.");
         }
     }
 
+    /// <summary>Parses configured paths or globs, expanding the root shorthand when allowed.</summary>
     private static bool TryAddPatterns(
         List<GenerationPathPattern> target,
         IReadOnlyList<string> paths,
@@ -339,7 +352,7 @@ public sealed class GenerationPathPolicy
 
             if (!TryNormalize(path, allowWildcards, out var pattern))
             {
-                diagnostic = Reject(path, "Configured paths and patterns must be valid, root-relative locations.");
+                diagnostic = GenerationDiagnostics.InvalidPath(path, PathReasons.InvalidConfiguredPattern);
                 return false;
             }
 
@@ -350,8 +363,7 @@ public sealed class GenerationPathPolicy
         return true;
     }
 
-    private static Diagnostic Reject(string? path, string reason) => new("GEN011", DiagnosticSeverity.Error, reason, Path: path);
-
+    /// <summary>Rejects root components that have become links or non-directories since root resolution.</summary>
     private static string? CheckRoot(string root)
     {
         var current = Path.GetPathRoot(root)!;
@@ -366,12 +378,13 @@ public sealed class GenerationPathPolicy
             if (attributes is null)
                 return null;
             if ((attributes.Value & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
-                return $"Generation root component '{current}' is no longer a directory or is a link/reparse point.";
+                return PathReasons.InvalidRootComponent(current);
         }
 
         return null;
     }
 
+    /// <summary>Checks that existing destination components have the right spelling and filesystem type without following links.</summary>
     private string? CheckDestination(string relativePath)
     {
         var parent = Root;
@@ -385,24 +398,27 @@ public sealed class GenerationPathPolicy
             if (attributes is null)
                 return null; // Descendants of a missing component cannot exist.
             if ((attributes.Value & FileAttributes.ReparsePoint) != 0)
-                return $"Destination component '{name}' is a symbolic link or reparse point.";
+                return PathReasons.LinkedDestinationComponent(name);
+            // An attribute lookup may succeed for a case alias; enumeration also requires the exact name.
             if (!Directory.EnumerateFileSystemEntries(parent, name, ExactName).Any())
-                return $"Destination component '{name}' aliases a differently spelled filesystem entry.";
+                return PathReasons.AliasedDestinationComponent(name);
 
             var isDirectory = (attributes.Value & FileAttributes.Directory) != 0;
             if (separator < 0)
-                return isDirectory ? "A generation file destination cannot be a directory." : null;
+                return isDirectory ? PathReasons.FileDestinationIsDirectory : null;
             if (!isDirectory)
-                return $"Destination parent component '{name}' is not a directory.";
+                return PathReasons.InvalidDestinationParent(name);
 
             parent = current;
             remaining = remaining[(separator + 1)..];
         }
     }
 
+    /// <summary>Validates a portable root-relative file path and converts its separators to forward slashes.</summary>
     internal static bool TryNormalizeFilePath(string path, [NotNullWhen(true)] out string? normalized) =>
         TryNormalize(path, allowWildcards: false, out normalized);
 
+    /// <summary>Checks root-relative path syntax and portable segment names, allowing wildcard characters only for patterns.</summary>
     private static bool TryNormalize([NotNullWhen(true)] string? path, bool allowWildcards, [NotNullWhen(true)] out string? normalized)
     {
         normalized = null;
@@ -419,6 +435,7 @@ public sealed class GenerationPathPolicy
             return false;
         }
 
+        // Apply the same segment checks on all platforms so an accepted path is portable.
         var portable = path.Replace('\\', '/');
         foreach (var segment in portable.AsSpan().Split('/'))
         {
@@ -437,6 +454,7 @@ public sealed class GenerationPathPolicy
         return true;
     }
 
+    /// <summary>Recognizes reserved DOS device names even when followed by an extension.</summary>
     private static bool IsDeviceName(ReadOnlySpan<char> name)
     {
         var dot = name.IndexOf('.');
@@ -451,6 +469,7 @@ public sealed class GenerationPathPolicy
         )
             return true;
 
+        // Windows also recognizes superscript digits in COM and LPT device names.
         return stem.Length == 4
             && (stem[..3].Equals("COM", StringComparison.OrdinalIgnoreCase) || stem[..3].Equals("LPT", StringComparison.OrdinalIgnoreCase))
             && (stem[3] is >= '0' and <= '9' or '¹' or '²' or '³');

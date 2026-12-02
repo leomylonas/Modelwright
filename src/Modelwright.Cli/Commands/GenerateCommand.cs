@@ -14,12 +14,14 @@ internal enum GenerateMode
 /// <summary>Plans the whole workspace, then applies it, previews it or tests its freshness. Prints counts and paths, never content.</summary>
 internal static class GenerateCommand
 {
+    /// <summary>Reports plan or apply diagnostics as a CLI exit code; only apply mode writes files.</summary>
     internal static int Run(GenerateMode mode, CliContext context)
     {
         var (output, error, cancellationToken) = (context.Output, context.Error, context.CancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         WorkspaceSnapshot workspace;
         GenerationPlan plan;
+        // Validation and transformation resolve services from the same per-run scope.
         using (var provider = context.Yaml.Workspace.Services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true }))
         using (var scope = provider.CreateScope())
         {
@@ -58,6 +60,7 @@ internal static class GenerateCommand
         return errors == 0 ? CliHost.Success : CliHost.Failure;
     }
 
+    /// <summary>Summarizes output operations separately from schema and manifest changes.</summary>
     internal static string Summarise(GenerationPlanSummary summary) =>
         $"{summary.Outputs} outputs ({summary.Created} created, {summary.Updated} updated, {summary.Moved} moved, {summary.Unchanged} unchanged), "
         + $"{summary.SchemasChanged} schemas changed, manifest {summary.Manifest switch
@@ -68,6 +71,7 @@ internal static class GenerateCommand
             _ => "unchanged",
         }}, {summary.Deleted} deleted";
 
+    /// <summary>Produces a path-only operation label, including both paths for a move.</summary>
     internal static string Describe(GenerationChange change) =>
         change.Kind switch
         {

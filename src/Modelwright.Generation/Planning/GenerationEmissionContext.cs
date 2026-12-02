@@ -19,6 +19,7 @@ public sealed class GenerationEmissionContext
     private readonly List<GenerationEmission> emissions;
     private readonly string transformation;
 
+    /// <summary>Associates a transformation with the shared emission list and its planning services.</summary>
     internal GenerationEmissionContext(List<GenerationEmission> emissions, string transformation, IServiceProvider? services) =>
         (this.emissions, this.transformation, Services) = (emissions, transformation, services);
 

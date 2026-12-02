@@ -26,9 +26,10 @@ public sealed class WorkspaceSourceMap
     private readonly IReadOnlyDictionary<object, SourceLocation>? elements;
     private readonly IReadOnlyDictionary<object, Dictionary<string, SourceMemberEntry>>? members;
 
-    // Source capture supplies its completed, reference-identity map; it is not mutated after publication.
+    /// <summary>Adopts completed element locations keyed by reference identity, or null for an empty map.</summary>
     internal WorkspaceSourceMap(IReadOnlyDictionary<object, SourceLocation>? elements) => this.elements = elements;
 
+    /// <summary>Adopts completed element, member and collection locations without copying their indexes.</summary>
     internal WorkspaceSourceMap(
         IReadOnlyDictionary<object, SourceLocation> elements,
         IReadOnlyDictionary<object, Dictionary<string, SourceMemberEntry>> members
@@ -56,6 +57,7 @@ public sealed class WorkspaceSourceMap
         return GetReferenceLocation(occurrence.Owner, occurrence.Member, new(occurrence.ItemIndex, occurrence.ItemKey), occurrence.NestedItemPath);
     }
 
+    /// <summary>Finds a scalar reference's source span directly or by following its collection positions.</summary>
     internal SourceLocation? GetReferenceLocation(object owner, PropertyInfo member, ReferenceItem item, ImmutableArray<ReferenceItem> nestedItemPath)
     {
         if (Find(owner, member.Name) is not { } entry)
@@ -63,6 +65,7 @@ public sealed class WorkspaceSourceMap
         if (nestedItemPath.IsDefaultOrEmpty)
             return item.Index is null && item.Key is null ? entry.Value : entry.Items?.Get(item)?.Location;
 
+        // Nested paths include the outer item, so start at the member rather than consuming the first item separately.
         var current = new SourceItemEntry(entry.Value, entry.Items);
         foreach (var position in nestedItemPath)
         {
@@ -73,6 +76,7 @@ public sealed class WorkspaceSourceMap
         return current.Location;
     }
 
+    /// <summary>Finds a member by CLR name on this exact owner instance.</summary>
     private SourceMemberEntry? Find(object owner, string member) =>
         members is not null && members.TryGetValue(owner, out var owned) && owned.TryGetValue(member, out var entry) ? entry : null;
 }

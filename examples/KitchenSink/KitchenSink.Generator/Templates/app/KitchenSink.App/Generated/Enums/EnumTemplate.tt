@@ -14,4 +14,4 @@ public enum <#= Enumeration.Name #>
 <# } #>
 <# PopIndent(); #>
 }
-<#@ include file="Include.ttinclude" #>
+<#@ include file="../../../../Fragments/Include.ttinclude" #>

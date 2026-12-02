@@ -22,6 +22,7 @@ public static class ProtectedRegionParser
             var endOfLine = source[start..].IndexOfAny('\r', '\n');
             var line = endOfLine < 0 ? source[start..] : source.Slice(start, endOfLine);
             var next = endOfLine < 0 ? source.Length : start + endOfLine + 1;
+            // Treat CRLF as one line break while retaining both characters in the marker range.
             if (next < source.Length && source[next - 1] == '\r' && source[next] == '\n')
             {
                 next++;
@@ -37,7 +38,7 @@ public static class ProtectedRegionParser
             var location = new MarkerLocation(lineNumber, line.Length);
             if (!valid)
             {
-                return Error(location, path, "Malformed protected-region marker.");
+                return Error(GenerationDiagnostics.MalformedMarker(path, location.Range));
             }
 
             var id = line[marker.Id];
@@ -45,16 +46,17 @@ public static class ProtectedRegionParser
             {
                 if (opening is { } parent)
                 {
-                    return Error(location, path, $"Protected region '{id}' cannot be nested inside '{parent.Id}'.", id.ToString());
+                    return Error(GenerationDiagnostics.NestedRegion(path, location.Range, id.ToString(), parent.Id));
                 }
 
                 var regionId = id.ToString();
                 ids ??= new HashSet<string>(StringComparer.Ordinal);
                 if (!ids.Add(regionId))
                 {
-                    return Error(location, path, $"Duplicate protected-region ID '{regionId}'.", regionId, "GEN004");
+                    return Error(GenerationDiagnostics.DuplicateRegion(path, location.Range, regionId));
                 }
 
+                // Convert line-relative token offsets to offsets in the source text.
                 var enabledToken = (lineStart + token.Start.Value)..(lineStart + token.End.Value);
                 opening = new OpeningMarker(regionId, marker.Style, marker.Enabled, lineStart..next, enabledToken, location);
                 continue;
@@ -62,22 +64,17 @@ public static class ProtectedRegionParser
 
             if (opening is not { } open)
             {
-                return Error(location, path, $"Closing marker for protected region '{id}' has no opening marker.", id.ToString());
+                return Error(GenerationDiagnostics.MissingOpeningMarker(path, location.Range, id.ToString()));
             }
 
             if (!id.SequenceEqual(open.Id))
             {
-                return Error(location, path, $"Closing marker ID '{id}' does not match opening ID '{open.Id}'.", id.ToString());
+                return Error(GenerationDiagnostics.MismatchedClosingId(path, location.Range, id.ToString(), open.Id));
             }
 
             if (marker.Style != open.Style)
             {
-                return Error(
-                    location,
-                    path,
-                    $"Closing marker for protected region '{open.Id}' uses {marker.Style} style instead of {open.Style} style.",
-                    open.Id
-                );
+                return Error(GenerationDiagnostics.MismatchedMarkerStyle(path, location.Range, open.Id, marker.Style, open.Style));
             }
 
             regions ??= [];
@@ -86,26 +83,17 @@ public static class ProtectedRegionParser
         }
 
         return opening is { } unclosed
-            ? Error(unclosed.Location, path, $"Protected region '{unclosed.Id}' has no closing marker.", unclosed.Id)
+            ? Error(GenerationDiagnostics.MissingClosingMarker(path, unclosed.Location.Range, unclosed.Id))
             : new ProtectedRegionParseResult(regions ?? (IReadOnlyList<ProtectedRegion>)[], []);
     }
 
-    private static ProtectedRegionParseResult Error(MarkerLocation location, string? path, string message, string? id = null, string code = "GEN003") =>
-        new(
-            [],
-            [
-                new Diagnostic(
-                    code,
-                    DiagnosticSeverity.Error,
-                    message,
-                    new SourceRange(new SourcePosition(location.Line, 0), new SourcePosition(location.Line, location.Length)),
-                    path,
-                    id
-                ),
-            ]
-        );
+    /// <summary>Returns a parse failure without exposing partial regions.</summary>
+    private static ProtectedRegionParseResult Error(Diagnostic diagnostic) => new([], [diagnostic]);
 
-    private readonly record struct MarkerLocation(int Line, int Length);
+    private readonly record struct MarkerLocation(int Line, int Length)
+    {
+        internal SourceRange Range => new(new(Line, 0), new(Line, Length));
+    }
 
     private readonly record struct OpeningMarker(string Id, ProtectedRegionStyle Style, bool Enabled, Range Span, Range EnabledToken, MarkerLocation Location);
 }

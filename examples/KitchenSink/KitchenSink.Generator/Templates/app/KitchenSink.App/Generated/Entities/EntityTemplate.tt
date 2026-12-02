@@ -1,6 +1,6 @@
 <#@ template language="C#" #>
 <#@ import namespace="System.Linq" #>
-<#@ import namespace="KitchenSink.Generator.Shared" #>
+<#@ import namespace="Modelwright.Core" #>
 <# Write(new FileHeaderFragment("EntityTemplate.tt").TransformText()); #>
 
 namespace <#= Namespace #>;
@@ -15,12 +15,12 @@ public partial class <#= Entity.Name #>
 <# } #>
 <# foreach (var relationship in Entity.Relationships) { #>
 <# WriteLine($"/// <summary>Relationship to {relationship.Target.Value.Name}{(relationship.Inverse is null ? "" : ", inverse of " + relationship.Inverse.Identifier)}.</summary>"); #>
-<# WriteLine($"public {(relationship.Many ? $"List<{relationship.Target.Value.Name}>" : relationship.Target.Value.Name + "?")} {CSharpNaming.ToPascal(relationship.Name)} {{ get; set; }}{(relationship.Many ? " = [];" : "")}"); #>
+<# WriteLine($"public {(relationship.Many ? $"List<{relationship.Target.Value.Name}>" : relationship.Target.Value.Name + "?")} {CaseConversion.ToPascalCase(relationship.Name)} {{ get; set; }}{(relationship.Many ? " = [];" : "")}"); #>
 <# Write("\n"); #>
 <# } #>
 <# foreach (var index in Entity.Indexes) { #>
-<# WriteLine($"// Index {index.Name} over ({string.Join(", ", index.Properties.Select(property => CSharpNaming.ToPascal(property.Value.Name)))}){(index.Unique ? ", unique" : "")}."); #>
+<# WriteLine($"// Index {index.Name} over ({string.Join(", ", index.Properties.Select(property => CaseConversion.ToPascalCase(property.Value.Name)))}){(index.Unique ? ", unique" : "")}."); #>
 <# } #>
 <# PopIndent(); #>
 }
-<#@ include file="Include.ttinclude" #>
+<#@ include file="../../../../Fragments/Include.ttinclude" #>

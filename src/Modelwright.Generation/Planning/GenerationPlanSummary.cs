@@ -23,6 +23,7 @@ public sealed record GenerationPlanSummary(
     int Deleted
 )
 {
+    /// <summary>Counts planned filesystem effects by destination role for reporting.</summary>
     internal static GenerationPlanSummary Create(IReadOnlyList<PlannedFile> files)
     {
         int created = 0,
@@ -39,6 +40,7 @@ public sealed record GenerationPlanSummary(
                 continue;
             if (file.Kind == GenerationDestinationKind.Manifest)
                 manifest = change;
+            // Deletions are reported separately even when their destination was an output or schema.
             if (change == GenerationChangeKind.Delete)
                 deleted++;
             else if (file.Kind == GenerationDestinationKind.Schema && change != GenerationChangeKind.Unchanged)

@@ -9,18 +9,18 @@ namespace KitchenSink.Generator.Formatting;
 /// so the text is piped through <c>--stdin</c> with the file name the output would have under the tools directory, and
 /// <c>--fix-dry-run</c> returns the fixed text without touching any file.
 /// </summary>
-public sealed class EslintFormatter(string webDirectory, string toolsDirectory) : IGenerationFormatter
+public sealed class EslintFormatter(string targetDirectory, string toolsDirectory) : IGenerationFormatter
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
 
     public bool AppliesTo(string destinationPath) =>
-        destinationPath.StartsWith(webDirectory + "/", StringComparison.Ordinal)
+        destinationPath.StartsWith(targetDirectory + "/", StringComparison.Ordinal)
         && (destinationPath.EndsWith(".ts", StringComparison.Ordinal) || destinationPath.EndsWith(".tsx", StringComparison.Ordinal));
 
     public async ValueTask<string> FormatAsync(string text, GenerationFormattingContext context, CancellationToken cancellationToken)
     {
         var tools = Path.GetFullPath(toolsDirectory, context.Root);
-        var relative = DestinationRelativeToWeb(context.DestinationPath);
+        var relative = DestinationRelativeToTarget(context.DestinationPath);
         var startInfo = new ProcessStartInfo("node")
         {
             WorkingDirectory = tools,
@@ -68,5 +68,5 @@ public sealed class EslintFormatter(string webDirectory, string toolsDirectory) 
         return file.TryGetProperty("output", out var output) ? output.GetString()! : text;
     }
 
-    private string DestinationRelativeToWeb(string destinationPath) => destinationPath[(webDirectory.Length + 1)..];
+    private string DestinationRelativeToTarget(string destinationPath) => destinationPath[(targetDirectory.Length + 1)..];
 }

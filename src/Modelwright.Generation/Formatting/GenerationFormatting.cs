@@ -8,6 +8,7 @@ internal sealed class GenerationFormatting
 
     internal bool IsConfigured => formatters.Count != 0;
 
+    /// <summary>Registers a formatter at the end of its stage's execution order.</summary>
     internal void Register(IGenerationFormatter formatter, FormatterStage stage)
     {
         ArgumentNullException.ThrowIfNull(formatter);
@@ -16,6 +17,7 @@ internal sealed class GenerationFormatting
         formatters.Add((formatter, stage));
     }
 
+    /// <summary>Runs the applicable formatters for one stage and returns the last accepted candidate and the first failure, if any.</summary>
     internal async ValueTask<(RegionOutput Candidate, Diagnostic? Error)> ApplyAsync(
         RegionOutput candidate,
         FormatterStage stage,
@@ -36,28 +38,30 @@ internal sealed class GenerationFormatting
                 if (!formatter.AppliesTo(context.DestinationPath))
                     continue;
                 var text = await formatter.FormatAsync(candidate.Text, context, cancellationToken).ConfigureAwait(false)
-                    ?? throw new InvalidOperationException("Formatting returned null instead of text.");
+                    ?? throw new InvalidOperationException(GenerationDiagnostics.FormattingReturnedNull);
                 cancellationToken.ThrowIfCancellationRequested();
-                text = GenerationManifest.Normalize(text);
+                text = TextLines.NormalizeLf(text);
                 if (text == candidate.Text)
                     continue;
 
                 GenerationManifest.Utf8.GetByteCount(text);
+                // Create-only output is unmanaged, so marker text has no special meaning here.
                 if (!markersAreOperative)
                 {
                     candidate = new(text, []);
                     continue;
                 }
+                // Offsets may change during formatting; reparse before handing the candidate to the next formatter or to merging.
                 var parsed = ProtectedRegionParser.Parse(text, context.DestinationPath);
                 if (parsed.Diagnostics.Count != 0)
                     return Failure(formatter, parsed.Diagnostics[0].Message);
                 if (!MarkersMatch(candidate.Regions, parsed.Regions))
-                    return Failure(formatter, "Formatting changed protected-region boundaries, IDs, states, or ordering.");
+                    return Failure(formatter, GenerationDiagnostics.FormattingChangedMarkers);
                 candidate = new(text, parsed.Regions);
             }
             catch (OperationCanceledException)
             {
-                return Failure(formatter, "Formatting was canceled.");
+                return Failure(formatter, GenerationDiagnostics.FormattingCancelled);
             }
             catch (Exception exception)
             {
@@ -67,18 +71,10 @@ internal sealed class GenerationFormatting
         return (candidate, null);
 
         (RegionOutput, Diagnostic) Failure(IGenerationFormatter formatter, string message) =>
-            (
-                candidate,
-                new(
-                    "GEN017",
-                    DiagnosticSeverity.Error,
-                    $"{stage} formatter '{formatter.GetType().Name}' failed: {message}",
-                    Path: context.DestinationPath,
-                    Transformation: transformation
-                )
-            );
+            (candidate, GenerationDiagnostics.FormatterFailed(stage, formatter.GetType().Name, context.DestinationPath, transformation, message));
     }
 
+    /// <summary>Checks that formatting preserved the region IDs, enabled states and comment styles in order.</summary>
     private static bool MarkersMatch(IReadOnlyList<ProtectedRegion> before, IReadOnlyList<ProtectedRegion> after)
     {
         if (before.Count != after.Count)

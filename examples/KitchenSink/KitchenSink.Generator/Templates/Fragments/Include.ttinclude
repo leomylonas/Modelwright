@@ -3,7 +3,7 @@
 // Blank lines are written without indentation to avoid trailing whitespace.
 void Include(string fragment)
 {
-    foreach (var line in TemplateRenderer.Lines(fragment))
+    foreach (var line in global::KitchenSink.Generator.Shared.TemplateText.Lines(fragment))
     {
         if (line.Length == 0)
             Write("\n");

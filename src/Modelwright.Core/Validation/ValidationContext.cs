@@ -6,6 +6,7 @@ public sealed class ValidationContext
     private List<Diagnostic>? diagnostics;
     private Dictionary<object, string>? identifiers;
 
+    /// <summary>Creates a shared context for one validation pass over an indexed snapshot.</summary>
     internal ValidationContext(WorkspaceSnapshot workspace, IServiceProvider services, CancellationToken cancellationToken)
     {
         Workspace = workspace;
@@ -47,15 +48,17 @@ public sealed class ValidationContext
     public void Error(object element, string code, string message, string? identifier = null) =>
         Report(element, code, DiagnosticSeverity.Error, message, identifier);
 
-    // The identifier or, failing that, the semantic path that names an element in diagnostics.
+    /// <summary>Names an element by its first indexed identifier or, if unavailable, its semantic source path.</summary>
     internal string? Describe(object element, SourceLocation? location = null) =>
         GetIdentifier(element) ?? (location ?? SourceMap.GetLocation(element))?.SemanticPath;
 
+    /// <summary>Looks up the first indexed identifier for this exact object, building the lookup on first use.</summary>
     private string? GetIdentifier(object element)
     {
         if (identifiers is null)
         {
             identifiers = new(ReferenceEqualityComparer.Instance);
+            // The registry adds primary identifiers before aliases; keep the first entry for each instance.
             foreach (var symbol in Workspace.Registry.Symbols)
                 identifiers.TryAdd(symbol.Target, symbol.Identifier);
         }
@@ -63,6 +66,7 @@ public sealed class ValidationContext
         return identifiers.GetValueOrDefault(element);
     }
 
+    /// <summary>Attaches accumulated validator diagnostics to the snapshot after validation completes.</summary>
     internal void PublishDiagnostics()
     {
         if (diagnostics is not null)

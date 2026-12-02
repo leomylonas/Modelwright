@@ -17,14 +17,4 @@ public abstract class DataType
 }
 
 /// <summary>A built-in type supplied programmatically, so it has no YAML document or schema.</summary>
-public sealed class PrimitiveType : DataType
-{
-    /// <summary>The C# type name emitted for this type.</summary>
-    public required string CSharpType { get; init; }
-
-    /// <summary>Whether the C# type is a value type and so needs a nullable annotation when optional.</summary>
-    public bool IsValueType { get; init; }
-
-    /// <summary>The TypeScript type name emitted for this type.</summary>
-    public required string TypeScriptType { get; init; }
-}
+public sealed class PrimitiveType : DataType;

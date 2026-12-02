@@ -5,6 +5,7 @@ namespace Modelwright.Generation;
 
 internal sealed record RegionOutput(string Text, IReadOnlyList<ProtectedRegion> Regions)
 {
+    /// <summary>Hashes generated structure while ignoring region bodies and enabled states.</summary>
     internal string StructuralHash()
     {
         if (Regions.Count == 0)
@@ -12,6 +13,7 @@ internal sealed record RegionOutput(string Text, IReadOnlyList<ProtectedRegion> 
 
         var structure = new StringBuilder();
         var offset = 0;
+        // Keep marker syntax and IDs in the hash, but canonicalize the enabled token and skip the body.
         foreach (var region in Regions)
         {
             var token = region.EnabledToken.Start.Value;
@@ -25,6 +27,7 @@ internal sealed record RegionOutput(string Text, IReadOnlyList<ProtectedRegion> 
         return GenerationManifest.HashText(structure.ToString());
     }
 
+    /// <summary>Hashes generated defaults for the final regions rather than storing hashes of user edits.</summary>
     internal SortedDictionary<string, string> Baselines(RegionOutput defaults)
     {
         var baselines = new SortedDictionary<string, string>(StringComparer.Ordinal);
@@ -38,11 +41,13 @@ internal sealed record RegionOutput(string Text, IReadOnlyList<ProtectedRegion> 
         return baselines;
     }
 
+    /// <summary>Carries prior states and enabled bodies into matching template regions and warns about removed enabled regions.</summary>
     internal string Merge(RegionOutput previous, string path, string transformation, List<Diagnostic> diagnostics)
     {
         if (previous.Regions.Count == 0)
             return Text;
 
+        // Removing matched IDs leaves only prior regions that disappeared from the template.
         var byId = previous.Regions.ToDictionary(region => region.Id, StringComparer.Ordinal);
         StringBuilder? merged = null;
         var offset = 0;
@@ -71,6 +76,7 @@ internal sealed record RegionOutput(string Text, IReadOnlyList<ProtectedRegion> 
         return merged is null ? Text : merged.Append(Text.AsSpan(offset)).ToString();
     }
 
+    /// <summary>Warns when an edited disabled body is replaced with the new generated default.</summary>
     internal void WarnOfResetRegions(ManifestEntry priorEntry, ManifestEntry entry, List<Diagnostic> diagnostics)
     {
         foreach (var region in Regions)
@@ -78,51 +84,28 @@ internal sealed record RegionOutput(string Text, IReadOnlyList<ProtectedRegion> 
             if (region.Enabled || !entry.RegionBaselines!.TryGetValue(region.Id, out var finalHash))
                 continue;
 
+            // A body equal to either baseline is not a user edit that this update would discard.
             var existingHash = GenerationManifest.HashText(Text.AsSpan()[region.Body]);
             if (existingHash != priorEntry.RegionBaselines![region.Id] && existingHash != finalHash)
-                diagnostics.Add(
-                    new(
-                        "GEN002",
-                        DiagnosticSeverity.Warning,
-                        $"Modified disabled region '{region.Id}' was reset to its generated default.",
-                        Path: entry.Path,
-                        Identifier: region.Id,
-                        Transformation: entry.Transformation
-                    )
-                );
+                diagnostics.Add(GenerationDiagnostics.DisabledRegionReset(region.Id, entry));
         }
     }
 
+    /// <summary>Warns for enabled regions whose bodies will be discarded.</summary>
     internal static void WarnOfRemovedRegions(IEnumerable<ProtectedRegion> regions, string path, string transformation, List<Diagnostic> diagnostics)
     {
         foreach (var region in regions)
         {
             if (region.Enabled)
-                diagnostics.Add(
-                    new(
-                        "GEN005",
-                        DiagnosticSeverity.Warning,
-                        $"Enabled region '{region.Id}' was removed.",
-                        Path: path,
-                        Identifier: region.Id,
-                        Transformation: transformation
-                    )
-                );
+                diagnostics.Add(GenerationDiagnostics.RegionRemoved(path, region.Id, transformation));
         }
     }
 
+    /// <summary>Warns when deleting an entire stale file would discard enabled region bodies.</summary>
     internal void WarnOfStaleDeletion(ManifestEntry entry, List<Diagnostic> diagnostics)
     {
         var enabled = Regions.Where(region => region.Enabled).Select(region => region.Id).ToArray();
         if (enabled.Length != 0)
-            diagnostics.Add(
-                new(
-                    "GEN010",
-                    DiagnosticSeverity.Warning,
-                    $"Stale file will be deleted with {enabled.Length} enabled {(enabled.Length == 1 ? "region" : "regions")}: {string.Join(", ", enabled)}.",
-                    Path: entry.Path,
-                    Transformation: entry.Transformation
-                )
-            );
+            diagnostics.Add(GenerationDiagnostics.StaleEnabledRegions(entry, enabled));
     }
 }

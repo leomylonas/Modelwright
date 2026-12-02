@@ -11,6 +11,7 @@ public static class GenerationRoot
         return ResolveDirectories(root, remainingLinks: 40);
     }
 
+    /// <summary>Resolves links in an absolute root path with a hop limit, leaving missing components in place.</summary>
     private static string ResolveDirectories(string path, int remainingLinks)
     {
         var current = Path.GetPathRoot(path)!;
@@ -27,6 +28,7 @@ public static class GenerationRoot
                 var target = remainingLinks > 0 ? Directory.ResolveLinkTarget(current, returnFinalTarget: false) : null;
                 if (target is null)
                     throw new IOException($"Cannot resolve generation root link '{current}'.");
+                // Resolve the target's own parents before walking the rest of the original path.
                 current = ResolveDirectories(target.FullName, --remainingLinks);
             }
             else if (!attributes.Value.HasFlag(FileAttributes.Directory))
@@ -41,6 +43,7 @@ public static class GenerationRoot
 
 internal static class GenerationFileSystem
 {
+    /// <summary>Reads filesystem attributes, returning null only when the path or a parent is missing.</summary>
     internal static FileAttributes? GetAttributesIfPresent(string path)
     {
         try

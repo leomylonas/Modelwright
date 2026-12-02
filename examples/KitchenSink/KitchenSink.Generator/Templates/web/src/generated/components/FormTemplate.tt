@@ -4,9 +4,9 @@
 <#@ import namespace="Modelwright.Generation" #>
 <# Write(new TsHeaderFragment("FormTemplate.tt", "Edit only inside protected regions; everything else is overwritten.").TransformText()); #>
 
-<# WriteLine($"import type {{ {Entity.Name} }} from \"../types/{Entity.Name}\";"); #>
+<# WriteLine($"import type {{ {Entity.Name} }} from {StringLiteral.TypeScript($"../types/{Entity.Name}")};"); #>
 <# foreach (var enumeration in Enums) { #>
-<# WriteLine($"import {{ {enumeration}Values, type {enumeration} }} from \"../types/{enumeration}\";"); #>
+<# WriteLine($"import {{ {enumeration}Values, type {enumeration} }} from {StringLiteral.TypeScript($"../types/{enumeration}")};"); #>
 <# } #>
 
 export interface <#= Entity.Name #>FormProps {
@@ -23,7 +23,7 @@ export function empty<#= Entity.Name #>(): <#= Entity.Name #> {
 export function validate<#= Entity.Name #>(value: <#= Entity.Name #>): string[] {
   let errors: string[] = [];
 <# foreach (var property in Validated) { #>
-<# WriteLine($"  if ({property.MissingCheck()}) errors.push(\"{property.Label()} is required\");"); #>
+<# WriteLine($"  if ({property.MissingCheck()}) errors.push({StringLiteral.TypeScript($"{property.Label()} is required")});"); #>
 <# } #>
   return errors;
 }
@@ -44,4 +44,4 @@ export function <#= Entity.Name #>Form({ value, onChange }: <#= Entity.Name #>Fo
     </form>
   );
 }
-<#@ include file="Include.ttinclude" #>
+<#@ include file="../../../../Fragments/Include.ttinclude" #>

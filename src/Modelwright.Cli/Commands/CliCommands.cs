@@ -34,6 +34,7 @@ internal sealed class CliCommand(
     internal bool AcceptsDryRun => dryRunDescription is not null;
     internal bool AcceptsLineEnding { get; } = acceptsLineEnding;
 
+    /// <summary>Returns the number of command words consumed, or zero if any command word is missing or different.</summary>
     internal int MatchPrefix(IReadOnlyList<string> input)
     {
         if (words.Length > input.Count)
@@ -44,6 +45,7 @@ internal sealed class CliCommand(
         return words.Length;
     }
 
+    /// <summary>Yields usage for the base command and, if supported, its dry-run form.</summary>
     internal IEnumerable<(string Usage, string Description)> HelpEntries()
     {
         yield return (argumentName is null ? Name : $"{Name} [{argumentName}]", description);
@@ -83,6 +85,7 @@ internal static class CliCommands
         ),
     ];
 
+    /// <summary>Enumerates command usage in help-table order, including separate entries for dry-run forms.</summary>
     internal static IEnumerable<(string Usage, string Description)> HelpEntries() => Commands.SelectMany(command => command.HelpEntries());
 
     internal static string DryRunCommandNames => string.Join(" and ", Commands.Where(command => command.AcceptsDryRun).Select(command => command.Name));

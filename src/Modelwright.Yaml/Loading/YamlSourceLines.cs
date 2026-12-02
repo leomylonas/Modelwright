@@ -13,6 +13,7 @@ internal sealed class YamlSourceLines
     private readonly int[] lineStarts;
     private readonly int length;
 
+    /// <summary>Indexes UTF-16 offsets at the start of each editor line, counting CRLF as one break.</summary>
     internal YamlSourceLines(string text)
     {
         length = text.Length;
@@ -28,12 +29,15 @@ internal sealed class YamlSourceLines
         lineStarts = [.. starts];
     }
 
+    /// <summary>Converts both parser marks to an end-exclusive source range.</summary>
     internal SourceRange Range(Mark start, Mark end) => new(Position(start.Index), Position(end.Index));
 
+    /// <summary>Finds the editor position of a parser offset, clamping marks to the source bounds.</summary>
     internal SourcePosition Position(long index)
     {
         var offset = (int)Math.Clamp(index, 0, length);
         var line = Array.BinarySearch(lineStarts, offset);
+        // Between line starts, use the entry immediately before the binary search insertion point.
         if (line < 0)
             line = ~line - 1;
         return new(line, offset - lineStarts[line]);

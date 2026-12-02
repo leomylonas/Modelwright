@@ -88,15 +88,24 @@ public sealed class CliTests
     public void Every_model_document_is_associated_with_its_committed_schema_for_the_ide()
     {
         using var copy = new ExampleCopy();
-        var documents = Directory.EnumerateFiles(copy.Path_("models"), "*.yaml", SearchOption.AllDirectories).ToArray();
+        var models = copy.Path_("models");
+        var documents = Directory.EnumerateFiles(models, "*.yaml", SearchOption.AllDirectories).ToArray();
 
         Assert.True(documents.Length >= 6);
         foreach (var document in documents)
         {
-            var header = File.ReadLines(document).First();
-            Assert.StartsWith("# yaml-language-server: $schema=", header);
-            var schema = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(document)!, header["# yaml-language-server: $schema=".Length..]));
-            Assert.True(File.Exists(schema), $"{document} points at {schema}");
+            var group = Path.GetRelativePath(models, document).Split(Path.DirectorySeparatorChar, 2)[0];
+            var schemaName = group switch
+            {
+                "application.yaml" => "application.schema.json",
+                "entities" => "entity.schema.json",
+                "enums" => "enumeration.schema.json",
+                _ => throw new InvalidOperationException($"Unexpected model document: {document}"),
+            };
+            var schema = copy.Path_($"schemas/{schemaName}");
+            var schemaUrl = Path.GetRelativePath(Path.GetDirectoryName(document)!, schema).Replace('\\', '/');
+            Assert.Equal($"# yaml-language-server: $schema={schemaUrl}", File.ReadLines(document).First());
+            Assert.True(File.Exists(schema), $"{document} points at missing schema {schema}");
         }
     }
 
@@ -237,7 +246,7 @@ public sealed class CliTests
     }
 
     [Theory]
-    [InlineData("KitchenSink.Generator/Templates/EnumTemplate.tt")]
+    [InlineData("KitchenSink.Generator/Templates/app/KitchenSink.App/Generated/Enums/EnumTemplate.tt")]
     [InlineData("KitchenSink.Generator/KitchenSink.Generator.csproj")]
     [InlineData("Directory.Packages.props")]
     [InlineData("models/application.yaml")]

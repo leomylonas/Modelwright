@@ -1,4 +1,6 @@
 using KitchenSink.Generator.Metamodel;
+using Modelwright.Core;
+using Modelwright.Generation;
 
 namespace KitchenSink.Generator.Shared;
 
@@ -9,15 +11,21 @@ public static class CSharpTypes
     public static string ElementType(this Property property) =>
         property.Type.Value switch
         {
-            PrimitiveType primitive => primitive.CSharpType,
+            PrimitiveType primitive => ModelDataTypes.ToCSharp(primitive.Name).Syntax,
             var other => other.Name,
         };
 
     /// <summary>Whether the property references an entity, so its DTO form is the entity's DTO.</summary>
     public static bool IsEntity(this Property property) => property.Type.Value is Entity;
 
-    /// <summary>Whether the property's value type needs a <c>?</c> to be optional (reference types use annotations).</summary>
-    private static bool IsValueType(this Property property) => property.Type.Value is Enumeration || property.Type.Value is PrimitiveType { IsValueType: true };
+    /// <summary>Whether the property has a value type in C#, including enumerations.</summary>
+    private static bool IsValueType(this Property property) =>
+        property.Type.Value switch
+        {
+            Enumeration => true,
+            PrimitiveType primitive => ModelDataTypes.ToCSharp(primitive.Name).ClrType.IsValueType,
+            _ => false,
+        };
 
     /// <summary>The declared C# type of the property on the entity class.</summary>
     public static string EntityType(this Property property) =>
@@ -37,7 +45,8 @@ public static class CSharpTypes
     /// <summary>The C# expression that copies the property from an entity variable into its DTO form.</summary>
     public static string ToDtoExpression(this Property property, string entity)
     {
-        var member = $"{entity}.{CSharpNaming.ToPascal(property.Name)}";
+        var member = $"{entity}.{CaseConversion.ToPascalCase(property.Name)}";
+        // Copy mutable lists so later changes to the entity do not change the DTO.
         if (!property.IsEntity())
             return property.Collection ? $"{member}.ToList()" : member;
         var dto = property.ElementType() + "Dto";

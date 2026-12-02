@@ -5,7 +5,7 @@ namespace Modelwright.Yaml;
 
 internal static partial class YamlScalar
 {
-    // Classify plain scalars as JSON numbers, YAML nulls/booleans, or strings.
+    /// <summary>Classifies a plain scalar using YAML null and boolean spellings but only JSON number syntax.</summary>
     internal static JsonTokenType Classify(string value) =>
         value switch
         {
@@ -15,6 +15,7 @@ internal static partial class YamlScalar
             _ => JsonNumber().IsMatch(value) ? JsonTokenType.Number : JsonTokenType.String,
         };
 
+    /// <summary>Recognises numbers accepted by the JSON writer, excluding YAML-only numeric spellings.</summary>
     [GeneratedRegex(@"\A-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?\z", RegexOptions.NonBacktracking)]
     private static partial Regex JsonNumber();
 }

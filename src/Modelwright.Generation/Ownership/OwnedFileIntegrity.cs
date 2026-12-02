@@ -5,6 +5,7 @@ namespace Modelwright.Generation;
 
 internal static class OwnedFileIntegrity
 {
+    /// <summary>Reads an owned file and checks its structure if present, leaving missing-file handling to the caller.</summary>
     internal static Diagnostic? ReadAndCheck(
         ManifestEntry entry,
         ValidatedGenerationPath manifestPath,
@@ -20,6 +21,7 @@ internal static class OwnedFileIntegrity
         return null;
     }
 
+    /// <summary>Verifies the content against its manifest entry and returns parsed regions for preserved-region outputs.</summary>
     private static Diagnostic? Check(ManifestEntry entry, ValidatedGenerationPath manifestPath, byte[] content, out RegionOutput? regions)
     {
         regions = null;
@@ -30,13 +32,13 @@ internal static class OwnedFileIntegrity
         }
         catch (DecoderFallbackException)
         {
-            return StructureModified(entry);
+            return GenerationDiagnostics.OwnedStructureChanged(entry);
         }
 
         string hash;
         if (entry.Mode == ManifestMode.PreserveRegions)
         {
-            text = GenerationManifest.Normalize(text);
+            text = TextLines.NormalizeLf(text);
             var parsed = ProtectedRegionParser.Parse(text, entry.Path);
             if (parsed.Diagnostics.Count != 0)
                 return parsed.Diagnostics[0] with { Transformation = entry.Transformation };
@@ -46,24 +48,23 @@ internal static class OwnedFileIntegrity
         else
         {
             hash = text.Contains('\r') ? GenerationManifest.HashText(text) : GenerationManifest.Hash(content);
+            // For changed overwrite outputs, report malformed markers before the generic hash mismatch.
             if (
                 hash != entry.StructuralHash
                 && entry.Mode != ManifestMode.Schema
-                && ProtectedRegionParser.Parse(GenerationManifest.Normalize(text), entry.Path).Diagnostics is [var error, ..]
+                && ProtectedRegionParser.Parse(TextLines.NormalizeLf(text), entry.Path).Diagnostics is [var error, ..]
             )
                 return error with { Transformation = entry.Transformation };
         }
 
         if (hash != entry.StructuralHash)
-            return StructureModified(entry);
+            return GenerationDiagnostics.OwnedStructureChanged(entry);
+        // Once the hash confirms the structure, a mismatch in region IDs means the manifest is inconsistent.
         if (
             regions is not null
             && (regions.Regions.Count != entry.RegionBaselines!.Count || regions.Regions.Any(region => !entry.RegionBaselines.ContainsKey(region.Id)))
         )
-            return GenerationManifest.Error(manifestPath, $"Region baselines do not match the owned structure of '{entry.Path}'.");
+            return GenerationDiagnostics.InvalidOwnershipManifest(manifestPath, GenerationDiagnostics.ManifestReasons.MismatchedRegionBaselines(entry.Path));
         return null;
     }
-
-    private static Diagnostic StructureModified(ManifestEntry entry) =>
-        new("GEN001", DiagnosticSeverity.Error, "The owned file differs from its generated structure.", Path: entry.Path, Transformation: entry.Transformation);
 }

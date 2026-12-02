@@ -55,6 +55,7 @@ public static class ModelSchemaExporter
         ArgumentNullException.ThrowIfNull(rootType);
         var exported = YamlModelContract.Options.GetJsonSchemaAsNode(rootType, ExporterOptions).AsObject();
         var document = new JsonObject { ["$schema"] = Dialect };
+        // Move nodes to put the dialect first; a JSON node cannot have two parents.
         foreach (var (name, value) in exported.ToArray())
         {
             exported.Remove(name);
@@ -79,6 +80,7 @@ public static class ModelSchemaExporter
         return destinations.Select(destination => new ModelSchema(destination.RootType, destination.SchemaPath, Export(destination.RootType))).ToArray();
     }
 
+    /// <summary>Adapts framework-generated schema nodes to the YAML contract and adds tooling annotations.</summary>
     private static JsonNode Transform(JsonSchemaExporterContext context, JsonNode node)
     {
         var type = context.TypeInfo.Type;
@@ -124,6 +126,7 @@ public static class ModelSchemaExporter
         return schema;
     }
 
+    /// <summary>Uses the property's description before the type's, without replacing an existing description.</summary>
     private static void AddDescription(JsonObject schema, Type type, JsonPropertyInfo? property)
     {
         if (
@@ -137,14 +140,16 @@ public static class ModelSchemaExporter
             schema["description"] = description.Description;
     }
 
+    /// <summary>Recognises model reference wrappers, whose schema describes the identifier rather than the target.</summary>
     private static bool IsReference(Type type) => MetamodelDescriptor.GetReferenceTarget(type) is not null;
 
+    /// <summary>Gets the array item or the last generic argument, which is the value type for a dictionary.</summary>
     private static Type? ElementType(Type collection) =>
         collection.IsArray ? collection.GetElementType()
         : collection.IsGenericType ? collection.GenericTypeArguments[^1]
         : null;
 
-    // Keeps any keywords the exporter already attached (such as a constructor default).
+    /// <summary>Describes a nonblank identifier while retaining keywords such as a constructor default.</summary>
     private static JsonObject ReferenceSchema(JsonObject? existing, bool nullable)
     {
         var reference = new JsonObject
@@ -162,6 +167,7 @@ public static class ModelSchemaExporter
         return reference;
     }
 
+    /// <summary>Builds a schema with its explicit type keyword before the existing keywords.</summary>
     private static JsonObject WithType(JsonObject schema, string type)
     {
         var typed = new JsonObject { ["type"] = type };
@@ -173,6 +179,7 @@ public static class ModelSchemaExporter
         return typed;
     }
 
+    /// <summary>Applies CLR nullability and editor-only data annotations to a serialized property.</summary>
     private static void AnnotateMember(JsonObject schema, JsonPropertyInfo property, JsonTypeInfo typeInfo)
     {
         if (property.AttributeProvider is not PropertyInfo clr)
@@ -213,8 +220,10 @@ public static class ModelSchemaExporter
         }
     }
 
+    /// <summary>Converts an annotation's numeric limit without depending on the current culture.</summary>
     private static JsonNode? Number(object? value) => value is null ? null : JsonValue.Create(Convert.ToDouble(value, CultureInfo.InvariantCulture));
 
+    /// <summary>Adds applicable length constraints for strings or arrays, omitting an unbounded maximum.</summary>
     private static void Bound(JsonObject schema, bool isString, bool isArray, int? min, int? max)
     {
         var (minKeyword, maxKeyword) =
@@ -229,6 +238,7 @@ public static class ModelSchemaExporter
             schema[maxKeyword!] = maximum;
     }
 
+    /// <summary>Checks for a type keyword whether it names one type or a union of types.</summary>
     private static bool HasType(JsonObject schema, string name) =>
         schema["type"] switch
         {
@@ -237,7 +247,7 @@ public static class ModelSchemaExporter
             _ => false,
         };
 
-    // The loader rejects null for a non-nullable element or dictionary value and accepts it otherwise.
+    /// <summary>Aligns item and dictionary value nullability, including nested collections, with the loader's contract.</summary>
     private static void AllowNullElements(JsonObject schema, JsonTypeInfoKind collection, NullabilityInfo nullability)
     {
         var keyword = collection == JsonTypeInfoKind.Dictionary ? "additionalProperties" : "items";
@@ -267,6 +277,7 @@ public static class ModelSchemaExporter
             AllowNull(child);
     }
 
+    /// <summary>Admits null by extending the type and enum keywords or by adding a separate schema alternative.</summary>
     private static void AllowNull(JsonObject schema)
     {
         switch (schema["type"])
@@ -280,6 +291,7 @@ public static class ModelSchemaExporter
                 schema["type"] = new JsonArray(type.GetValue<string>(), "null");
                 break;
             default:
+                // Wrapping an untyped schema also preserves references, whose siblings draft-07 ignores.
                 var alternatives = new JsonArray();
                 schema.ReplaceWith(new JsonObject { ["anyOf"] = alternatives });
                 alternatives.Add(schema);

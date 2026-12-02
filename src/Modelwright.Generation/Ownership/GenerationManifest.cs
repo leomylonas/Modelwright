@@ -4,9 +4,11 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Modelwright.Core;
+using ManifestReasons = Modelwright.Generation.GenerationDiagnostics.ManifestReasons;
 
 namespace Modelwright.Generation;
 
+/// <summary>The versioned on-disk record of managed destinations and their generated baselines.</summary>
 internal sealed record GenerationManifest([property: JsonRequired] int Version, [property: JsonRequired] ManifestEntry[] Entries)
 {
     private static readonly JsonSerializerOptions Json = new()
@@ -24,6 +26,7 @@ internal sealed record GenerationManifest([property: JsonRequired] int Version, 
 
     internal static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
+    /// <summary>Loads and validates manifest entries, optionally inspecting all of their destinations on disk.</summary>
     internal static bool TryLoad(
         GenerationPathPolicy policy,
         ValidatedGenerationPath manifestPath,
@@ -43,17 +46,17 @@ internal sealed record GenerationManifest([property: JsonRequired] int Version, 
         }
         catch (DuplicateStableOutputIdException exception)
         {
-            error = exception.ToDiagnostic(manifestPath.RelativePath);
+            error = GenerationDiagnostics.DuplicateStableOutputId(exception.StableId, manifestPath.RelativePath);
             return false;
         }
         catch (JsonException exception)
         {
-            error = Error(manifestPath, exception.Message);
+            error = GenerationDiagnostics.InvalidOwnershipManifest(manifestPath, exception.Message);
             return false;
         }
         catch (Exception exception) when (GenerationFiles.IsIoFailure(exception))
         {
-            error = GenerationFiles.IoError(manifestPath.OriginalPath, exception);
+            error = GenerationDiagnostics.IoError(manifestPath.OriginalPath, exception);
             return false;
         }
 
@@ -81,7 +84,7 @@ internal sealed record GenerationManifest([property: JsonRequired] int Version, 
 
             if (path.RelativePath != entry.Path)
             {
-                error = Error(manifestPath, $"Owned path '{entry.Path}' is not canonical.");
+                error = GenerationDiagnostics.InvalidOwnershipManifest(manifestPath, ManifestReasons.NonCanonicalOwnedPath(entry.Path));
                 return false;
             }
             ownedPaths[index] = path;
@@ -89,7 +92,7 @@ internal sealed record GenerationManifest([property: JsonRequired] int Version, 
 
         if (GenerationPathPolicy.ValidateDistinct(ownedPaths) is { } collision)
         {
-            error = Error(manifestPath, $"Inconsistent ownership at '{collision.Path}': {collision.Message}");
+            error = GenerationDiagnostics.InvalidOwnershipManifest(manifestPath, ManifestReasons.InconsistentOwnership(collision));
             return false;
         }
 
@@ -98,27 +101,27 @@ internal sealed record GenerationManifest([property: JsonRequired] int Version, 
         return true;
     }
 
+    /// <summary>Reports an invalid owned path as an error in the manifest that declared it.</summary>
     private static Diagnostic InvalidOwnedPath(ValidatedGenerationPath manifestPath, string path, Diagnostic error) =>
-        Error(manifestPath, $"Invalid owned path '{path}': {error.Message}");
-
-    internal static Diagnostic Error(ValidatedGenerationPath path, string message) =>
-        new("GEN012", DiagnosticSeverity.Error, $"Invalid ownership manifest: {message}", Path: path.RelativePath);
+        GenerationDiagnostics.InvalidOwnershipManifest(manifestPath, ManifestReasons.InvalidOwnedPath(path, error));
 
     internal readonly record struct LoadedManifest(byte[]? Content, ManifestEntry[] Entries, ValidatedGenerationPath[] OwnedPaths);
 
+    /// <summary>Reads entries from the supported manifest version, treating an absent manifest as empty ownership.</summary>
     private static ManifestEntry[] Parse(byte[]? content)
     {
         if (content is null)
             return [];
 
-        var manifest = JsonSerializer.Deserialize<GenerationManifest>(content, Json) ?? throw new JsonException("The manifest must be a JSON object.");
+        var manifest = JsonSerializer.Deserialize<GenerationManifest>(content, Json) ?? throw new JsonException(ManifestReasons.ManifestIsNotObject);
         if (manifest.Version != CurrentVersion)
-            throw new JsonException($"Unsupported manifest version {manifest.Version}; expected {CurrentVersion}.");
+            throw new JsonException(ManifestReasons.UnsupportedVersion(manifest.Version, CurrentVersion));
         if (manifest.Entries is null)
-            throw new JsonException("The manifest entries must be an array.");
+            throw new JsonException(ManifestReasons.EntriesAreNotArray);
         HashSet<string>? stableIds = null;
         foreach (var entry in manifest.Entries)
         {
+            // Only region-preserving entries carry body baselines, including an empty map when there are no regions.
             if (
                 entry is null
                 || entry.Path is null
@@ -134,7 +137,7 @@ internal sealed record GenerationManifest([property: JsonRequired] int Version, 
                     }
                 )
             )
-                throw new JsonException($"Invalid manifest entry for '{entry?.Path}'.");
+                throw new JsonException(ManifestReasons.InvalidEntry(entry?.Path));
             if (entry.StableId is { } id && !(stableIds ??= new(StringComparer.Ordinal)).Add(id))
                 throw new DuplicateStableOutputIdException(id);
         }
@@ -142,14 +145,18 @@ internal sealed record GenerationManifest([property: JsonRequired] int Version, 
         return manifest.Entries;
     }
 
+    /// <summary>Serializes entries in the supplied order as UTF-8 JSON with a final LF.</summary>
     internal static byte[] Write(IEnumerable<ManifestEntry> entries) =>
         Utf8.GetBytes(JsonSerializer.Serialize(new GenerationManifest(CurrentVersion, entries.ToArray()), Json) + "\n");
 
+    /// <summary>Records an overwrite output using a hash of its entire canonical content.</summary>
     internal static ManifestEntry Overwrite(string path, GenerationEmission emission, ReadOnlySpan<byte> canonical) =>
         new(path, ManifestMode.Overwrite, emission.Transformation, emission.Template, Hash(canonical), StableId: emission.StableId);
 
+    /// <summary>Records a derived schema using a hash of its entire canonical content.</summary>
     internal static ManifestEntry Schema(string path, ReadOnlySpan<byte> canonical) => new(path, ManifestMode.Schema, "schema", null, Hash(canonical));
 
+    /// <summary>Records a region-preserving output using separate hashes for its structure and generated bodies.</summary>
     internal static ManifestEntry PreserveRegions(
         string path,
         GenerationEmission emission,
@@ -157,18 +164,18 @@ internal sealed record GenerationManifest([property: JsonRequired] int Version, 
         SortedDictionary<string, string> regionBaselines
     ) => new(path, ManifestMode.PreserveRegions, emission.Transformation, emission.Template, structuralHash, regionBaselines, emission.StableId);
 
-    internal static string Normalize(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
-
+    /// <summary>Hashes text as canonical UTF-8 so different line endings produce the same hash.</summary>
     internal static string HashText(ReadOnlySpan<char> text)
     {
         if (text.Contains('\r'))
-            text = Normalize(text.ToString());
+            text = TextLines.NormalizeLf(text.ToString());
         var byteCount = Utf8.GetByteCount(text);
         Span<byte> bytes = byteCount <= 512 ? stackalloc byte[byteCount] : new byte[byteCount];
         Utf8.GetBytes(text, bytes);
         return Hash(bytes);
     }
 
+    /// <summary>Encodes the SHA-256 digest of canonical UTF-8 bytes in the manifest's prefixed hex format.</summary>
     internal static string Hash(ReadOnlySpan<byte> normalizedUtf8)
     {
         Span<byte> digest = stackalloc byte[SHA256.HashSizeInBytes];
@@ -176,6 +183,7 @@ internal sealed record GenerationManifest([property: JsonRequired] int Version, 
         return HashPrefix + Convert.ToHexStringLower(digest);
     }
 
+    /// <summary>Checks whether a string has the exact spelling of a manifest SHA-256 hash.</summary>
     private static bool IsHash(string? hash) =>
         hash is { Length: 71 }
         && hash.StartsWith(HashPrefix, StringComparison.Ordinal)
@@ -201,6 +209,7 @@ internal enum ManifestMode
 
 internal sealed class ManifestModeConverter : JsonConverter<ManifestMode>
 {
+    /// <summary>Reads a manifest mode using its exact serialized name.</summary>
     public override ManifestMode Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         if (reader.TokenType == JsonTokenType.String)
@@ -213,9 +222,10 @@ internal sealed class ManifestModeConverter : JsonConverter<ManifestMode>
                 return ManifestMode.Schema;
         }
 
-        throw new JsonException("Invalid manifest entry mode.");
+        throw new JsonException(ManifestReasons.InvalidEntryMode);
     }
 
+    /// <summary>Writes a manifest mode using its stable on-disk name.</summary>
     public override void Write(Utf8JsonWriter writer, ManifestMode value, JsonSerializerOptions options) =>
         writer.WriteStringValue(
             value switch
@@ -223,15 +233,13 @@ internal sealed class ManifestModeConverter : JsonConverter<ManifestMode>
                 ManifestMode.Overwrite => "overwrite",
                 ManifestMode.PreserveRegions => "preserveRegions",
                 ManifestMode.Schema => "schema",
-                _ => throw new JsonException("Invalid manifest entry mode."),
+                _ => throw new JsonException(ManifestReasons.InvalidEntryMode),
             }
         );
 }
 
-internal sealed class DuplicateStableOutputIdException(string stableId) : JsonException($"Duplicate stable output ID '{stableId}'.")
+/// <summary>Signals a duplicate stable ID while reading ownership so it can be diagnosed separately from other manifest errors.</summary>
+internal sealed class DuplicateStableOutputIdException(string stableId) : JsonException(GenerationDiagnostics.DuplicateStableOutputIdMessage(stableId))
 {
-    internal Diagnostic ToDiagnostic(string path) => CreateDiagnostic(stableId, path);
-
-    internal static Diagnostic CreateDiagnostic(string stableId, string path, string? transformation = null) =>
-        new("GEN016", DiagnosticSeverity.Error, $"Duplicate stable output ID '{stableId}'.", Path: path, Identifier: stableId, Transformation: transformation);
+    internal string StableId { get; } = stableId;
 }

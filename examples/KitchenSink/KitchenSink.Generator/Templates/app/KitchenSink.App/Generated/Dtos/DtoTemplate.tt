@@ -1,6 +1,7 @@
 <#@ template language="C#" #>
 <#@ import namespace="System.Linq" #>
 <#@ import namespace="KitchenSink.Generator.Shared" #>
+<#@ import namespace="Modelwright.Core" #>
 <# Write(new FileHeaderFragment("DtoTemplate.tt").TransformText()); #>
 
 namespace <#= Namespace #>;
@@ -9,7 +10,7 @@ namespace <#= Namespace #>;
 public sealed record <#= Entity.Name #>Dto(
 <# PushIndent("    "); #>
 <# for (var i = 0; i < Entity.Properties.Count; i++) { var property = Entity.Properties[i]; #>
-<# WriteLine($"{property.DtoType()} {CSharpNaming.ToPascal(property.Name)}{(i < Entity.Properties.Count - 1 ? "," : ")")}"); #>
+<# WriteLine($"{property.DtoType()} {CaseConversion.ToPascalCase(property.Name)}{(i < Entity.Properties.Count - 1 ? "," : ")")}"); #>
 <# } #>
 <# PopIndent(); #>
 {
@@ -23,4 +24,4 @@ public sealed record <#= Entity.Name #>Dto(
 <# PopIndent(); #>
 <# PopIndent(); #>
 }
-<#@ include file="Include.ttinclude" #>
+<#@ include file="../../../../Fragments/Include.ttinclude" #>

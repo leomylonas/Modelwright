@@ -8,6 +8,7 @@ namespace Modelwright.Generation;
 
 internal static class GenerationFiles
 {
+    /// <summary>Reads a file snapshot, returning null if the file or a parent is absent.</summary>
     internal static byte[]? Read(string path)
     {
         try
@@ -20,6 +21,7 @@ internal static class GenerationFiles
         }
     }
 
+    /// <summary>Checks a destination against its planned bytes or expected absence.</summary>
     internal static bool Matches(string path, byte[]? expected)
     {
         if (expected is null)
@@ -31,6 +33,7 @@ internal static class GenerationFiles
             if (stream.Length != expected.Length)
                 return false;
 
+            // Compare in bounded chunks instead of allocating a second full snapshot.
             Span<byte> buffer = stackalloc byte[4096];
             for (var remaining = expected.AsSpan(); !remaining.IsEmpty; )
             {
@@ -48,6 +51,7 @@ internal static class GenerationFiles
         }
     }
 
+    /// <summary>Writes a temporary sibling and moves it into place, returning a diagnostic if staging is forbidden.</summary>
     internal static Diagnostic? Replace(GenerationPathPolicy policy, ValidatedGenerationPath path, byte[] bytes, bool overwrite)
     {
         var name = $".modelwright-{Guid.NewGuid():N}.tmp";
@@ -58,6 +62,7 @@ internal static class GenerationFiles
         var parent = Path.GetDirectoryName(path.FullPath)!;
         Directory.CreateDirectory(parent);
         var temporary = Path.Combine(parent, name);
+        // Complete the write on the same filesystem before exposing the final path to readers.
         var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         try
         {
@@ -74,6 +79,7 @@ internal static class GenerationFiles
         return null;
     }
 
+    /// <summary>Moves a staged file to its destination, trying Windows replacement semantics when needed.</summary>
     private static void MoveIntoPlace(string source, string destination, bool overwrite)
     {
         try
@@ -89,6 +95,7 @@ internal static class GenerationFiles
         }
     }
 
+    /// <summary>Attempts a Windows rename with POSIX replacement semantics, returning false if that operation is unsupported.</summary>
     private static bool TryReplaceWindowsFile(string source, string destination)
     {
         const uint deleteAccess = 0x00010000;
@@ -130,6 +137,7 @@ internal static class GenerationFiles
         throw WindowsIoError(error);
     }
 
+    /// <summary>Adds extended-length Windows syntax to long paths that do not already use a device prefix.</summary>
     private static string WindowsLongPath(string path)
     {
         if (
@@ -143,12 +151,14 @@ internal static class GenerationFiles
         return path.StartsWith(@"\\", StringComparison.Ordinal) ? string.Concat(@"\\?\UNC\", path.AsSpan(2)) : @"\\?\" + path;
     }
 
+    /// <summary>Wraps a Win32 failure as an I/O exception while retaining the native error details.</summary>
     private static IOException WindowsIoError(int errorCode)
     {
         var error = new Win32Exception(errorCode);
         return new IOException(error.Message, error);
     }
 
+    /// <summary>Opens the file handle used for a native Windows rename.</summary>
     [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
     private static extern SafeFileHandle CreateFile(
         string path,
@@ -160,12 +170,11 @@ internal static class GenerationFiles
         IntPtr templateFile
     );
 
+    /// <summary>Applies a file-information buffer to an open Windows handle.</summary>
     [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetFileInformationByHandle(SafeFileHandle handle, int informationClass, byte[] information, int bufferSize);
 
+    /// <summary>Identifies filesystem exceptions that can be reported as generation diagnostics.</summary>
     internal static bool IsIoFailure(Exception exception) => exception is IOException or UnauthorizedAccessException;
-
-    internal static Diagnostic IoError(string? path, Exception exception) =>
-        new("GEN013", DiagnosticSeverity.Error, $"Generation filesystem operation failed: {exception.Message}", Path: path);
 }

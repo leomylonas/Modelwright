@@ -61,6 +61,7 @@ public sealed class ExternalProcessFormatter : IGenerationFormatter
         var staging = Directory.CreateTempSubdirectory("modelwright-format-");
         try
         {
+            // Preserve the destination's name and extension so the tool can still infer the file type.
             var candidatePath = Path.Combine(staging.FullName, Path.GetFileName(context.DestinationPath));
             await File.WriteAllTextAsync(candidatePath, text, GenerationManifest.Utf8, cancellationToken).ConfigureAwait(false);
             await RunAsync(candidatePath, context.Root, cancellationToken).ConfigureAwait(false);
@@ -70,7 +71,7 @@ public sealed class ExternalProcessFormatter : IGenerationFormatter
             }
             catch (IOException exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
             {
-                throw new InvalidOperationException($"Executable '{executable}' did not leave the staged candidate file.", exception);
+                throw new InvalidOperationException(GenerationDiagnostics.FormatterCandidateMissing(executable), exception);
             }
         }
         finally
@@ -80,6 +81,7 @@ public sealed class ExternalProcessFormatter : IGenerationFormatter
         }
     }
 
+    /// <summary>Runs the configured tool with a shared deadline for process exit and output capture.</summary>
     private async Task RunAsync(string candidate, string root, CancellationToken cancellationToken)
     {
         var startInfo = new ProcessStartInfo
@@ -98,6 +100,7 @@ public sealed class ExternalProcessFormatter : IGenerationFormatter
         deadline.CancelAfter(timeout);
         deadline.Token.ThrowIfCancellationRequested();
         using var process = Process.Start(startInfo)!;
+        // Drain both pipes while the process runs so a full pipe cannot block its exit.
         var stdout = process.StandardOutput.ReadToEndAsync(deadline.Token);
         var stderr = process.StandardError.ReadToEndAsync(deadline.Token);
         try
@@ -119,10 +122,10 @@ public sealed class ExternalProcessFormatter : IGenerationFormatter
                 await process.WaitForExitAsync().ConfigureAwait(false);
             }
             cancellationToken.ThrowIfCancellationRequested();
-            throw new TimeoutException($"Executable '{executable}' timed out after {timeout}.");
+            throw new TimeoutException(GenerationDiagnostics.FormatterTimedOut(executable, timeout));
         }
 
         if (process.ExitCode != 0)
-            throw new InvalidOperationException($"Executable '{executable}' exited with code {process.ExitCode}.\n{stdout.Result}\n{stderr.Result}".TrimEnd());
+            throw new InvalidOperationException(GenerationDiagnostics.FormatterExitedWithError(executable, process.ExitCode, stdout.Result, stderr.Result));
     }
 }

@@ -28,6 +28,7 @@ public static class KitchenSinkGenerator
     /// <summary>Where page scaffolds are created once, relative to the repository root. They are hand-owned after creation.</summary>
     public const string WebPagesDirectory = $"{WebDirectory}/src/pages";
 
+    /// <summary>Creates a CLI builder with the example's model registrations, transformations, and output boundaries.</summary>
     /// <param name="formatting">The formatters to run; null reads them from the environment, where unset means none.</param>
     public static CliBuilder CreateBuilder(FormattingOptions? formatting = null)
     {
@@ -51,37 +52,12 @@ public static class KitchenSinkGenerator
                 }
             );
 
+        builder.Yaml.Workspace.AddDefaultModelDataTypes(name => new PrimitiveType { Name = name });
         builder.Services.AddSingleton<CSharpNaming>();
-        RegisterBuiltInTypes(builder.Yaml.Workspace);
         return builder.AddFormatters(formatting ?? FormattingOptions.FromEnvironment());
     }
 
-    private static void RegisterBuiltInTypes(Modelwright.Core.WorkspaceBuilder workspace)
-    {
-        foreach (
-            var (name, csharp, isValueType, typeScript) in new (string, string, bool, string)[]
-            {
-                ("string", "string", false, "string"),
-                ("int", "int", true, "number"),
-                ("long", "long", true, "number"),
-                ("decimal", "decimal", true, "number"),
-                ("bool", "bool", true, "boolean"),
-                ("datetime", "DateTime", true, "string"),
-                ("guid", "Guid", true, "string"),
-            }
-        )
-            workspace.AddProgrammaticModel(() =>
-                new PrimitiveType
-                {
-                    Name = name,
-                    CSharpType = csharp,
-                    IsValueType = isValueType,
-                    TypeScriptType = typeScript,
-                }
-            );
-    }
-
-    /// <summary>The directory above the generator's build output that contains the generator project, if any.</summary>
+    /// <summary>Finds the repository containing the generator project, or uses the working directory if the executable is deployed separately.</summary>
     private static string FindRoot()
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)

@@ -1,4 +1,6 @@
 using KitchenSink.Generator.Metamodel;
+using Modelwright.Core;
+using Modelwright.Generation;
 
 namespace KitchenSink.Generator.Shared;
 
@@ -9,9 +11,17 @@ public static class TypeScriptTypes
     public static string TsElementType(this Property property) =>
         property.Type.Value switch
         {
-            PrimitiveType primitive => primitive.TypeScriptType,
+            PrimitiveType primitive => PrimitiveSyntax(primitive),
             var other => other.Name,
         };
+
+    private static string PrimitiveSyntax(PrimitiveType primitive) =>
+        // The web client uses JSON date and date/time strings, not JavaScript Date objects.
+        primitive.Name
+            is ModelDataTypes.Date
+                or ModelDataTypes.DateTime
+            ? "string"
+            : ModelDataTypes.ToTypeScript(primitive.Name);
 
     /// <summary>The interface member declaration of a property, optional unless required.</summary>
     public static string Member(this Property property) =>
@@ -33,22 +43,22 @@ public static class TypeScriptTypes
     /// <summary>Whether the property is edited by a generated form field: one scalar or enumeration value.</summary>
     public static bool IsField(this Property property) => !property.Collection && property.Type.Value is not Entity;
 
-    /// <summary>Whether the property is edited as text (strings, dates and identifiers) rather than a number, flag or choice.</summary>
+    /// <summary>The HTML input kind for a scalar or enumeration property.</summary>
     public static string InputKind(this Property property) =>
         property.Type.Value switch
         {
             Enumeration => "select",
-            PrimitiveType { TypeScriptType: "number" } => "number",
-            PrimitiveType { TypeScriptType: "boolean" } => "checkbox",
+            PrimitiveType primitive => PrimitiveSyntax(primitive) switch
+            {
+                "number" => "number",
+                "boolean" => "checkbox",
+                _ => "text",
+            },
             _ => "text",
         };
 
-    /// <summary>The label of a form field: the camelCase name as lower-case words, first word capitalised.</summary>
-    public static string Label(this Property property)
-    {
-        var words = System.Text.RegularExpressions.Regex.Replace(property.Name, "(?<=[a-z0-9])(?=[A-Z])", " ").ToLowerInvariant();
-        return char.ToUpperInvariant(words[0]) + words[1..];
-    }
+    /// <summary>The sentence-case label of a form field.</summary>
+    public static string Label(this Property property) => CaseConversion.ToSentenceCase(property.Name);
 
     /// <summary>The TypeScript initial value of a required field in an empty record.</summary>
     public static string EmptyValue(this Property property) =>

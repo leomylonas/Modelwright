@@ -6,9 +6,10 @@ using Modelwright.Generation;
 
 namespace KitchenSink.Generator.Transformations;
 
-/// <summary>Emits the TypeScript types for entities and enums.</summary>
+/// <summary>Emits TypeScript types, React forms, and page scaffolds for the web project.</summary>
 public static class WebTransformation
 {
+    /// <summary>Plans TypeScript types, forms with protected custom regions, and pages that users own after creation.</summary>
     public static void Emit(WorkspaceSnapshot workspace, GenerationEmissionContext context)
     {
         var types = $"{KitchenSinkGenerator.WebOutputDirectory}/types";
@@ -16,7 +17,7 @@ public static class WebTransformation
         foreach (var enumeration in workspace.GetRoots<Enumeration>())
             context.Emit(
                 $"{types}/{enumeration.Name}.ts",
-                () => TemplateRenderer.Normalize(new TsEnumTemplate(enumeration).TransformText()),
+                () => TemplateText.Normalize(new TsEnumTemplate(enumeration).TransformText()),
                 GenerationMode.Overwrite,
                 "TsEnumTemplate.tt"
             );
@@ -24,7 +25,7 @@ public static class WebTransformation
         foreach (var entity in workspace.GetRoots<Entity>())
             context.Emit(
                 $"{types}/{entity.Name}.ts",
-                () => TemplateRenderer.Normalize(new TsInterfaceTemplate(entity).TransformText()),
+                () => TemplateText.Normalize(new TsInterfaceTemplate(entity).TransformText()),
                 GenerationMode.Overwrite,
                 "TsInterfaceTemplate.tt",
                 StableId(entity, "type")
@@ -34,7 +35,7 @@ public static class WebTransformation
         {
             context.Emit(
                 $"{KitchenSinkGenerator.WebOutputDirectory}/components/{entity.Name}Form.tsx",
-                () => TemplateRenderer.Normalize(new FormTemplate(entity).TransformText()),
+                () => TemplateText.Normalize(new FormTemplate(entity).TransformText()),
                 GenerationMode.PreserveRegions,
                 "FormTemplate.tt",
                 StableId(entity, "form")
@@ -42,7 +43,7 @@ public static class WebTransformation
 
             context.Emit(
                 $"{KitchenSinkGenerator.WebPagesDirectory}/{entity.Name}Page.tsx",
-                () => TemplateRenderer.Normalize(new PageTemplate(entity).TransformText()),
+                () => TemplateText.Normalize(new PageTemplate(entity).TransformText()),
                 GenerationMode.CreateOnly,
                 "PageTemplate.tt"
             );

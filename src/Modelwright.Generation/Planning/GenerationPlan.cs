@@ -22,6 +22,8 @@ public enum GenerationChangeKind
 }
 
 /// <summary>A planned file operation and its root-relative path.</summary>
+/// <param name="Path">The root-relative destination.</param>
+/// <param name="Kind">The filesystem effect at that destination.</param>
 public sealed record GenerationChange(string Path, GenerationChangeKind Kind)
 {
     /// <summary>The previous root-relative path of a moved output, otherwise absent.</summary>
@@ -34,6 +36,7 @@ public sealed class GenerationPlan
     private readonly GenerationPathPolicy? policy;
     private readonly IReadOnlyList<PlannedFile> files;
 
+    /// <summary>Captures planning diagnostics and projects the internal file snapshots into public changes.</summary>
     internal GenerationPlan(IEnumerable<Diagnostic> diagnostics, GenerationPathPolicy? policy = null, IReadOnlyList<PlannedFile>? files = null)
     {
         this.policy = policy;
@@ -68,22 +71,8 @@ public sealed class GenerationPlan
 
         var result = new List<Diagnostic>(Diagnostics);
         foreach (var file in files)
-        {
-            var message = file.Change switch
-            {
-                GenerationChangeKind.Create => file.Kind == GenerationDestinationKind.Manifest
-                    ? "The ownership manifest is missing."
-                    : "The expected file is missing.",
-                GenerationChangeKind.Update => file.Kind == GenerationDestinationKind.Manifest
-                    ? "The ownership manifest is out of date."
-                    : "The file is out of date.",
-                GenerationChangeKind.Move => $"The file has moved from '{file.PreviousPath}' and is out of date.",
-                GenerationChangeKind.Delete => "The file would be deleted.",
-                _ => null,
-            };
-            if (message is not null)
-                result.Add(new("GEN009", DiagnosticSeverity.Error, message, Path: file.Path.RelativePath));
-        }
+            if (GenerationDiagnostics.StaleFile(file) is { } diagnostic)
+                result.Add(diagnostic);
 
         return Diagnostic.Sorted(result);
     }
@@ -111,11 +100,11 @@ public sealed class GenerationPlan
                         ? GenerationFileSystem.GetAttributesIfPresent(path.FullPath) is null
                         : !GenerationFiles.Matches(path.FullPath, file.Existing)
                 )
-                    return Failure(new("GEN015", DiagnosticSeverity.Error, "The file changed after planning; generate a new plan.", Path: path.RelativePath));
+                    return Failure(GenerationDiagnostics.FileChangedAfterPlanning(path.RelativePath));
             }
             catch (Exception exception) when (GenerationFiles.IsIoFailure(exception))
             {
-                return Failure(GenerationFiles.IoError(path.RelativePath, exception));
+                return Failure(GenerationDiagnostics.IoError(path.RelativePath, exception));
             }
         }
 
@@ -126,6 +115,7 @@ public sealed class GenerationPlan
 
             try
             {
+                // Recheck path safety immediately before each operation, even after preflight.
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!policy!.TryValidate(file.Path.RelativePath, file.Kind, out var path, out var diagnostic))
                     return Failure(diagnostic);
@@ -137,16 +127,18 @@ public sealed class GenerationPlan
             }
             catch (Exception exception) when (GenerationFiles.IsIoFailure(exception))
             {
-                return Failure(GenerationFiles.IoError(file.Path.RelativePath, exception));
+                return Failure(GenerationDiagnostics.IoError(file.Path.RelativePath, exception));
             }
         }
 
         return Diagnostics;
     }
 
+    /// <summary>Returns the planning diagnostics and the first application error in deterministic order.</summary>
     private IReadOnlyList<Diagnostic> Failure(Diagnostic diagnostic) => Diagnostic.Sorted(Diagnostics.Append(diagnostic));
 }
 
+/// <summary>Pairs the planned destination with the bytes expected before and after application.</summary>
 internal sealed record PlannedFile(ValidatedGenerationPath Path, GenerationDestinationKind Kind, byte[]? Existing, byte[]? Desired, string? PreviousPath = null)
 {
     internal GenerationChangeKind? Change { get; private init; } =
@@ -164,6 +156,7 @@ internal sealed record PlannedFile(ValidatedGenerationPath Path, GenerationDesti
 
     internal bool SkipsUnowned { get; private init; }
 
+    /// <summary>Records an existing unowned create-only destination without reading or claiming its content.</summary>
     internal static PlannedFile SkipUnowned(ValidatedGenerationPath path) =>
         new(path, GenerationDestinationKind.Output, null, null) { Change = GenerationChangeKind.Unchanged, SkipsUnowned = true };
 }

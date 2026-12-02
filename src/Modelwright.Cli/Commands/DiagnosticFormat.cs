@@ -17,7 +17,7 @@ internal static class DiagnosticFormat
         return $"{prefix}{severity} {diagnostic.Code}: {message}{suffix}";
     }
 
-    /// <summary>Writes sorted diagnostics and returns the number of errors.</summary>
+    /// <summary>Writes one line per sorted diagnostic and counts errors and warnings separately for the command summary.</summary>
     internal static (int Errors, int Warnings) Write(IEnumerable<Diagnostic> diagnostics, TextWriter error)
     {
         int errors = 0,

@@ -2,27 +2,27 @@ using System.Text.RegularExpressions;
 
 namespace KitchenSink.Generator.Shared;
 
-/// <summary>Naming conventions shared by validators (through DI) and templates (as static helpers).</summary>
+/// <summary>Checks the example's naming conventions, not C# identifier validity.</summary>
 public sealed partial class CSharpNaming
 {
-    /// <summary>Whether the name is a PascalCase C# identifier.</summary>
+    /// <summary>Whether the name matches the example's ASCII PascalCase pattern.</summary>
     public bool IsPascal(string? name) => name is not null && PascalPattern().IsMatch(name);
 
-    /// <summary>Whether the name is a camelCase identifier that converts to a valid PascalCase C# identifier.</summary>
+    /// <summary>Whether the name matches the example's ASCII camelCase pattern.</summary>
     public bool IsCamel(string? name) => name is not null && CamelPattern().IsMatch(name);
 
-    /// <summary>Whether the text is a dot-separated list of PascalCase identifiers.</summary>
+    /// <summary>Whether the text matches the example's dot-separated ASCII PascalCase pattern.</summary>
     public bool IsNamespace(string? text) => text is not null && NamespacePattern().IsMatch(text);
 
-    /// <summary>Converts a camelCase name to PascalCase.</summary>
-    public static string ToPascal(string name) => name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name[1..];
-
+    /// <summary>Matches an ASCII name starting with an uppercase letter.</summary>
     [GeneratedRegex("^[A-Z][A-Za-z0-9]*$")]
     private static partial Regex PascalPattern();
 
+    /// <summary>Matches an ASCII name starting with a lowercase letter.</summary>
     [GeneratedRegex("^[a-z][A-Za-z0-9]*$")]
     private static partial Regex CamelPattern();
 
+    /// <summary>Matches one or more ASCII PascalCase names separated by dots.</summary>
     [GeneratedRegex("^[A-Z][A-Za-z0-9]*(\\.[A-Z][A-Za-z0-9]*)*$")]
     private static partial Regex NamespacePattern();
 }

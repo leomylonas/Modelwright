@@ -8,8 +8,10 @@ namespace Modelwright.Yaml;
 /// <summary>Binds the captured YAML nodes to the deserialised model objects by reference identity.</summary>
 internal static class YamlSourceBinder
 {
+    /// <summary>Starts source binding at the model root, whose semantic path is <c>$</c>.</summary>
     internal static void Bind(string path, object root, YamlNode tree, WorkspaceSourceMapBuilder map) => BindValue(path, root, tree, "$", map);
 
+    /// <summary>Records an object's mapping and its serialized properties under their CLR member names.</summary>
     private static void BindValue(string path, object? value, YamlNode node, string semanticPath, WorkspaceSourceMapBuilder map)
     {
         if (value is null || value.GetType().IsValueType || node is not YamlMappingNode mapping)
@@ -29,11 +31,13 @@ internal static class YamlSourceBinder
         }
     }
 
+    /// <summary>Pairs collection entries with model values and recursively records nested locations and contained objects.</summary>
     private static SourceCollectionItems? BindMember(string path, object? value, YamlNode node, string memberPath, WorkspaceSourceMapBuilder map)
     {
         switch (value)
         {
             case IDictionary dictionary when node is YamlMappingNode mapping:
+                // The raw YAML key may differ from the CLR key used to look up the value.
                 var keyType = YamlModelContract.Options.GetTypeInfo(value.GetType()).KeyType!;
                 var readKey = YamlModelContract.GetDictionaryKeyReader(keyType);
                 var mapItems = new Dictionary<object, SourceItemEntry>(mapping.Entries.Count);
@@ -64,6 +68,7 @@ internal static class YamlSourceBinder
         }
     }
 
+    /// <summary>Appends a key to a semantic path, quoting and escaping keys that cannot use dot notation.</summary>
     private static string Append(string parent, string key) =>
         key.Length > 0 && (char.IsAsciiLetter(key[0]) || key[0] == '_') && key.All(c => char.IsAsciiLetterOrDigit(c) || c == '_')
             ? $"{parent}.{key}"

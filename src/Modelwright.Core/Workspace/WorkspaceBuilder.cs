@@ -132,6 +132,7 @@ public sealed class WorkspaceBuilder
     /// <summary>Creates and validates a snapshot from fresh invocations of the registered factories.</summary>
     public WorkspaceSnapshot Build(CancellationToken cancellationToken) => BuildSnapshot(CreateProgrammaticModels(cancellationToken), cancellationToken);
 
+    /// <summary>Builds from successfully loaded documents and fresh programmatic roots while retaining load diagnostics.</summary>
     internal WorkspaceSnapshot BuildDocuments(
         List<WorkspaceDocument> documents,
         List<Diagnostic> diagnostics,
@@ -148,6 +149,7 @@ public sealed class WorkspaceBuilder
             services
         );
 
+    /// <summary>Constructs the containment and reference indexes before running semantic validators.</summary>
     private WorkspaceSnapshot BuildSnapshot(
         IEnumerable<object> candidates,
         CancellationToken cancellationToken,
@@ -164,6 +166,7 @@ public sealed class WorkspaceBuilder
         return workspace;
     }
 
+    /// <summary>Invokes each factory in registration order, checking cancellation before handing control to it.</summary>
     private IEnumerable<object> CreateProgrammaticModels(CancellationToken cancellationToken)
     {
         foreach (var factory in programmaticFactories)

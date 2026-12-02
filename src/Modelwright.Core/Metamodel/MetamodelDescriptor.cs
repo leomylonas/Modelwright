@@ -15,6 +15,7 @@ public sealed class MetamodelDescriptor
     private readonly ModelMember[] containableMembers;
     private readonly ModelMember[] referenceMembers;
 
+    /// <summary>Reflects the model type once and groups its members for containment, indexing and reference traversal.</summary>
     private MetamodelDescriptor(Type type)
     {
         OpensScope = type.IsDefined(typeof(ModelScopeAttribute), inherit: true);
@@ -37,6 +38,7 @@ public sealed class MetamodelDescriptor
 
     internal ModelMember[] IdentifierMembers { get; }
 
+    /// <summary>Enumerates immediate contained model instances using workspace overrides when present.</summary>
     internal IEnumerable<object> GetChildren(object element, ReferenceConfiguration configuration)
     {
         var type = element.GetType();
@@ -63,6 +65,7 @@ public sealed class MetamodelDescriptor
         }
     }
 
+    /// <summary>Enumerates scalar and collection reference occurrences with their owning member and collection position.</summary>
     internal IEnumerable<(IModelReference Reference, ModelMember Member, ReferenceItem Item, ImmutableArray<ReferenceItem> NestedItemPath)> GetReferences(
         object element
     )
@@ -74,6 +77,7 @@ public sealed class MetamodelDescriptor
                 yield return (scalar, member, default, []);
             else if (value is not null && member.ReferenceCollection is { } collection)
             {
+                // Only nested collections need a path buffer; flat collections already have a complete item position.
                 List<ReferenceItem>? path = collection.Item!.Item is null ? null : [];
                 foreach (var (reference, item, nestedItemPath) in GetCollectionReferences(value, collection, path))
                     yield return (reference, member, item, nestedItemPath);
@@ -81,6 +85,7 @@ public sealed class MetamodelDescriptor
         }
     }
 
+    /// <summary>Walks a cached collection shape, preserving all positions for references nested more than one level deep.</summary>
     private static IEnumerable<(IModelReference Reference, ReferenceItem Item, ImmutableArray<ReferenceItem> NestedItemPath)> GetCollectionReferences(
         object value,
         ReferenceShape collection,
@@ -105,8 +110,10 @@ public sealed class MetamodelDescriptor
         }
     }
 
+    /// <summary>Describes readable serialisable properties and their declared modelling rules without inspecting any instances.</summary>
     private static ModelMember[] Describe(Type type)
     {
+        // A read-only property can still belong to the serialisation contract if a constructor supplies its value.
         var parameters = type.GetConstructors().SelectMany(constructor => constructor.GetParameters()).ToArray();
         return type.GetProperties(BindingFlags.Instance | BindingFlags.Public)
             .Where(property =>
@@ -151,6 +158,7 @@ public sealed class MetamodelDescriptor
             .ToArray();
     }
 
+    /// <summary>Describes a reference or a collection whose values eventually reach a reference.</summary>
     private static ReferenceShape? DescribeReference(Type type, HashSet<Type>? ancestors = null)
     {
         if (GetReferenceTarget(type) is { } target)
@@ -158,6 +166,7 @@ public sealed class MetamodelDescriptor
         if (type == typeof(string) || !typeof(IEnumerable).IsAssignableFrom(type))
             return null;
 
+        // A collection interface can name its own type as the element type; stop on cycles in the active chain.
         ancestors ??= [];
         if (!ancestors.Add(type))
             return null;
@@ -192,18 +201,21 @@ public sealed class MetamodelDescriptor
         }
     }
 
+    /// <summary>Closes a generic item reader once per collection shape for reuse across model instances.</summary>
     private static Func<object, IEnumerable<(ReferenceItem Item, object? Value)>> CreateItemReader(string method, Type[] arguments) =>
         typeof(MetamodelDescriptor)
             .GetMethod(method, BindingFlags.NonPublic | BindingFlags.Static)!
             .MakeGenericMethod(arguments)
             .CreateDelegate<Func<object, IEnumerable<(ReferenceItem, object?)>>>();
 
+    /// <summary>Uses dictionary keys as reference positions and returns values as potential references.</summary>
     private static IEnumerable<(ReferenceItem, object?)> ReadMap<TKey, TValue>(object value)
     {
         foreach (var (key, item) in (IEnumerable<KeyValuePair<TKey, TValue>>)value)
             yield return (new(null, key), item);
     }
 
+    /// <summary>Uses enumeration order to assign zero-based positions to sequence items.</summary>
     private static IEnumerable<(ReferenceItem, object?)> ReadSequence<T>(object value)
     {
         var index = 0;
@@ -222,6 +234,7 @@ public sealed class MetamodelDescriptor
     internal static Type? GetReferenceTarget(Type type) =>
         type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ModelReference<>) ? type.GenericTypeArguments[0] : null;
 
+    /// <summary>Recognises scalars and reference wrappers that must never be traversed as contained models.</summary>
     private static bool IsNonModel(Type type) =>
         type.IsValueType || type == typeof(string) || type == typeof(Uri) || type == typeof(Version) || typeof(IModelReference).IsAssignableFrom(type);
 }

@@ -3,6 +3,7 @@ namespace Modelwright.Core;
 /// <summary>A workspace scope, compared by identity. A scope can be anonymous.</summary>
 public sealed class ModelScope
 {
+    /// <summary>Creates an empty scope and keeps the root identity used to check workspace membership.</summary>
     internal ModelScope(ModelScope? parent, object? owner, string? name)
     {
         Parent = parent;

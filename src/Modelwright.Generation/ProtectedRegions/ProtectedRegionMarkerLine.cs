@@ -4,6 +4,11 @@ internal readonly record struct ProtectedRegionMarkerLine(ProtectedRegionStyle S
 {
     private const string HorizontalWhitespace = " \t";
 
+    /// <summary>Distinguishes ordinary comments from reserved marker lines, which may be valid or malformed.</summary>
+    /// <param name="line">One source line without its line ending.</param>
+    /// <param name="valid">Whether the reserved line parses as a complete marker.</param>
+    /// <param name="marker">The parsed marker, with ranges relative to the original line, when valid.</param>
+    /// <returns>True for marker-shaped lines, even when malformed.</returns>
     public static bool IsReserved(ReadOnlySpan<char> line, out bool valid, out ProtectedRegionMarkerLine marker)
     {
         var originalLength = line.Length;
@@ -17,6 +22,7 @@ internal readonly record struct ProtectedRegionMarkerLine(ProtectedRegionStyle S
         }
 
         var payload = line.TrimStart(HorizontalWhitespace);
+        // Maintain the payload offset so attribute ranges can refer back to the original line.
         var offset = originalLength - payload.Length;
         payload = payload.TrimEnd(HorizontalWhitespace);
         var completeComment = TryReadSuffix(ref payload, style);
@@ -32,6 +38,7 @@ internal readonly record struct ProtectedRegionMarkerLine(ProtectedRegionStyle S
             return false;
         }
 
+        // After recognizing the exact reserved name, report malformed syntax rather than ignoring the line as a comment.
         if (!completeComment || !TryReadAttribute(payload, ref rest, "id", out var id) || !ProtectedRegionMarkers.IsValidId(payload[id]))
         {
             return true;
@@ -66,6 +73,7 @@ internal readonly record struct ProtectedRegionMarkerLine(ProtectedRegionStyle S
         return true;
     }
 
+    /// <summary>Recognizes a supported comment opener and consumes it from the start of the line.</summary>
     private static bool TryReadPrefix(ref ReadOnlySpan<char> line, out ProtectedRegionStyle style)
     {
         if (Consume(ref line, "//"))
@@ -96,6 +104,7 @@ internal readonly record struct ProtectedRegionMarkerLine(ProtectedRegionStyle S
         return Consume(ref line, "/*");
     }
 
+    /// <summary>Removes the required closing comment delimiter for a delimited style.</summary>
     private static bool TryReadSuffix(ref ReadOnlySpan<char> payload, ProtectedRegionStyle style)
     {
         if (style is ProtectedRegionStyle.Line or ProtectedRegionStyle.Hash)
@@ -125,6 +134,7 @@ internal readonly record struct ProtectedRegionMarkerLine(ProtectedRegionStyle S
         return true;
     }
 
+    /// <summary>Consumes the expected quoted attribute and returns its value range within the payload.</summary>
     private static bool TryReadAttribute(ReadOnlySpan<char> payload, ref ReadOnlySpan<char> rest, string name, out Range value)
     {
         value = default;
@@ -152,12 +162,14 @@ internal readonly record struct ProtectedRegionMarkerLine(ProtectedRegionStyle S
             return false;
         }
 
+        // The cursor is a suffix of the payload, so its current length gives the value's start offset.
         var start = payload.Length - trimmed.Length;
         value = start..(start + quote);
         rest = trimmed[(quote + 1)..];
         return true;
     }
 
+    /// <summary>Advances the parser cursor only when the next characters match the given prefix exactly.</summary>
     private static bool Consume(ref ReadOnlySpan<char> text, ReadOnlySpan<char> prefix)
     {
         if (!text.StartsWith(prefix, StringComparison.Ordinal))
@@ -169,5 +181,6 @@ internal readonly record struct ProtectedRegionMarkerLine(ProtectedRegionStyle S
         return true;
     }
 
+    /// <summary>Translates a payload-relative range to the original line's coordinates.</summary>
     private static Range Shift(Range range, int offset) => (offset + range.Start.Value)..(offset + range.End.Value);
 }

@@ -6,17 +6,24 @@ namespace Modelwright.Cli;
 internal static class RootConfiguration
 {
     internal const string FileName = ".modelwright.json";
-    internal const string LineEndingValues = "lf, crlf, or auto";
+    private const string Auto = "auto";
+    private const string Lf = "lf";
+    private const string CrLf = "crlf";
 
+    internal const string LineEndingValues = $"{Lf}, {CrLf}, or {Auto}";
+    internal const string LineEndingHelpValues = $"{Auto}, {Lf}, or {CrLf}";
+
+    /// <summary>Maps an exact configuration or command-line spelling to a line-ending mode, or returns null for an unknown value.</summary>
     internal static GenerationLineEnding? ParseLineEnding(string? value) =>
         value switch
         {
-            "auto" => GenerationLineEnding.Auto,
-            "lf" => GenerationLineEnding.Lf,
-            "crlf" => GenerationLineEnding.CrLf,
+            Auto => GenerationLineEnding.Auto,
+            Lf => GenerationLineEnding.Lf,
+            CrLf => GenerationLineEnding.CrLf,
             _ => null,
         };
 
+    /// <summary>Reads the root's configured line ending, using automatic detection when the file or setting is absent.</summary>
     internal static GenerationLineEnding ReadLineEnding(string root)
     {
         var path = Path.Combine(root, FileName);
@@ -28,6 +35,7 @@ internal static class RootConfiguration
                 throw InvalidConfiguration(path, "Expected a JSON object.");
 
             GenerationLineEnding? lineEnding = null;
+            // Enumerate instead of looking up the property so duplicates and unknown keys can be rejected.
             foreach (var property in document.RootElement.EnumerateObject())
             {
                 if (!property.NameEquals("lineEnding"))
@@ -60,6 +68,7 @@ internal static class RootConfiguration
         }
     }
 
+    /// <summary>Attaches the configuration path to a syntax or value error reported to the caller.</summary>
     private static InvalidOperationException InvalidConfiguration(string path, string message, Exception? innerException = null) =>
         new($"Invalid root configuration '{path}': {message}", innerException);
 }

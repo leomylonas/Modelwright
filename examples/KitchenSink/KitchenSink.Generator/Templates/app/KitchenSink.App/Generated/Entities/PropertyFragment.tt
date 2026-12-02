@@ -1,0 +1,5 @@
+<#@ template language="C#" #>
+<#@ import namespace="KitchenSink.Generator.Shared" #>
+<#@ import namespace="Modelwright.Core" #>
+<# Write(new DocCommentFragment(Property.Description).TransformText()); #>
+public <#= Property.EntityType() #> <#= CaseConversion.ToPascalCase(Property.Name) #> { get; set; }<#= Property.Initializer() #>

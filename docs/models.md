@@ -35,22 +35,39 @@ Register each root type with a repository-relative pattern, a schema path and a 
             .RegisterModel<Enumeration>("models/enums/*.yaml", "schemas/enumeration.schema.json")
 ```
 
-Two registrations may not share a root type, and one document may not match two patterns unless a document provider selects the type (`YAML003`). Models that do not come from files, such as built-in types, are added programmatically; the factory's type needs no `RegisterModel` call first:
+Two registrations may not share a root type, and one document may not match two patterns unless a document provider selects the type (`YAML003`). Models that do not come from files, such as built-in types, are added programmatically; the factory's type needs no `RegisterModel` call first.
+
+Embedders can bypass files: `YamlWorkspaceBuilder.Build(sourceIdentity, text)` and `Build(IModelDocumentProvider)` load text the caller supplies (unsaved buffers included), and `BuildFromDirectory(root)` discovers files by pattern.
+
+### Primitive defaults
+
+`ModelDataTypes.AddDefaultModelDataTypes<T>` is an opt-in workspace extension from `Modelwright.Generation`. It registers language-neutral identifiers as programmatic roots. Your factory receives only the identifier and must return a fresh root of the metamodel type your references expect. The workspace calls it once per identifier on each build and stores no target language mappings.
 
 <!-- example: examples/KitchenSink/KitchenSink.Generator/KitchenSinkGenerator.cs -->
 ```csharp
-            workspace.AddProgrammaticModel(() =>
-                new PrimitiveType
-                {
-                    Name = name,
-                    CSharpType = csharp,
-                    IsValueType = isValueType,
-                    TypeScriptType = typeScript,
-                }
-            );
+        builder.Yaml.Workspace.AddDefaultModelDataTypes(name => new PrimitiveType { Name = name });
 ```
 
-Embedders can bypass files: `YamlWorkspaceBuilder.Build(sourceIdentity, text)` and `Build(IModelDocumentProvider)` load text the caller supplies (unsaved buffers included), and `BuildFromDirectory(root)` discovers files by pattern.
+The identifiers are case-sensitive and are available as named constants on `ModelDataTypes`. `ModelDataTypes.ToCSharp(name)` returns the C# spelling and the CLR `Type`; `ModelDataTypes.ToTypeScript(name)` returns the TypeScript spelling. Neither helper requires a workspace or registers anything.
+
+| Model identifier | C# spelling | TypeScript spelling |
+|---|---|---|
+| `string` | `string` | `string` |
+| `int` | `int` | `number` |
+| `long` | `long` | `number` |
+| `decimal` | `decimal` | `number` |
+| `bool` | `bool` | `boolean` |
+| `date` | `DateOnly` | `Date` |
+| `datetime` | `DateTime` | `Date` |
+| `guid` | `Guid` | `string` |
+
+Use the model identifiers from the table in YAML, not target spellings like `number` or `boolean`.
+
+The C# spellings `DateOnly`, `DateTime`, and `Guid` assume `System` is in scope. TypeScript's `number` is a floating-point type: it cannot represent every 64-bit integer exactly or preserve decimal precision. If exact representation is required, choose a different spelling and a matching value representation in your transformation.
+
+The model `date` means a calendar date with no time; `datetime` includes a time of day without specifying a time zone. Both TypeScript mappings name JavaScript `Date` objects. A `Date` represents an instant, so the consumer must decide how to interpret a calendar date or a date and time as an instant. The helpers return type spellings only; they do not parse strings or convert any values. The kitchen sink's TypeScript transformation explicitly uses `string` for dates and date/times because its web client consumes JSON strings.
+
+For custom identifiers, register your own roots with `AddProgrammaticModel` and handle their spellings in your transformation. The helpers throw `NotSupportedException` for identifiers outside the table rather than passing them through as target code. Ordinary workspace reference rules, including duplicate-identifier diagnostics, still apply.
 
 ## YAML serialisation limits
 
@@ -60,7 +77,7 @@ The loader rejects duplicate and unknown keys, missing required members, and val
 
 `YamlModelSerializer.Serialize(model)` writes a model back as YAML. Output is *semantic*: it reloads to the same values, but comments, anchors, ordering and layout of any earlier text are not preserved. This is independent of generation.
 
-A document is a root mapping of the registered type, with a modeline for editor feedback:
+A document is a root mapping of the registered type. Put the YAML language server modeline on the first line and resolve the schema path relative to the YAML file, not the workspace root. The modeline is a comment; the loader ignores it.
 
 <!-- example: examples/KitchenSink/models/entities/crm/Customer.yaml -->
 ```yaml
@@ -133,7 +150,6 @@ Validators are typed rules over the loaded graph. Implement `IModelValidator<T>`
 <!-- example: examples/KitchenSink/KitchenSink.Generator/KitchenSinkGenerator.cs -->
 ```csharp
         builder.Services.AddSingleton<CSharpNaming>();
-        RegisterBuiltInTypes(builder.Yaml.Workspace);
         return builder.AddFormatters(formatting ?? FormattingOptions.FromEnvironment());
 ```
 
@@ -147,8 +163,10 @@ public sealed partial class EntityValidator(CSharpNaming naming) : IModelValidat
     public void Validate(Entity entity, ValidationContext context)
     {
         if (!naming.IsPascal(entity.Name))
-            context.Error(entity, "KSK001", $"Entity name '{entity.Name}' must be a PascalCase C# identifier.");
+            context.Error(entity, "KSK001", $"Entity name '{entity.Name}' must use ASCII PascalCase.");
 ```
+
+For strict whole-string checks in your own validators, `Modelwright.Core.NamingConventions` provides `IsAsciiPascalCase`, `IsAsciiCamelCase`, and `IsAsciiKebabCase`. These check naming conventions, not whether text is a valid identifier in a particular language.
 
 `context.Error`, `Warning` and `Info` take the offending element, so the diagnostic carries its file position. Codes are yours; use your own prefix (the example uses `KSK`). Only errors make a workspace invalid. A validator that throws is reported as `MOD008`.
 

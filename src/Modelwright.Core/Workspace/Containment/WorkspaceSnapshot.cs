@@ -5,6 +5,7 @@ public sealed class WorkspaceSnapshot
 {
     private readonly Dictionary<object, Node> nodes = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>Indexes containment in depth-first order, then resolves references against the completed model tree.</summary>
     internal WorkspaceSnapshot(
         IEnumerable<object> candidates,
         ReferenceConfiguration configuration,
@@ -21,6 +22,7 @@ public sealed class WorkspaceSnapshot
         // Document loaders can supply locations keyed by the same instances used for containment.
         SourceMap = sourceMap ?? WorkspaceSourceMap.Empty;
 
+        // Reserve every root first so an earlier root cannot claim a later root as a child.
         foreach (var candidate in candidates)
             if (nodes.TryAdd(candidate, new(null, candidate, Index: -1, End: 0)))
                 roots.Add(candidate);
@@ -38,6 +40,7 @@ public sealed class WorkspaceSnapshot
                         continue;
                     }
 
+                    // Closing a frame fixes the exclusive end of its contiguous subtree in Elements.
                     var node = nodes[frame.Element];
                     nodes[frame.Element] = node with { End = elements.Count };
                     pending.Pop().Children.Dispose();
@@ -56,7 +59,7 @@ public sealed class WorkspaceSnapshot
         Registry = new ModelRegistry(this, configuration, diagnostics);
         // Index and resolve what loaded, but missing/wrong-type targets may be in a failed document.
         if (documents?.Exists(static document => document.Root is null) == true)
-            diagnostics.RemoveAll(diagnostic => diagnostic.Code is "MOD001" or "MOD003");
+            diagnostics.RemoveAll(static diagnostic => diagnostic.Code is ModelDiagnostics.UnresolvedReferenceCode or ModelDiagnostics.WrongReferenceTypeCode);
         if (documentDiagnostics is not null)
             diagnostics.AddRange(documentDiagnostics);
         Diagnostics = Diagnostic.Sorted(diagnostics);
@@ -72,20 +75,15 @@ public sealed class WorkspaceSnapshot
 
             if (existing is { Index: >= 0, End: 0 })
             {
-                Report($"Containment cycle detected: '{parent.GetType()}' contains its ancestor '{element.GetType()}'.");
+                diagnostics.Add(ModelDiagnostics.ContainmentCycle(parent.GetType(), element.GetType(), GetLocation()));
             }
             else if (!ReferenceEquals(parent, existing.Parent))
             {
-                var firstOwner = existing.Parent is null ? "a workspace root" : $"already contained by '{existing.Parent.GetType()}'";
-                Report($"Element '{element.GetType()}' cannot be contained by '{parent.GetType()}': it is {firstOwner}.");
+                diagnostics.Add(ModelDiagnostics.MultipleContainers(element.GetType(), parent.GetType(), existing.Parent?.GetType(), GetLocation()));
             }
 
             // The offending element's location, otherwise its container's.
-            void Report(string message)
-            {
-                var location = SourceMap.GetLocation(element) ?? SourceMap.GetLocation(parent);
-                diagnostics.Add(new("MOD004", DiagnosticSeverity.Error, message, location?.Range, location?.Path, location?.SemanticPath));
-            }
+            SourceLocation? GetLocation() => SourceMap.GetLocation(element) ?? SourceMap.GetLocation(parent);
         }
 
         void Enter(object element, object? parent, object root)
@@ -117,12 +115,14 @@ public sealed class WorkspaceSnapshot
     /// <summary>Whether the workspace has no error diagnostics.</summary>
     public bool IsValid { get; private set; }
 
+    /// <summary>Merges semantic validation diagnostics with construction diagnostics without clearing existing errors.</summary>
     internal void IncludeValidationDiagnostics(List<Diagnostic> diagnostics)
     {
         Diagnostics = Diagnostic.Sorted(Diagnostics.Concat(diagnostics));
         IsValid = IsValid && !diagnostics.Exists(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
     }
 
+    /// <summary>Returns the preorder offset of an element known to belong to the snapshot.</summary>
     internal int GetElementIndex(object element) => nodes[element].Index;
 
     /// <summary>Gets root models assignable to <typeparamref name="T"/>.</summary>
@@ -143,6 +143,7 @@ public sealed class WorkspaceSnapshot
         if (!nodes.TryGetValue(element, out var node))
             yield break;
 
+        // Jump past each child's descendants instead of visiting them to find the next sibling.
         for (var i = node.Index + 1; i < node.End; i = nodes[Elements[i]].End)
             yield return Elements[i];
     }

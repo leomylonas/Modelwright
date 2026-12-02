@@ -110,7 +110,7 @@ public sealed class ModelTests
     }
 
     [Fact]
-    public void Validators_reject_names_that_are_not_valid_csharp_identifiers()
+    public void Validators_reject_names_that_do_not_follow_the_example_naming_conventions()
     {
         using var copy = new ExampleCopy();
         copy.Write("models/enums/OrderStatus.yaml", copy.Read("models/enums/OrderStatus.yaml").Replace("name: OrderStatus", "name: Order Status"));

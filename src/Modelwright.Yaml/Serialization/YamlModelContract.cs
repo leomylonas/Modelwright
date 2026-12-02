@@ -17,6 +17,7 @@ internal static class YamlModelContract
 
     internal static JsonSerializerOptions Options { get; } = CreateOptions();
 
+    /// <summary>Freezes the shared JSON contract used for YAML parsing, serialization and schema export.</summary>
     private static JsonSerializerOptions CreateOptions()
     {
         var options = new JsonSerializerOptions
@@ -32,6 +33,7 @@ internal static class YamlModelContract
         return options;
     }
 
+    /// <summary>Looks up a serialized member's CLR type and nullability without resolving by CLR property name.</summary>
     internal static Member GetMember(JsonTypeInfo contract, string key) =>
         Members
             .GetOrAdd(contract.Type, _ =>
@@ -48,9 +50,11 @@ internal static class YamlModelContract
             })
             .GetValueOrDefault(key);
 
+    /// <summary>Gets nullability for an array item, a sequence item or a dictionary value.</summary>
     internal static NullabilityInfo? GetItemNullability(NullabilityInfo? nullability) =>
         nullability?.ElementType ?? (nullability?.GenericTypeArguments.Length > 0 ? nullability.GenericTypeArguments[^1] : null);
 
+    /// <summary>Tests exact enum spelling when the converter publishes a finite list of names.</summary>
     internal static bool MatchesEnumSpelling(Type type, string name) =>
         Enums
             .GetOrAdd(type, static type =>
@@ -66,6 +70,7 @@ internal static class YamlModelContract
             .Names?.Contains(name)
         ?? true;
 
+    /// <summary>Returns a cached key reader matching the JSON contract so source locations can use CLR dictionary keys.</summary>
     internal static Func<string, object> GetDictionaryKeyReader(Type type) =>
         DictionaryKeys.GetOrAdd(type, static type =>
             type == typeof(string)
@@ -76,8 +81,10 @@ internal static class YamlModelContract
                     .CreateDelegate<Func<string, object>>()
         );
 
+    /// <summary>Interprets a serialized mapping key using the same converter that populates the model dictionary.</summary>
     private static object ReadDictionaryKey<TKey>(string name)
     {
+        // Present the escaped key as a property-name token so converters handle it as a key, not a string value.
         var encoded = JsonEncodedText.Encode(name).EncodedUtf8Bytes;
         var length = encoded.Length + 6;
         Span<byte> json = length <= 256 ? stackalloc byte[length] : new byte[length];
@@ -91,6 +98,7 @@ internal static class YamlModelContract
         return converter.ReadAsPropertyName(ref reader, typeof(TKey), Options)!;
     }
 
+    /// <summary>Limits the JSON object contract to model properties and disallows unmapped members.</summary>
     private static void RestrictModelProperties(JsonTypeInfo contract)
     {
         if (contract.Kind != JsonTypeInfoKind.Object)
@@ -118,8 +126,10 @@ internal static class YamlModelContract
 
     private sealed class ModelReferenceConverterFactory : JsonConverterFactory
     {
+        /// <summary>Handles only model reference wrappers, not arbitrary types that have an identifier.</summary>
         public override bool CanConvert(Type typeToConvert) => MetamodelDescriptor.GetReferenceTarget(typeToConvert) is not null;
 
+        /// <summary>Creates a converter closed over the target CLR type of the reference.</summary>
         public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options) =>
             (JsonConverter)Activator.CreateInstance(typeof(ModelReferenceConverter<>).MakeGenericType(typeToConvert.GenericTypeArguments))!;
     }
@@ -127,13 +137,15 @@ internal static class YamlModelContract
     private sealed class ModelReferenceConverter<T> : JsonConverter<ModelReference<T>>
         where T : class
     {
+        /// <summary>Creates an unresolved reference from a nonblank identifier token.</summary>
         public override ModelReference<T> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {
             if (reader.TokenType != JsonTokenType.String || reader.GetString() is not { } identifier || string.IsNullOrWhiteSpace(identifier))
-                throw new JsonException("A model reference must be a nonempty string identifier.");
+                throw new JsonException(YamlDiagnostics.InvalidReferenceIdentifier);
             return new(identifier);
         }
 
+        /// <summary>Serializes the identifier alone, even after the reference has been resolved.</summary>
         public override void Write(Utf8JsonWriter writer, ModelReference<T> value, JsonSerializerOptions options) => writer.WriteStringValue(value.Identifier);
     }
 }
