@@ -13,7 +13,7 @@ A metamodel is plain C# (classes or records, no base class). Four attributes fro
 
 Containment is what the workspace treats as ownership: parents, the element order and scopes. By default every serialisable property holding model objects (or a collection of them) is containment, and references and scalar values never are. A property can be a *domain relationship* that the model calls "composition" or "contains" without being actual containment; mark it `[ModelContainment(false)]`, or call `SetContainment<T>(nameof(T.Member), false)` on the workspace builder for a type you do not own. A workspace override beats the attribute, which beats the default. Only properties that can hold model objects qualify; marking a reference or scalar as containment throws. Containment never changes YAML or schemas: a non-contained property is still read, written and exported, but its objects are not elements of the snapshot, have no parent, and are not indexed unless they are also contained elsewhere.
 
-A member of type `ModelReference<T>` is written in YAML as a plain identifier string and resolved after loading. Nested objects and collections are *contained*: an element can have one parent, and cycles are errors (`MOD004`). The kitchen-sink `Entity` opens a scope and names itself by `Name`:
+A member of type `ModelReference<T>` is written in YAML as a plain identifier string and resolved after loading. Nested objects and collections are *contained*: an element can have one parent, and cycles are errors (`MOD004`). The kitchen-sink `Entity` opens a scope. Its identifier, `Name`, is declared with `[ModelIdentifier]` on the `DataType` base class; members inherited from a base class are part of the model like any other:
 
 <!-- example: examples/KitchenSink/KitchenSink.Generator/Metamodel/Entity.cs -->
 ```csharp
@@ -21,8 +21,7 @@ A member of type `ModelReference<T>` is written in YAML as a plain identifier st
 [Description("A domain entity, generated as a partial C# class with a DTO.")]
 public sealed class Entity : DataType
 {
-    /// <inheritdoc />
-    [ModelIdentifier]
+    /// <summary>An optional stable key that identifies this entity's web outputs across renames.</summary>
 ```
 
 ## Registration
