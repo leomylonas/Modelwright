@@ -1,0 +1,26 @@
+using System.Diagnostics.CodeAnalysis;
+
+namespace Modelwright.Core;
+
+/// <summary>A named link to a model that is not contained by the link's owner.</summary>
+/// <param name="identifier">The model identifier to resolve.</param>
+public sealed class ModelReference<T>(string identifier) where T : class
+{
+    private T? target;
+
+    /// <summary>The model identifier used for resolution.</summary>
+    public string Identifier { get; } = identifier;
+    /// <summary>Whether the reference has a target.</summary>
+    public bool IsResolved => target is not null;
+    /// <summary>The target, or an exception if the reference is unresolved.</summary>
+    public T Value => target ?? throw new InvalidOperationException($"Model reference '{Identifier}' is unresolved.");
+
+    /// <summary>Tries to get the resolved target without throwing.</summary>
+    public bool TryGetValue([NotNullWhen(true)] out T? value)
+    {
+        value = target;
+        return value is not null;
+    }
+
+    internal void Bind(T value) => target = value;
+}
