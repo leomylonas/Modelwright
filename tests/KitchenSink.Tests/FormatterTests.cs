@@ -149,7 +149,7 @@ public sealed class FormatterTests
         Assert.Contains($"create {customerPage}", first.Out);
         Assert.DoesNotContain(orderPage, first.Out);
         Assert.Equal(edited, copy.Read(orderPage));
-        Assert.Contains("0 created, 0 updated, 0 moved, 27 unchanged), 0 schemas changed, manifest unchanged, 0 stale deleted", second.Out);
+        Assert.Contains("27 outputs (0 created, 0 updated, 0 moved, 27 unchanged), 0 schemas changed, manifest unchanged, 0 deleted", second.Out);
         Assert.Contains("      <h1>Customer</h1>\n", copy.Read(customerPage));
         Assert.Equal(0, Run(copy, options, "check").Code);
         Assert.Equal(0, copy.Run("validate", "files").Code);
@@ -182,7 +182,7 @@ public sealed class FormatterTests
 
         Assert.Equal(0, generate.Code);
         Assert.Equal(0, again.Code);
-        Assert.Contains("0 created, 0 updated, 0 moved, 27 unchanged), 0 schemas changed, manifest unchanged, 0 stale deleted", again.Out);
+        Assert.Contains("27 outputs (0 created, 0 updated, 0 moved, 27 unchanged), 0 schemas changed, manifest unchanged, 0 deleted", again.Out);
         Assert.Equal(0, Run(copy, options, "check").Code);
         Assert.Equal(0, Run(copy, options, "validate", "files").Code);
         TypeScriptCheck.AssertPasses(copy);

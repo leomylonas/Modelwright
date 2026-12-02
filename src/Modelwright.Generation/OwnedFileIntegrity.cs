@@ -19,7 +19,7 @@ internal static class OwnedFileIntegrity
         }
 
         string hash;
-        if (entry.Mode == GenerationManifest.PreserveRegionsMode)
+        if (entry.Mode == ManifestMode.PreserveRegions)
         {
             var parsed = ProtectedRegionParser.Parse(text, entry.Path);
             if (parsed.Diagnostics.Count != 0)
@@ -30,7 +30,7 @@ internal static class OwnedFileIntegrity
         else
         {
             hash = text.Contains('\r') ? GenerationManifest.HashText(text) : GenerationManifest.Hash(content);
-            if (hash != entry.StructuralHash && entry.Mode != GenerationManifest.SchemaMode && ProtectedRegionParser.Parse(text, entry.Path).Diagnostics is [var error, ..])
+            if (hash != entry.StructuralHash && entry.Mode != ManifestMode.Schema && ProtectedRegionParser.Parse(text, entry.Path).Diagnostics is [var error, ..])
                 return error with { Transformation = entry.Transformation };
         }
 

@@ -21,14 +21,26 @@ internal sealed class WorkspaceValidators
         registrations.Add(ValidateWorkspace<TValidator>);
     }
 
-    internal void Run(WorkspaceSnapshot workspace, IServiceCollection services, CancellationToken cancellationToken)
+    internal void Run(WorkspaceSnapshot workspace, IServiceCollection services, CancellationToken cancellationToken,
+        IServiceProvider? scopedServices)
     {
         if (registrations.Count == 0)
             return;
 
+        if (scopedServices is not null)
+        {
+            RunInScope(workspace, scopedServices, cancellationToken);
+            return;
+        }
+
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         using var scope = provider.CreateScope();
-        var context = new ValidationContext(workspace, scope.ServiceProvider, cancellationToken);
+        RunInScope(workspace, scope.ServiceProvider, cancellationToken);
+    }
+
+    private void RunInScope(WorkspaceSnapshot workspace, IServiceProvider services, CancellationToken cancellationToken)
+    {
+        var context = new ValidationContext(workspace, services, cancellationToken);
         foreach (var validate in registrations)
         {
             cancellationToken.ThrowIfCancellationRequested();

@@ -162,6 +162,9 @@ public sealed class GenerationEngineTests : IDisposable
     [InlineData("""{"version":1,"version":1,"entries":[]}""")]
     [InlineData("""{"version":1,"entries":[{"path":"owned.txt","mode":"overwrite","transformation":"models","structuralHash":"sha256:todo"}]}""")]
     [InlineData("""{"version":1,"entries":[{"path":"out\\owned.txt","mode":"overwrite","transformation":"models","structuralHash":"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}]}""")]
+    [InlineData("""{"version":1,"entries":[{"path":"../outside.txt","mode":"overwrite","transformation":"models","structuralHash":"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}]}""")]
+    [InlineData("""{"version":1,"entries":[{"path":"owned.txt","mode":"Overwrite","transformation":"models","structuralHash":"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}]}""")]
+    [InlineData("""{"version":1,"entries":[{"path":"owned.txt","mode":0,"transformation":"models","structuralHash":"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}]}""")]
     public void InvalidManifestsAreNotTreatedAsMissing(string manifest)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Absolute(Manifest))!);

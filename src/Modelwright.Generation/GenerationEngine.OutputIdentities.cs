@@ -33,7 +33,7 @@ public sealed partial class GenerationEngine
             if (atDestination is null)
                 return null;
 
-            if (atDestination.Entry.Mode == GenerationManifest.SchemaMode)
+            if (atDestination.Entry.Mode == ManifestMode.Schema)
                 return Conflict("The destination is owned as a derived schema.");
             if (atDestination.Path.RelativePath != path)
                 return Conflict($"The destination aliases prior owned path '{atDestination.Path.RelativePath}'.");

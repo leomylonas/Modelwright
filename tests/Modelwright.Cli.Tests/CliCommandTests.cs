@@ -53,7 +53,7 @@ public sealed class CliCommandTests : IDisposable
             .ToDictionary(path => Path.GetRelativePath(root, path), path => (File.ReadAllText(path), File.GetLastWriteTimeUtc(path)));
 
     [Fact]
-    public void Generate_applies_changed_artefacts_only_and_summarises_without_generated_code()
+    public void Generate_applies_changed_outputs_only_and_summarises_without_generated_code()
     {
         var root = Repo();
 
@@ -63,7 +63,7 @@ public sealed class CliCommandTests : IDisposable
         Assert.Contains("out/Hobbit.txt", first.Out);
         Assert.Contains(Manifest, first.Out);
         Assert.Contains("1 documents, 2 models", first.Out);
-        Assert.Contains("2 artefacts (2 created, 0 updated, 0 moved, 0 unchanged), 1 schemas changed, manifest created, 0 stale deleted", first.Out);
+        Assert.Contains("2 outputs (2 created, 0 updated, 0 moved, 0 unchanged), 1 schemas changed, manifest created, 0 deleted", first.Out);
         Assert.DoesNotContain(Secret, first.Out + first.Err);
         Assert.StartsWith(Secret, File.ReadAllText(Path.Combine(root, "out/Hobbit.txt")));
         Assert.True(File.Exists(Path.Combine(root, "schemas/shelf.schema.json")));
@@ -76,12 +76,12 @@ public sealed class CliCommandTests : IDisposable
         Assert.Equal(0, second.Code);
         Assert.DoesNotContain("out/Hobbit.txt", second.Out);
         Assert.Contains("0 created, 0 updated", second.Out);
-        Assert.Contains("2 artefacts (0 created, 0 updated, 0 moved, 2 unchanged), 0 schemas changed, manifest unchanged, 0 stale deleted", second.Out);
+        Assert.Contains("2 outputs (0 created, 0 updated, 0 moved, 2 unchanged), 0 schemas changed, manifest unchanged, 0 deleted", second.Out);
         Assert.All(Snapshot(root), pair => Assert.Equal(old, pair.Value.Time));
     }
 
     [Fact]
-    public void Summary_counts_emitted_artefacts_only_and_reports_stale_deletions_separately()
+    public void Summary_counts_emitted_outputs_only_and_reports_deletions_separately()
     {
         var root = Repo();
         Assert.Equal(0, Run(Builder(), "generate", "--root", root).Code);
@@ -89,7 +89,62 @@ public sealed class CliCommandTests : IDisposable
 
         var result = Run(Builder(), "generate", "--dry-run", "--root", root);
 
-        Assert.Contains("2 artefacts (2 created, 0 updated, 0 moved, 0 unchanged), 0 schemas changed, manifest updated, 2 stale deleted", result.Out);
+        Assert.Contains("2 outputs (2 created, 0 updated, 0 moved, 0 unchanged), 0 schemas changed, manifest updated, 2 deleted", result.Out);
+    }
+
+    [Fact]
+    public void Generate_shares_scoped_services_between_validation_and_rendering()
+    {
+        var root = Repo();
+        var builder = new CliBuilder().RegisterModel<Shelf>("models/*.yaml", "schemas/shelf.schema.json")
+            .AddValidator<Book, RememberBookValidator>()
+            .AddTransformation("catalogue", (_, output) =>
+            {
+                var book = output.Services!.GetRequiredService<ValidatedBook>();
+                output.Emit("catalogue.txt", book.Render);
+            });
+        builder.Services.AddScoped<ValidatedBook>();
+
+        var result = Run(builder, "generate", "--root", root);
+
+        Assert.Equal(0, result.Code);
+        Assert.Equal("Validated book: Hobbit", File.ReadAllText(Path.Combine(root, "catalogue.txt")));
+    }
+
+    [Fact]
+    public void Apply_failure_does_not_print_uncompleted_changes_as_success()
+    {
+        var root = Repo();
+        var builder = new CliBuilder()
+            .UsePaths(new(Manifest) { ProtectedPaths = ["output/.modelwright-*.tmp"] })
+            .AddTransformation("books", (_, output) => output.Emit("output/book.txt", "candidate"));
+
+        var result = Run(builder, "generate", "--root", root);
+
+        Assert.Equal(1, result.Code);
+        Assert.Contains("GEN011", result.Err);
+        Assert.Contains("protected input", result.Err);
+        Assert.Empty(result.Out);
+        Assert.False(File.Exists(Path.Combine(root, "output/book.txt")));
+        Assert.False(File.Exists(Path.Combine(root, Manifest)));
+    }
+
+    [Fact]
+    public void A_move_is_not_reported_as_a_stale_deletion()
+    {
+        var root = Repo();
+        var path = "old.txt";
+        var builder = new CliBuilder().AddTransformation("books", (_, output) => output.Emit(path, "book", stableId: "book"));
+        Assert.Equal(0, Run(builder, "generate", "--root", root).Code);
+        path = "new.txt";
+
+        var result = Run(builder, "generate", "--dry-run", "--root", root);
+
+        Assert.Equal(0, result.Code);
+        Assert.Contains("move old.txt -> new.txt", result.Out);
+        Assert.Contains("1 moved, 0 unchanged", result.Out);
+        Assert.Contains("1 deleted", result.Out);
+        Assert.DoesNotContain("stale", result.Out);
     }
 
     [Fact]
@@ -218,7 +273,7 @@ public sealed class CliCommandTests : IDisposable
     }
 
     [Fact]
-    public void Warnings_exit_zero_and_errors_exit_nonzero_with_counts()
+    public void Warnings_are_summarised_and_generate_errors_are_diagnostic_only()
     {
         var root = Repo();
         var builder = Builder().AddValidator<Book, WarningValidator>();
@@ -232,7 +287,10 @@ public sealed class CliCommandTests : IDisposable
         Assert.Equal(0, Run(builder, "validate", "--root", root).Code);
 
         File.WriteAllText(Path.Combine(root, "out/Hobbit.txt"), "edited");
-        Assert.Contains("1 errors", Run(builder, "generate", "--root", root).Out);
+        var failed = Run(builder, "generate", "--root", root);
+        Assert.Equal(1, failed.Code);
+        Assert.Contains("error GEN001", failed.Err);
+        Assert.Empty(failed.Out);
     }
 
     [Fact]
@@ -256,6 +314,25 @@ public sealed class CliCommandTests : IDisposable
         Assert.Equal(["schemas/shelf.schema.json"], ReadEntries(root));
     }
 
+    [Fact]
+    public void Schema_apply_failure_does_not_hide_completed_writes_behind_a_summary()
+    {
+        var root = Repo();
+        var builder = new CliBuilder()
+            .RegisterModel<Book>("books/*.yaml", "a/book.schema.json")
+            .RegisterModel<Shelf>("shelves/*.yaml", "b/shelf.schema.json")
+            .UsePaths(new(Manifest) { ProtectedPaths = ["b/.modelwright-*.tmp"] });
+
+        var result = Run(builder, "schema", "--root", root);
+
+        Assert.Equal(1, result.Code);
+        Assert.Contains("GEN011", result.Err);
+        Assert.Empty(result.Out);
+        Assert.True(File.Exists(Path.Combine(root, "a/book.schema.json")));
+        Assert.False(File.Exists(Path.Combine(root, "b/shelf.schema.json")));
+        Assert.False(File.Exists(Path.Combine(root, Manifest)));
+    }
+
     private static string[] ReadEntries(string root)
     {
         using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, Manifest)));
@@ -274,6 +351,25 @@ public sealed class CliCommandTests : IDisposable
         [ModelIdentifier]
         public required string Name { get; init; }
         public ModelReference<Book>? Next { get; init; }
+    }
+
+    private sealed class ValidatedBook : IDisposable
+    {
+        public string? Name { get; set; }
+        private bool disposed;
+
+        public string Render()
+        {
+            ObjectDisposedException.ThrowIf(disposed, this);
+            return $"Validated book: {Name}";
+        }
+
+        public void Dispose() => disposed = true;
+    }
+
+    private sealed class RememberBookValidator(ValidatedBook book) : IModelValidator<Book>
+    {
+        public void Validate(Book element, ValidationContext context) => book.Name = element.Name;
     }
 
     private sealed class CountingValidator(CliCommandTests tests) : IModelValidator<Book>

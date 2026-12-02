@@ -14,13 +14,11 @@ internal sealed record GenerationManifest([property: JsonRequired] int Version, 
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         AllowDuplicateProperties = false,
-        WriteIndented = true
+        WriteIndented = true,
+        Converters = { new ManifestModeConverter() }
     };
     private const int CurrentVersion = 1;
     private const string HashPrefix = "sha256:";
-    private const string OverwriteMode = "overwrite";
-    internal const string SchemaMode = "schema";
-    internal const string PreserveRegionsMode = "preserveRegions";
 
     internal static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
@@ -41,8 +39,8 @@ internal sealed record GenerationManifest([property: JsonRequired] int Version, 
             if (entry is null || entry.Path is null || string.IsNullOrWhiteSpace(entry.Transformation) ||
                 !IsHash(entry.StructuralHash) || (entry.Mode switch
                 {
-                    OverwriteMode or SchemaMode => entry.RegionBaselines is not null,
-                    PreserveRegionsMode => entry.RegionBaselines is null ||
+                    ManifestMode.Overwrite or ManifestMode.Schema => entry.RegionBaselines is not null,
+                    ManifestMode.PreserveRegions => entry.RegionBaselines is null ||
                         entry.RegionBaselines.Any(pair => !ProtectedRegionMarkers.IsValidId(pair.Key) || !IsHash(pair.Value)),
                     _ => true
                 }))
@@ -58,14 +56,14 @@ internal sealed record GenerationManifest([property: JsonRequired] int Version, 
         Utf8.GetBytes(JsonSerializer.Serialize(new GenerationManifest(CurrentVersion, entries.ToArray()), Json) + "\n");
 
     internal static ManifestEntry Overwrite(string path, GenerationEmission emission, byte[] content) =>
-        new(path, OverwriteMode, emission.Transformation, emission.Template, Hash(content), StableId: emission.StableId);
+        new(path, ManifestMode.Overwrite, emission.Transformation, emission.Template, Hash(content), StableId: emission.StableId);
 
     internal static ManifestEntry Schema(string path, byte[] content) =>
-        new(path, SchemaMode, SchemaMode, null, Hash(content));
+        new(path, ManifestMode.Schema, "schema", null, Hash(content));
 
     internal static ManifestEntry PreserveRegions(string path, GenerationEmission emission, string structuralHash,
         SortedDictionary<string, string> regionBaselines) =>
-        new(path, PreserveRegionsMode, emission.Transformation, emission.Template, structuralHash, regionBaselines, emission.StableId);
+        new(path, ManifestMode.PreserveRegions, emission.Transformation, emission.Template, structuralHash, regionBaselines, emission.StableId);
 
     internal static string Normalize(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
 
@@ -92,12 +90,46 @@ internal sealed record GenerationManifest([property: JsonRequired] int Version, 
 
 internal sealed record ManifestEntry(
     [property: JsonRequired] string Path,
-    [property: JsonRequired] string Mode,
+    [property: JsonRequired] ManifestMode Mode,
     [property: JsonRequired] string Transformation,
     string? Template,
     [property: JsonRequired] string StructuralHash,
     IReadOnlyDictionary<string, string>? RegionBaselines = null,
     string? StableId = null);
+
+internal enum ManifestMode
+{
+    Overwrite,
+    PreserveRegions,
+    Schema
+}
+
+internal sealed class ManifestModeConverter : JsonConverter<ManifestMode>
+{
+    public override ManifestMode Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.String)
+        {
+            if (reader.ValueTextEquals("overwrite"u8))
+                return ManifestMode.Overwrite;
+            if (reader.ValueTextEquals("preserveRegions"u8))
+                return ManifestMode.PreserveRegions;
+            if (reader.ValueTextEquals("schema"u8))
+                return ManifestMode.Schema;
+        }
+
+        throw new JsonException("Invalid manifest entry mode.");
+    }
+
+    public override void Write(Utf8JsonWriter writer, ManifestMode value, JsonSerializerOptions options) =>
+        writer.WriteStringValue(value switch
+        {
+            ManifestMode.Overwrite => "overwrite",
+            ManifestMode.PreserveRegions => "preserveRegions",
+            ManifestMode.Schema => "schema",
+            _ => throw new JsonException("Invalid manifest entry mode.")
+        });
+}
 
 internal sealed class DuplicateStableOutputIdException(string stableId) : JsonException($"Duplicate stable output ID '{stableId}'.")
 {

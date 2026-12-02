@@ -27,6 +27,9 @@ public sealed class StableOutputIdentityTests : IDisposable
         Assert.True(plan.IsValid);
         Assert.Equal(new GenerationChange(NewPath, GenerationChangeKind.Move) { PreviousPath = OldPath }, plan.Changes[0]);
         Assert.Contains(new GenerationChange(OldPath, GenerationChangeKind.Delete), plan.Changes);
+        var deletion = Assert.Single(plan.Check(), diagnostic => diagnostic.Path == OldPath);
+        Assert.Contains("would be deleted", deletion.Message);
+        Assert.DoesNotContain("stale", deletion.Message);
         Assert.Equal(custom, File.ReadAllText(Absolute(OldPath)));
         Assert.False(File.Exists(Absolute(NewPath)));
         Assert.Equal(manifestBefore, File.ReadAllText(Absolute(Manifest)));

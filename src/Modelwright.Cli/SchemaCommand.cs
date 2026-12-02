@@ -14,14 +14,22 @@ internal static class SchemaCommand
         var plan = context.Generation.CreateEngine(context.Yaml, context.Options, context.Root).PlanSchemas(context.Root, context.CancellationToken);
         var diagnostics = plan.Apply(context.CancellationToken);
         var (errors, _) = DiagnosticFormat.Write(diagnostics, error);
+        if (errors != 0)
+            return CliHost.Failure;
 
         // A schema plan holds only schemas and then the manifest.
-        var schemas = plan.Changes.Take(Math.Max(plan.Changes.Count - 1, 0)).ToArray();
-        var written = errors == 0 ? schemas.Count(change => change.Kind != GenerationChangeKind.Unchanged) : 0;
-        if (errors == 0)
-            foreach (var change in schemas.Where(change => change.Kind != GenerationChangeKind.Unchanged))
-                output.WriteLine($"  {GenerateCommand.Describe(change)}");
-        output.WriteLine($"schema: {schemas.Length} schemas, {written} written, {schemas.Length - written} unchanged, {errors} errors");
-        return errors == 0 ? CliHost.Success : CliHost.Failure;
+        var changes = plan.Changes;
+        var schemaCount = changes.Count - 1;
+        var written = 0;
+        for (var index = 0; index < schemaCount; index++)
+        {
+            var change = changes[index];
+            if (change.Kind == GenerationChangeKind.Unchanged)
+                continue;
+            output.WriteLine($"  {GenerateCommand.Describe(change)}");
+            written++;
+        }
+        output.WriteLine($"schema: {schemaCount} schemas, {written} written, {schemaCount - written} unchanged, 0 errors");
+        return CliHost.Success;
     }
 }

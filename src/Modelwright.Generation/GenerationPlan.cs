@@ -43,7 +43,7 @@ public sealed class GenerationPlan
 
     /// <summary>Planned changes, with the manifest last.</summary>
     public IReadOnlyList<GenerationChange> Changes { get; }
-    /// <summary>Counts of the changes by what they affect: emitted artefacts, schemas, the manifest and deletions.</summary>
+    /// <summary>Counts of the changes by what they affect: emitted outputs, schemas, the manifest and deletions.</summary>
     public GenerationPlanSummary Summary => GenerationPlanSummary.Create(files);
     /// <summary>Model and generation diagnostics collected during planning.</summary>
     public IReadOnlyList<Diagnostic> Diagnostics { get; }
@@ -65,7 +65,7 @@ public sealed class GenerationPlan
                 GenerationChangeKind.Create => file.Kind == GenerationDestinationKind.Manifest ? "The ownership manifest is missing." : "The expected file is missing.",
                 GenerationChangeKind.Update => file.Kind == GenerationDestinationKind.Manifest ? "The ownership manifest is out of date." : "The file is out of date.",
                 GenerationChangeKind.Move => $"The file has moved from '{file.PreviousPath}' and is out of date.",
-                GenerationChangeKind.Delete => "The file is stale and would be deleted.",
+                GenerationChangeKind.Delete => "The file would be deleted.",
                 _ => null
             };
             if (message is not null)
@@ -76,11 +76,8 @@ public sealed class GenerationPlan
     }
 
     /// <summary>
-    /// Applies a valid plan and returns diagnostics. If a write fails or is cancelled part way, the operations already completed are
-    /// undone best effort: files are rewritten with their previous bytes, created files and empty created directories are removed,
-    /// and each operation that cannot be undone is reported as an extra <c>GEN013</c>. A failed manifest write therefore leaves
-    /// the previous manifest and outputs. Limits: attributes and timestamps of restored files and directories are not preserved,
-    /// concurrent edits by other processes are not detected during the rollback, and a crash or kill mid-apply cannot be undone.
+    /// Applies a valid plan and returns diagnostics. Stops at the first failure without advancing the manifest.
+    /// Completed filesystem changes are not undone after a failure or cancellation.
     /// </summary>
     public IReadOnlyList<Diagnostic> Apply(CancellationToken cancellationToken = default)
     {
@@ -108,10 +105,6 @@ public sealed class GenerationPlan
             }
         }
 
-        // A failure after the first write restores what was written, so the tree is never left half-applied.
-        var journal = new GenerationJournal(policy!);
-        IReadOnlyList<Diagnostic> Abort(Diagnostic diagnostic) => Diagnostic.Sorted(Diagnostics.Append(diagnostic).Concat(journal.Rollback()));
-
         foreach (var file in files)
         {
             if (file.Change is null or GenerationChangeKind.Unchanged)
@@ -121,59 +114,20 @@ public sealed class GenerationPlan
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!policy!.TryValidate(file.Path.RelativePath, file.Kind, out var path, out var diagnostic))
-                    return Abort(diagnostic);
+                    return Failure(diagnostic);
 
                 if (file.Change == GenerationChangeKind.Delete)
-                {
                     File.Delete(path.FullPath);
-                    journal.Deleted(path, file.Existing!);
-                    continue;
-                }
-
-                var created = GenerationJournal.FirstMissingDirectory(path.FullPath);
-                try
-                {
-                    if (GenerationFiles.Replace(policy, path, file.Desired!, overwrite: file.Existing is not null) is { } blocked)
-                    {
-                        GenerationJournal.RemoveEmptyDirectories(Path.GetDirectoryName(path.FullPath)!, created);
-                        return Abort(blocked);
-                    }
-                }
-                catch
-                {
-                    TryRemoveDirectories(path.FullPath, created);
-                    throw;
-                }
-
-                if (file.Existing is null)
-                    journal.Created(path, created);
-                else
-                    journal.Replaced(path, file.Existing);
-            }
-            catch (OperationCanceledException)
-            {
-                journal.Rollback();
-                throw;
+                else if (GenerationFiles.Replace(policy, path, file.Desired!, overwrite: file.Existing is not null) is { } blocked)
+                    return Failure(blocked);
             }
             catch (Exception exception) when (GenerationFiles.IsIoFailure(exception))
             {
-                return Abort(GenerationFiles.IoError(file.Path.RelativePath, exception));
+                return Failure(GenerationFiles.IoError(file.Path.RelativePath, exception));
             }
         }
 
         return Diagnostics;
-    }
-
-    private static void TryRemoveDirectories(string fullPath, string? created)
-    {
-        try
-        {
-            GenerationJournal.RemoveEmptyDirectories(Path.GetDirectoryName(fullPath)!, created);
-        }
-        catch (Exception exception) when (GenerationFiles.IsIoFailure(exception))
-        {
-            // The caller is already reporting the original failure; an empty leftover directory is harmless.
-        }
     }
 
     private IReadOnlyList<Diagnostic> Failure(Diagnostic diagnostic) => Diagnostic.Sorted(Diagnostics.Append(diagnostic));

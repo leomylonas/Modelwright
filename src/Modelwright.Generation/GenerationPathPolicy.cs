@@ -175,7 +175,7 @@ public sealed class GenerationPathPolicy
 
     /// <summary>The role under which an owned manifest entry is mutated.</summary>
     internal GenerationDestinationKind OwnedKind(ManifestEntry entry) =>
-        entry.Mode != GenerationManifest.SchemaMode ? GenerationDestinationKind.Output
+        entry.Mode != ManifestMode.Schema ? GenerationDestinationKind.Output
         : _schemaPaths.Contains(entry.Path) ? GenerationDestinationKind.Schema
         : GenerationDestinationKind.RetiredSchema;
 

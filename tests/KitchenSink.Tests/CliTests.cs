@@ -32,8 +32,8 @@ public sealed class CliTests
 
         Assert.Equal((0, ""), (check.Code, check.Err));
         Assert.Equal(0, generate.Code);
-        Assert.Contains("0 created, 0 updated, 0 moved, 27 unchanged), 0 schemas changed, manifest unchanged, 0 stale deleted", generate.Out);
-        Assert.Contains("0 created, 0 updated, 0 moved, 27 unchanged), 0 schemas changed, manifest unchanged, 0 stale deleted", again.Out);
+        Assert.Contains("27 outputs (0 created, 0 updated, 0 moved, 27 unchanged), 0 schemas changed, manifest unchanged, 0 deleted", generate.Out);
+        Assert.Contains("27 outputs (0 created, 0 updated, 0 moved, 27 unchanged), 0 schemas changed, manifest unchanged, 0 deleted", again.Out);
         Assert.Equal(before, copy.Snapshot());
     }
 

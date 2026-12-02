@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Modelwright.Core;
 using Modelwright.Generation;
 
@@ -17,8 +18,16 @@ internal static class GenerateCommand
     {
         var (output, error, cancellationToken) = (context.Output, context.Error, context.CancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        var workspace = context.Yaml.BuildFromDirectory(context.Root, cancellationToken);
-        var plan = context.Generation.CreateEngine(context.Yaml, context.Options, context.Root).Plan(workspace, context.Root, cancellationToken);
+        WorkspaceSnapshot workspace;
+        GenerationPlan plan;
+        using (var provider = context.Yaml.Workspace.Services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true }))
+        using (var scope = provider.CreateScope())
+        {
+            var services = scope.ServiceProvider;
+            workspace = context.Yaml.BuildFromDirectory(context.Root, cancellationToken, services);
+            plan = context.Generation.CreateEngine(context.Yaml, context.Options, context.Root).Plan(workspace, context.Root, cancellationToken, services);
+        }
+
         var diagnostics = mode switch
         {
             GenerateMode.Check => plan.Check(),
@@ -27,6 +36,9 @@ internal static class GenerateCommand
         };
 
         var (errors, warnings) = DiagnosticFormat.Write(diagnostics, error);
+        if (mode == GenerateMode.Apply && errors != 0)
+            return CliHost.Failure;
+
         var name = mode switch { GenerateMode.Check => "check", GenerateMode.DryRun => "generate --dry-run", _ => "generate" };
         if (mode != GenerateMode.Check)
             foreach (var change in plan.Changes.Where(change => change.Kind != GenerationChangeKind.Unchanged))
@@ -38,14 +50,14 @@ internal static class GenerateCommand
     }
 
     internal static string Summarise(GenerationPlanSummary summary) =>
-        $"{summary.Artefacts} artefacts ({summary.Created} created, {summary.Updated} updated, {summary.Moved} moved, {summary.Unchanged} unchanged), "
+        $"{summary.Outputs} outputs ({summary.Created} created, {summary.Updated} updated, {summary.Moved} moved, {summary.Unchanged} unchanged), "
         + $"{summary.SchemasChanged} schemas changed, manifest {summary.Manifest switch
         {
             GenerationChangeKind.Create => "created",
             GenerationChangeKind.Update => "updated",
             GenerationChangeKind.Delete => "deleted",
             _ => "unchanged",
-        }}, {summary.Deleted} stale deleted";
+        }}, {summary.Deleted} deleted";
 
     internal static string Describe(GenerationChange change) => change.Kind switch
     {

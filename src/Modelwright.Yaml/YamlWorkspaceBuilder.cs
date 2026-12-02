@@ -43,7 +43,11 @@ public sealed class YamlWorkspaceBuilder
     }
 
     /// <summary>Discovers and reads matching files in a repository directory without following symbolic links.</summary>
-    public WorkspaceSnapshot BuildFromDirectory(string repositoryDirectory, CancellationToken cancellationToken = default)
+    /// <param name="repositoryDirectory">The directory in which to discover model documents.</param>
+    /// <param name="cancellationToken">Cancels discovery and validation.</param>
+    /// <param name="services">Optional caller-owned scoped provider for validators; otherwise the workspace creates its own scope.</param>
+    public WorkspaceSnapshot BuildFromDirectory(string repositoryDirectory, CancellationToken cancellationToken = default,
+        IServiceProvider? services = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(repositoryDirectory);
         var root = Path.GetFullPath(repositoryDirectory);
@@ -79,11 +83,11 @@ public sealed class YamlWorkspaceBuilder
         {
             diagnostics.Add(new("YAML005", DiagnosticSeverity.Error, $"Could not discover model documents: {exception.Message}", Path: root));
         }
-        return Build(inputs, diagnostics, cancellationToken);
+        return Build(inputs, diagnostics, cancellationToken, services);
     }
 
     private WorkspaceSnapshot Build(IEnumerable<(string Identity, string? Text, Type? RootType)> inputs, List<Diagnostic> diagnostics,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, IServiceProvider? services = null)
     {
         var sourceMap = new WorkspaceSourceMapBuilder();
         ReportRegistrationConflicts(diagnostics);
@@ -132,7 +136,7 @@ public sealed class YamlWorkspaceBuilder
                 diagnostics.Add(new("YAML004", DiagnosticSeverity.Error,
                     $"Singleton registration for '{registration.RootType}' requires exactly one document, but found {count}.", Path: registration.Pattern));
         }
-        return Workspace.BuildDocuments(documents, diagnostics, sourceMap.Build(), cancellationToken);
+        return Workspace.BuildDocuments(documents, diagnostics, sourceMap.Build(), cancellationToken, services);
     }
 
     private void ReportRegistrationConflicts(List<Diagnostic> diagnostics)

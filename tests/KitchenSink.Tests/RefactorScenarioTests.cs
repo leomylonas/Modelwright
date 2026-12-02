@@ -259,7 +259,7 @@ public sealed class RefactorScenarioTests
         var generate = copy.Run("generate");
 
         Assert.Equal(0, generate.Code);
-        Assert.Contains("0 created, 0 updated, 0 moved, 27 unchanged), 0 schemas changed, manifest unchanged, 0 stale deleted", generate.Out);
+        Assert.Contains("27 outputs (0 created, 0 updated, 0 moved, 27 unchanged), 0 schemas changed, manifest unchanged, 0 deleted", generate.Out);
         Assert.Equal(before, copy.Snapshot());
     }
 

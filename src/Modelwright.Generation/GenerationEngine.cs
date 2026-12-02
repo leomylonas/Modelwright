@@ -44,16 +44,26 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
     }
 
     /// <summary>Plans the whole workspace without modifying the repository.</summary>
-    public GenerationPlan Plan(WorkspaceSnapshot workspace, string? root = null, CancellationToken cancellationToken = default) =>
+    /// <param name="workspace">The snapshot from which transformations read models.</param>
+    /// <param name="root">Optional repository root override.</param>
+    /// <param name="cancellationToken">Cancels planning.</param>
+    /// <param name="services">Optional caller-owned provider exposed to transformations for the duration of planning.</param>
+    public GenerationPlan Plan(WorkspaceSnapshot workspace, string? root = null, CancellationToken cancellationToken = default,
+        IServiceProvider? services = null) =>
         (formatting.IsConfigured
-            ? Task.Run(() => PlanAsync(workspace, root, cancellationToken))
-            : PlanAsync(workspace, root, cancellationToken)).GetAwaiter().GetResult();
+            ? Task.Run(() => PlanAsync(workspace, root, cancellationToken, services))
+            : PlanAsync(workspace, root, cancellationToken, services)).GetAwaiter().GetResult();
 
     /// <summary>Plans the whole workspace, including asynchronous formatting, without modifying the repository.</summary>
-    public async Task<GenerationPlan> PlanAsync(WorkspaceSnapshot workspace, string? root = null, CancellationToken cancellationToken = default)
+    /// <param name="workspace">The snapshot from which transformations read models.</param>
+    /// <param name="root">Optional repository root override.</param>
+    /// <param name="cancellationToken">Cancels planning.</param>
+    /// <param name="services">Optional caller-owned provider exposed to transformations for the duration of planning.</param>
+    public async Task<GenerationPlan> PlanAsync(WorkspaceSnapshot workspace, string? root = null, CancellationToken cancellationToken = default,
+        IServiceProvider? services = null)
     {
         ArgumentNullException.ThrowIfNull(workspace);
-        return await PlanCoreAsync(workspace, root, cancellationToken).ConfigureAwait(false);
+        return await PlanCoreAsync(workspace, root, cancellationToken, services).ConfigureAwait(false);
     }
 
     /// <summary>Plans only the registered schemas without loading models or running transformations or formatters.</summary>
@@ -62,10 +72,11 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
     /// and its file is neither read nor changed. Only the schemas and the manifest can appear in the plan.
     /// </remarks>
     public GenerationPlan PlanSchemas(string? root = null, CancellationToken cancellationToken = default) =>
-        PlanCoreAsync(null, root, cancellationToken).GetAwaiter().GetResult();
+        PlanCoreAsync(null, root, cancellationToken, services: null).GetAwaiter().GetResult();
 
     // A null workspace plans the registered schemas alone, preserving every other manifest entry.
-    private async Task<GenerationPlan> PlanCoreAsync(WorkspaceSnapshot? workspace, string? root, CancellationToken cancellationToken)
+    private async Task<GenerationPlan> PlanCoreAsync(WorkspaceSnapshot? workspace, string? root, CancellationToken cancellationToken,
+        IServiceProvider? services)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var schemaOnly = workspace is null;
@@ -104,7 +115,9 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!policy.TryValidate(entry.Path, policy.OwnedKind(entry), out var path, out error))
-                    return Failure(error);
+                    return Failure(!GenerationPathPolicy.TryNormalizeFilePath(entry.Path, out _)
+                        ? OwnedFileIntegrity.ManifestError(manifestPath, $"Invalid owned path '{entry.Path}': {error.Message}")
+                        : error);
                 if (path.RelativePath != entry.Path)
                     return Failure(OwnedFileIntegrity.ManifestError(manifestPath, $"Owned path '{entry.Path}' is not canonical."));
                 ownedPaths.Add(path);
@@ -119,7 +132,7 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
                 var path = ownedPaths[index];
                 currentPath = path.RelativePath;
                 var entry = manifest[index];
-                if (schemaOnly && entry.Mode != GenerationManifest.SchemaMode)
+                if (schemaOnly && entry.Mode != ManifestMode.Schema)
                 {
                     owned.Add(path.RelativePath, new(path, null, entry, null));
                     continue;
@@ -138,7 +151,7 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
                 cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
-                    run(workspace!, new GenerationEmissionContext(emissions, name));
+                    run(workspace!, new GenerationEmissionContext(emissions, name, services));
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
@@ -287,19 +300,19 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
                 return Failure(schemaFailure);
             files.AddRange(schemaFiles);
 
-            foreach (var stale in owned.OrderBy(item => item.Key, StringComparer.Ordinal).Select(item => item.Value))
+            foreach (var previous in owned.OrderBy(item => item.Key, StringComparer.Ordinal).Select(item => item.Value))
             {
-                if (identities.IsFinalPath(stale.Path.RelativePath))
+                if (identities.IsFinalPath(previous.Path.RelativePath))
                     continue;
                 if (schemaOnly)
                 {
-                    entries.Add(stale.Entry);
+                    entries.Add(previous.Entry);
                     continue;
                 }
 
-                if (!identities.IsContinuing(stale.Entry))
-                    stale.Regions?.WarnOfStaleDeletion(stale.Entry, diagnostics);
-                files.Add(new(stale.Path, policy.OwnedKind(stale.Entry), stale.Content, null));
+                if (!identities.IsContinuing(previous.Entry))
+                    previous.Regions?.WarnOfStaleDeletion(previous.Entry, diagnostics);
+                files.Add(new(previous.Path, policy.OwnedKind(previous.Entry), previous.Content, null));
             }
 
             entries.Sort((left, right) => StringComparer.Ordinal.Compare(left.Path, right.Path));
@@ -351,14 +364,14 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                failure = RenderError(GenerationManifest.SchemaMode, null, currentPath, exception);
+                failure = RenderError("schema", null, currentPath, exception);
                 return planned;
             }
 
             byte[]? existing;
             if (owned.TryGetValue(currentPath, out var prior))
             {
-                if (prior.Entry.Mode != GenerationManifest.SchemaMode)
+                if (prior.Entry.Mode != ManifestMode.Schema)
                 {
                     failure = new("GEN007", DiagnosticSeverity.Error, "The schema destination is owned by a generated output.", Path: currentPath);
                     return planned;

@@ -17,8 +17,12 @@ public sealed class GenerationEmissionContext
     private readonly List<GenerationEmission> emissions;
     private readonly string transformation;
 
-    internal GenerationEmissionContext(List<GenerationEmission> emissions, string transformation) =>
-        (this.emissions, this.transformation) = (emissions, transformation);
+    internal GenerationEmissionContext(List<GenerationEmission> emissions, string transformation, IServiceProvider? services) =>
+        (this.emissions, this.transformation, Services) = (emissions, transformation, services);
+
+    /// <summary>The scoped services shared with CLI validators, or the provider supplied to the generation engine.</summary>
+    /// <remarks>Available during planning, including deferred rendering. Null when no provider was supplied.</remarks>
+    public IServiceProvider? Services { get; }
 
     /// <summary>Emits already-rendered text for a root-relative destination.</summary>
     /// <param name="path">Root-relative destination.</param>

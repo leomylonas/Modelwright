@@ -27,7 +27,7 @@ public sealed class CliBuilder
     /// <summary>Configures YAML model registration, programmatic models and workspace behaviour.</summary>
     public YamlWorkspaceBuilder Yaml { get; } = new();
 
-    /// <summary>Registers services used by validators. Each workspace build creates and disposes its own scope.</summary>
+    /// <summary>Registers services shared by validators and transformations within each CLI planning scope.</summary>
     public IServiceCollection Services => Yaml.Workspace.Services;
 
     /// <summary>Registers a root type with a document discovery pattern and schema destination.</summary>

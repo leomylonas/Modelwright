@@ -26,8 +26,8 @@ public sealed class CliHost
           validate               Validate models, then file ownership. Writes nothing.
           validate models        Load, resolve and validate models. Writes nothing.
           validate files [path]  Validate manifest ownership of all managed files, or one file. Writes nothing.
-          check                  Plan generation and fail if outputs, schemas or the manifest are stale. Writes nothing.
-          generate               Plan and apply generation, writing changed artefacts only.
+          check                  Plan generation and fail if any generated file or the manifest would change. Writes nothing.
+          generate               Plan and apply generation, writing changed files only.
           generate --dry-run     Plan generation and list the operations and warnings. Writes nothing.
 
         Options:
