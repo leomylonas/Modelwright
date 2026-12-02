@@ -78,7 +78,7 @@ public sealed partial class DocumentationTests
             .Select(line => line.TrimStart('#').Trim())
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        Assert.Empty(RequiredTopics.Where(topic => !headings.Contains(topic)));
+        Assert.DoesNotContain(RequiredTopics, topic => !headings.Contains(topic));
     }
 
     [Fact]

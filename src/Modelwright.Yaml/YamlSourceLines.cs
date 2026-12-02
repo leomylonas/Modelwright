@@ -3,17 +3,6 @@ using YamlDotNet.Core;
 
 namespace Modelwright.Yaml;
 
-/// <summary>A parsed YAML node with its model-independent source range.</summary>
-internal abstract record YamlNode(SourceRange Range);
-
-internal sealed record YamlScalarNode(SourceRange Range) : YamlNode(Range);
-
-internal sealed record YamlSequenceNode(SourceRange Range, IReadOnlyList<YamlNode> Items) : YamlNode(Range);
-
-internal sealed record YamlMappingNode(SourceRange Range, IReadOnlyList<YamlEntry> Entries) : YamlNode(Range);
-
-internal readonly record struct YamlEntry(string Key, SourceRange KeyRange, YamlNode Value);
-
 /// <summary>Translates parser offsets into zero-based line and UTF-16 character positions using LF, CRLF and CR line breaks.</summary>
 /// <remarks>
 /// Parser offsets are used instead of its line and column marks because YAML also treats NEL, LS and PS as breaks,
