@@ -2,17 +2,6 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
   "properties": {
-    "name": {
-      "type": "string",
-      "description": "The type name, in PascalCase."
-    },
-    "description": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "description": "Documentation for the generated type. Multi-line text becomes a multi-line doc comment."
-    },
     "key": {
       "type": [
         "string",
@@ -121,6 +110,17 @@
         "additionalProperties": false
       },
       "description": "Indexes over this entity's properties."
+    },
+    "name": {
+      "type": "string",
+      "description": "The type name, in PascalCase."
+    },
+    "description": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Documentation for the generated type. Multi-line text becomes a multi-line doc comment."
     }
   },
   "required": [
