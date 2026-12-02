@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Modelwright.Cli/Modelwright.Cli.csproj" />
+    <Project Path="src/Modelwright.Core/Modelwright.Core.csproj" />
+    <Project Path="src/Modelwright.Generation/Modelwright.Generation.csproj" />
+    <Project Path="src/Modelwright.Yaml/Modelwright.Yaml.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Modelwright.Cli.Tests/Modelwright.Cli.Tests.csproj" />
+    <Project Path="tests/Modelwright.Generation.Tests/Modelwright.Generation.Tests.csproj" />
+    <Project Path="tests/Modelwright.Workspace.Tests/Modelwright.Workspace.Tests.csproj" />
+  </Folder>
+</Solution>

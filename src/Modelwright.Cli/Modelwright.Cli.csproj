@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Description>A command-line host for Modelwright generators.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Modelwright.Core/Modelwright.Core.csproj" />
+    <ProjectReference Include="../Modelwright.Yaml/Modelwright.Yaml.csproj" />
+    <ProjectReference Include="../Modelwright.Generation/Modelwright.Generation.csproj" />
+  </ItemGroup>
+</Project>
