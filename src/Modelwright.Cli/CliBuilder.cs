@@ -31,11 +31,7 @@ public sealed class CliBuilder
     public IServiceCollection Services => Yaml.Workspace.Services;
 
     /// <summary>Registers a root type with a document discovery pattern and schema destination.</summary>
-    public CliBuilder RegisterModel<T>(
-        string pattern,
-        string schemaPath,
-        DocumentCardinality cardinality = DocumentCardinality.Collection
-    )
+    public CliBuilder RegisterModel<T>(string pattern, string schemaPath, DocumentCardinality cardinality = DocumentCardinality.Collection)
         where T : class
     {
         Yaml.RegisterModel<T>(pattern, schemaPath, cardinality);
@@ -60,10 +56,7 @@ public sealed class CliBuilder
     }
 
     /// <summary>Registers a transformation that emits text outputs from the validated workspace, run in registration order.</summary>
-    public CliBuilder AddTransformation(
-        string name,
-        Action<WorkspaceSnapshot, GenerationEmissionContext> transformation
-    )
+    public CliBuilder AddTransformation(string name, Action<WorkspaceSnapshot, GenerationEmissionContext> transformation)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(transformation);
@@ -72,10 +65,7 @@ public sealed class CliBuilder
     }
 
     /// <summary>Registers a formatter applied while planning, in registration order within its stage.</summary>
-    public CliBuilder AddFormatter(
-        IGenerationFormatter formatter,
-        FormatterStage stage = FormatterStage.AfterMerge
-    )
+    public CliBuilder AddFormatter(IGenerationFormatter formatter, FormatterStage stage = FormatterStage.AfterMerge)
     {
         ArgumentNullException.ThrowIfNull(formatter);
         generation.Formatters.Add((formatter, stage));

@@ -28,8 +28,7 @@ internal sealed class YamlSourceLines
         lineStarts = [.. starts];
     }
 
-    internal SourceRange Range(Mark start, Mark end) =>
-        new(Position(start.Index), Position(end.Index));
+    internal SourceRange Range(Mark start, Mark end) => new(Position(start.Index), Position(end.Index));
 
     internal SourcePosition Position(long index)
     {

@@ -3,12 +3,7 @@ namespace Modelwright.Core;
 /// <summary>An indexed symbol.</summary>
 public sealed class ModelSymbol
 {
-    internal ModelSymbol(
-        string identifier,
-        ModelScope scope,
-        object target,
-        SourceRange? range = null
-    )
+    internal ModelSymbol(string identifier, ModelScope scope, object target, SourceRange? range = null)
     {
         Identifier = identifier;
         Scope = scope;

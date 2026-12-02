@@ -11,9 +11,7 @@ public sealed class StableOutputIdentityTests : IDisposable
     private const string NewPath = "posts/article.txt";
     private const string StableId = "Article:17 / main";
     private static readonly ProtectedRegionMarkers Markers = new();
-    private readonly string root = Directory
-        .CreateTempSubdirectory("modelwright-identity-")
-        .FullName;
+    private readonly string root = Directory.CreateTempSubdirectory("modelwright-identity-").FullName;
     private readonly WorkspaceSnapshot workspace = new WorkspaceBuilder().Build();
 
     [Fact]
@@ -27,10 +25,7 @@ public sealed class StableOutputIdentityTests : IDisposable
         var plan = Plan(output => EmitArticle(output, NewPath, StableId, "new header\n"));
 
         Assert.True(plan.IsValid);
-        Assert.Equal(
-            new GenerationChange(NewPath, GenerationChangeKind.Move) { PreviousPath = OldPath },
-            plan.Changes[0]
-        );
+        Assert.Equal(new GenerationChange(NewPath, GenerationChangeKind.Move) { PreviousPath = OldPath }, plan.Changes[0]);
         Assert.Contains(new GenerationChange(OldPath, GenerationChangeKind.Delete), plan.Changes);
         var deletion = Assert.Single(plan.Check(), diagnostic => diagnostic.Path == OldPath);
         Assert.Contains("would be deleted", deletion.Message);
@@ -58,10 +53,7 @@ public sealed class StableOutputIdentityTests : IDisposable
         Assert.Contains(new GenerationChange(NewPath, GenerationChangeKind.Create), plan.Changes);
         Assert.Contains(new GenerationChange(OldPath, GenerationChangeKind.Delete), plan.Changes);
         var warning = Assert.Single(plan.Apply());
-        Assert.Equal(
-            ("GEN010", DiagnosticSeverity.Warning, OldPath),
-            (warning.Code, warning.Severity, warning.Path)
-        );
+        Assert.Equal(("GEN010", DiagnosticSeverity.Warning, OldPath), (warning.Code, warning.Severity, warning.Path));
         Assert.Contains("body", warning.Message);
         Assert.False(File.Exists(Absolute(OldPath)));
         Assert.Equal(Region("default\n"), File.ReadAllText(Absolute(NewPath)));
@@ -70,10 +62,7 @@ public sealed class StableOutputIdentityTests : IDisposable
     [Theory]
     [InlineData(null, StableId)]
     [InlineData(StableId, null)]
-    public void AddingOrRemovingAnIdAtTheSamePathDoesNotRewriteCustomContent(
-        string? previousId,
-        string? nextId
-    )
+    public void AddingOrRemovingAnIdAtTheSamePathDoesNotRewriteCustomContent(string? previousId, string? nextId)
     {
         Assert.Empty(Plan(output => EmitArticle(output, OldPath, previousId)).Apply());
         var custom = Region("custom\n", enabled: true);
@@ -81,13 +70,7 @@ public sealed class StableOutputIdentityTests : IDisposable
 
         var plan = Plan(output => EmitArticle(output, OldPath, nextId));
 
-        Assert.Equal(
-            [
-                new(OldPath, GenerationChangeKind.Unchanged),
-                new(Manifest, GenerationChangeKind.Update),
-            ],
-            plan.Changes
-        );
+        Assert.Equal([new(OldPath, GenerationChangeKind.Unchanged), new(Manifest, GenerationChangeKind.Update)], plan.Changes);
         Assert.Empty(plan.Apply());
         Assert.Equal(custom, File.ReadAllText(Absolute(OldPath)));
         using var manifest = JsonDocument.Parse(File.ReadAllText(Absolute(Manifest)));
@@ -119,10 +102,7 @@ public sealed class StableOutputIdentityTests : IDisposable
             plan.Changes
         );
         Assert.Empty(plan.Apply());
-        Assert.Equal(
-            "different article\n" + Region("default\n"),
-            File.ReadAllText(Absolute(OldPath))
-        );
+        Assert.Equal("different article\n" + Region("default\n"), File.ReadAllText(Absolute(OldPath)));
         Assert.Equal(custom, File.ReadAllText(Absolute(NewPath)));
     }
 
@@ -134,13 +114,7 @@ public sealed class StableOutputIdentityTests : IDisposable
 
         var plan = Plan(output => EmitArticle(output, NewPath, StableId));
 
-        Assert.Equal(
-            [
-                new(NewPath, GenerationChangeKind.Move) { PreviousPath = OldPath },
-                new(Manifest, GenerationChangeKind.Update),
-            ],
-            plan.Changes
-        );
+        Assert.Equal([new(NewPath, GenerationChangeKind.Move) { PreviousPath = OldPath }, new(Manifest, GenerationChangeKind.Update)], plan.Changes);
         Assert.Empty(plan.Apply());
         Assert.False(File.Exists(Absolute(OldPath)));
         Assert.Equal(Region("default\n"), File.ReadAllText(Absolute(NewPath)));
@@ -183,11 +157,7 @@ public sealed class StableOutputIdentityTests : IDisposable
     [InlineData(null, false, false)]
     [InlineData("other", false, true)]
     [InlineData("other", true, false)]
-    public void AStableMoveCannotTakeAnotherPriorOutputsPath(
-        string? otherId,
-        bool swap,
-        bool otherMissing
-    )
+    public void AStableMoveCannotTakeAnotherPriorOutputsPath(string? otherId, bool swap, bool otherMissing)
     {
         Assert.Empty(
             Plan(output =>
@@ -237,11 +207,7 @@ public sealed class StableOutputIdentityTests : IDisposable
     {
         var plan = Plan(output =>
         {
-            output.Emit(
-                OldPath,
-                () => throw new InvalidOperationException("Should not render."),
-                stableId: StableId
-            );
+            output.Emit(OldPath, () => throw new InvalidOperationException("Should not render."), stableId: StableId);
             output.Emit(NewPath, "new", stableId: StableId);
         });
 
@@ -272,8 +238,7 @@ public sealed class StableOutputIdentityTests : IDisposable
         Assert.False(File.Exists(Absolute(OldPath)));
         Assert.Equal("first", File.ReadAllText(Absolute("moved.txt")));
         Assert.Equal("second", File.ReadAllText(Absolute(NewPath)));
-        var corrupt = File.ReadAllText(Absolute(Manifest))
-            .Replace(lower, StableId, StringComparison.Ordinal);
+        var corrupt = File.ReadAllText(Absolute(Manifest)).Replace(lower, StableId, StringComparison.Ordinal);
         File.WriteAllText(Absolute(Manifest), corrupt);
 
         var plan = Plan(output => output.Emit("untouched.txt", "new"));
@@ -293,18 +258,10 @@ public sealed class StableOutputIdentityTests : IDisposable
         var plan = Plan(output =>
         {
             output.Emit(NewPath, "after", stableId: StableId);
-            output.Emit(
-                "scaffold.txt",
-                "independent",
-                GenerationMode.CreateOnly,
-                stableId: StableId
-            );
+            output.Emit("scaffold.txt", "independent", GenerationMode.CreateOnly, stableId: StableId);
         });
 
-        Assert.Contains(
-            new GenerationChange("scaffold.txt", GenerationChangeKind.Create),
-            plan.Changes
-        );
+        Assert.Contains(new GenerationChange("scaffold.txt", GenerationChangeKind.Create), plan.Changes);
         Assert.Empty(plan.Apply());
         Assert.False(File.Exists(Absolute(OldPath)));
         Assert.Equal("after", File.ReadAllText(Absolute(NewPath)));
@@ -327,15 +284,9 @@ public sealed class StableOutputIdentityTests : IDisposable
             EmitArticle(output, NewPath, StableId);
         });
 
-        Assert.Contains(
-            new GenerationChange(OldPath, GenerationChangeKind.Unchanged),
-            plan.Changes
-        );
+        Assert.Contains(new GenerationChange(OldPath, GenerationChangeKind.Unchanged), plan.Changes);
         var warning = Assert.Single(plan.Apply());
-        Assert.Equal(
-            ("GEN005", DiagnosticSeverity.Warning, OldPath),
-            (warning.Code, warning.Severity, warning.Path)
-        );
+        Assert.Equal(("GEN005", DiagnosticSeverity.Warning, OldPath), (warning.Code, warning.Severity, warning.Path));
         Assert.Equal(custom, File.ReadAllText(Absolute(OldPath)));
         Assert.Equal(custom, File.ReadAllText(Absolute(NewPath)));
         Assert.Equal("GEN010", Assert.Single(Plan(_ => { }).Apply()).Code);
@@ -348,35 +299,19 @@ public sealed class StableOutputIdentityTests : IDisposable
         Assert.False(plan.IsValid);
         Assert.Empty(plan.Changes);
         var diagnostic = Assert.Single(plan.Apply());
-        Assert.Equal(
-            (code, DiagnosticSeverity.Error, path),
-            (diagnostic.Code, diagnostic.Severity, diagnostic.Path)
-        );
+        Assert.Equal((code, DiagnosticSeverity.Error, path), (diagnostic.Code, diagnostic.Severity, diagnostic.Path));
         return diagnostic;
     }
 
     public void Dispose() => Directory.Delete(root, recursive: true);
 
     private GenerationPlan Plan(Action<GenerationEmissionContext> emit) =>
-        new GenerationEngine(new(Manifest), root)
-            .RegisterTransformation("models", (_, output) => emit(output))
-            .Plan(workspace);
+        new GenerationEngine(new(Manifest), root).RegisterTransformation("models", (_, output) => emit(output)).Plan(workspace);
 
-    private static void EmitArticle(
-        GenerationEmissionContext output,
-        string path,
-        string? id,
-        string header = ""
-    ) =>
-        output.Emit(
-            path,
-            () => header + Region("default\n"),
-            GenerationMode.PreserveRegions,
-            stableId: id
-        );
+    private static void EmitArticle(GenerationEmissionContext output, string path, string? id, string header = "") =>
+        output.Emit(path, () => header + Region("default\n"), GenerationMode.PreserveRegions, stableId: id);
 
-    private static string Region(string body, bool enabled = false) =>
-        $"{Markers.Open("body", enabled)}\n{body}{Markers.Close("body")}\n";
+    private static string Region(string body, bool enabled = false) => $"{Markers.Open("body", enabled)}\n{body}{Markers.Close("body")}\n";
 
     private string Absolute(string path) => Path.Combine(root, path);
 }

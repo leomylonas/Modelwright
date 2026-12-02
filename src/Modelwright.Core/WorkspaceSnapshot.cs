@@ -72,34 +72,19 @@ public sealed class WorkspaceSnapshot
 
             if (existing is { Index: >= 0, End: 0 })
             {
-                Report(
-                    $"Containment cycle detected: '{parent.GetType()}' contains its ancestor '{element.GetType()}'."
-                );
+                Report($"Containment cycle detected: '{parent.GetType()}' contains its ancestor '{element.GetType()}'.");
             }
             else if (!ReferenceEquals(parent, existing.Parent))
             {
-                var firstOwner = existing.Parent is null
-                    ? "a workspace root"
-                    : $"already contained by '{existing.Parent.GetType()}'";
-                Report(
-                    $"Element '{element.GetType()}' cannot be contained by '{parent.GetType()}': it is {firstOwner}."
-                );
+                var firstOwner = existing.Parent is null ? "a workspace root" : $"already contained by '{existing.Parent.GetType()}'";
+                Report($"Element '{element.GetType()}' cannot be contained by '{parent.GetType()}': it is {firstOwner}.");
             }
 
             // The offending element's location, otherwise its container's.
             void Report(string message)
             {
                 var location = SourceMap.GetLocation(element) ?? SourceMap.GetLocation(parent);
-                diagnostics.Add(
-                    new(
-                        "MOD004",
-                        DiagnosticSeverity.Error,
-                        message,
-                        location?.Range,
-                        location?.Path,
-                        location?.SemanticPath
-                    )
-                );
+                diagnostics.Add(new("MOD004", DiagnosticSeverity.Error, message, location?.Range, location?.Path, location?.SemanticPath));
             }
         }
 
@@ -107,15 +92,7 @@ public sealed class WorkspaceSnapshot
         {
             nodes[element] = new(parent, root, elements.Count, End: 0);
             elements.Add(element);
-            pending.Push(
-                (
-                    element,
-                    MetamodelDescriptor
-                        .For(element.GetType())
-                        .GetChildren(element, configuration)
-                        .GetEnumerator()
-                )
-            );
+            pending.Push((element, MetamodelDescriptor.For(element.GetType()).GetChildren(element, configuration).GetEnumerator()));
         }
     }
 
@@ -143,9 +120,7 @@ public sealed class WorkspaceSnapshot
     internal void IncludeValidationDiagnostics(List<Diagnostic> diagnostics)
     {
         Diagnostics = Diagnostic.Sorted(Diagnostics.Concat(diagnostics));
-        IsValid =
-            IsValid
-            && !diagnostics.Exists(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        IsValid = IsValid && !diagnostics.Exists(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
     }
 
     internal int GetElementIndex(object element) => nodes[element].Index;
@@ -157,12 +132,10 @@ public sealed class WorkspaceSnapshot
     public IEnumerable<T> GetAll<T>() => Elements.OfType<T>();
 
     /// <summary>Gets the immediate parent, or null for a root or unknown element.</summary>
-    public object? GetParent(object element) =>
-        nodes.TryGetValue(element, out var node) ? node.Parent : null;
+    public object? GetParent(object element) => nodes.TryGetValue(element, out var node) ? node.Parent : null;
 
     /// <summary>Gets the root of the element's containment tree, or null for an unknown element.</summary>
-    public object? GetRoot(object element) =>
-        nodes.TryGetValue(element, out var node) ? node.Root : null;
+    public object? GetRoot(object element) => nodes.TryGetValue(element, out var node) ? node.Root : null;
 
     /// <summary>Gets the immediate contained children, in containment order.</summary>
     public IEnumerable<object> GetChildren(object element)
@@ -177,11 +150,7 @@ public sealed class WorkspaceSnapshot
     /// <summary>Gets the ancestors from immediate parent to root, excluding the element itself.</summary>
     public IEnumerable<object> GetAncestors(object element)
     {
-        for (
-            var ancestor = GetParent(element);
-            ancestor is not null;
-            ancestor = GetParent(ancestor)
-        )
+        for (var ancestor = GetParent(element); ancestor is not null; ancestor = GetParent(ancestor))
             yield return ancestor;
     }
 

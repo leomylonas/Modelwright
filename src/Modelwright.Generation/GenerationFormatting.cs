@@ -35,12 +35,8 @@ internal sealed class GenerationFormatting
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!formatter.AppliesTo(context.DestinationPath))
                     continue;
-                var text = await formatter
-                    .FormatAsync(candidate.Text, context, cancellationToken)
-                    .ConfigureAwait(false)
-                    ?? throw new InvalidOperationException(
-                        "Formatting returned null instead of text."
-                    );
+                var text = await formatter.FormatAsync(candidate.Text, context, cancellationToken).ConfigureAwait(false)
+                    ?? throw new InvalidOperationException("Formatting returned null instead of text.");
                 cancellationToken.ThrowIfCancellationRequested();
                 if (text == candidate.Text)
                     continue;
@@ -55,10 +51,7 @@ internal sealed class GenerationFormatting
                 if (parsed.Diagnostics.Count != 0)
                     return Failure(formatter, parsed.Diagnostics[0].Message);
                 if (!MarkersMatch(candidate.Regions, parsed.Regions))
-                    return Failure(
-                        formatter,
-                        "Formatting changed protected-region boundaries, IDs, states, or ordering."
-                    );
+                    return Failure(formatter, "Formatting changed protected-region boundaries, IDs, states, or ordering.");
                 candidate = new(text, parsed.Regions);
             }
             catch (OperationCanceledException)
@@ -85,20 +78,13 @@ internal sealed class GenerationFormatting
             );
     }
 
-    private static bool MarkersMatch(
-        IReadOnlyList<ProtectedRegion> before,
-        IReadOnlyList<ProtectedRegion> after
-    )
+    private static bool MarkersMatch(IReadOnlyList<ProtectedRegion> before, IReadOnlyList<ProtectedRegion> after)
     {
         if (before.Count != after.Count)
             return false;
         for (var i = 0; i < before.Count; i++)
         {
-            if (
-                before[i].Id != after[i].Id
-                || before[i].Enabled != after[i].Enabled
-                || before[i].Style != after[i].Style
-            )
+            if (before[i].Id != after[i].Id || before[i].Enabled != after[i].Enabled || before[i].Style != after[i].Style)
                 return false;
         }
         return true;

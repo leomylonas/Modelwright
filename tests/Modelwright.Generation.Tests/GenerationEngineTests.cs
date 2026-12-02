@@ -6,9 +6,7 @@ namespace Modelwright.Generation.Tests;
 public sealed class GenerationEngineTests : IDisposable
 {
     private const string Manifest = ".modelwright/manifest.json";
-    private readonly string root = Directory
-        .CreateTempSubdirectory("modelwright-generation-")
-        .FullName;
+    private readonly string root = Directory.CreateTempSubdirectory("modelwright-generation-").FullName;
 
     [Fact]
     public void PlansWithoutWritingAndDoesNotRewriteIdenticalOutputsOrManifest()
@@ -33,21 +31,12 @@ public sealed class GenerationEngineTests : IDisposable
         using var json = System.Text.Json.JsonDocument.Parse(manifest);
         Assert.Equal(1, json.RootElement.GetProperty("version").GetInt32());
         var entries = json.RootElement.GetProperty("entries").EnumerateArray().ToArray();
-        Assert.Equal(
-            ["a.txt", "z.txt"],
-            entries.Select(entry => entry.GetProperty("path").GetString())
-        );
+        Assert.Equal(["a.txt", "z.txt"], entries.Select(entry => entry.GetProperty("path").GetString()));
         Assert.Equal("overwrite", entries[0].GetProperty("mode").GetString());
         Assert.Equal("models", entries[0].GetProperty("transformation").GetString());
         Assert.Equal("example", entries[0].GetProperty("template").GetString());
-        Assert.Equal(
-            "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
-            entries[0].GetProperty("structuralHash").GetString()
-        );
-        Assert.Equal(
-            "sha256:4a1e67f2fe1d1cc7b31d0ca2ec441da4778203a036a77da10344c85e24ff0f92",
-            entries[1].GetProperty("structuralHash").GetString()
-        );
+        Assert.Equal("sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", entries[0].GetProperty("structuralHash").GetString());
+        Assert.Equal("sha256:4a1e67f2fe1d1cc7b31d0ca2ec441da4778203a036a77da10344c85e24ff0f92", entries[1].GetProperty("structuralHash").GetString());
 
         var paths = new[] { Absolute(Manifest), Absolute("a.txt"), Absolute("z.txt") };
         foreach (var path in paths)
@@ -55,9 +44,7 @@ public sealed class GenerationEngineTests : IDisposable
         var before = paths.Select(File.GetLastWriteTimeUtc).ToArray();
         var second = engine.Plan(workspace);
 
-        Assert.All(second.Changes, change =>
-            Assert.Equal(GenerationChangeKind.Unchanged, change.Kind)
-        );
+        Assert.All(second.Changes, change => Assert.Equal(GenerationChangeKind.Unchanged, change.Kind));
         Assert.Empty(second.Apply());
         Assert.Equal(before, paths.Select(File.GetLastWriteTimeUtc));
         Assert.Equal(manifest, File.ReadAllText(Absolute(Manifest)));
@@ -111,12 +98,7 @@ public sealed class GenerationEngineTests : IDisposable
     [InlineData(true, "duplicate.txt", "duplicate.txt", "duplicate.txt")]
     [InlineData(false, @"out\duplicate.txt", "out/duplicate.txt", "out/duplicate.txt")]
     [InlineData(true, @"out\duplicate.txt", "out/duplicate.txt", "out/duplicate.txt")]
-    public void DuplicateDestinationsFromDifferentTransformationsAreRejected(
-        bool reverse,
-        string first,
-        string second,
-        string canonical
-    )
+    public void DuplicateDestinationsFromDifferentTransformationsAreRejected(bool reverse, string first, string second, string canonical)
     {
         var engine = CreateEngine();
         void First(WorkspaceSnapshot _, GenerationEmissionContext output)
@@ -124,8 +106,7 @@ public sealed class GenerationEngineTests : IDisposable
             output.Emit("a.txt", "nonconflicting");
             output.Emit(first, "one");
         }
-        void Second(WorkspaceSnapshot _, GenerationEmissionContext output) =>
-            output.Emit(second, "two");
+        void Second(WorkspaceSnapshot _, GenerationEmissionContext output) => output.Emit(second, "two");
         if (reverse)
             engine.RegisterTransformation("second", Second).RegisterTransformation("first", First);
         else
@@ -148,10 +129,7 @@ public sealed class GenerationEngineTests : IDisposable
 
         AssertBlocked(engine.Plan(new WorkspaceBuilder().Build()), "GEN008", "unowned.txt");
         Assert.Equal("existing", File.ReadAllText(Absolute("unowned.txt")));
-        Assert.Equal(
-            Absolute("unowned.txt"),
-            Assert.Single(Directory.EnumerateFileSystemEntries(root))
-        );
+        Assert.Equal(Absolute("unowned.txt"), Assert.Single(Directory.EnumerateFileSystemEntries(root)));
     }
 
     [Fact]
@@ -161,18 +139,10 @@ public sealed class GenerationEngineTests : IDisposable
             .RegisterTransformation("models", (_, output) =>
             {
                 output.Emit("a.txt", () => "candidate");
-                output.Emit(
-                    "z.txt",
-                    () => throw new InvalidOperationException("Missing required name"),
-                    template: "model-template"
-                );
+                output.Emit("z.txt", () => throw new InvalidOperationException("Missing required name"), template: "model-template");
             });
 
-        var diagnostic = AssertBlocked(
-            engine.Plan(new WorkspaceBuilder().Build()),
-            "GEN014",
-            "z.txt"
-        );
+        var diagnostic = AssertBlocked(engine.Plan(new WorkspaceBuilder().Build()), "GEN014", "z.txt");
         Assert.Equal("models", diagnostic.Transformation);
         Assert.Contains("model-template", diagnostic.Message);
         Assert.Contains("Missing required name", diagnostic.Message);
@@ -183,20 +153,12 @@ public sealed class GenerationEngineTests : IDisposable
     public void InvalidWorkspaceCannotRenderOrDeletePreviouslyManagedFiles()
     {
         var workspace = new WorkspaceBuilder().Build();
-        Assert.Empty(
-            CreateEngine()
-                .RegisterTransformation("models", (_, output) => output.Emit("owned.txt", "owned"))
-                .Plan(workspace)
-                .Apply()
-        );
+        Assert.Empty(CreateEngine().RegisterTransformation("models", (_, output) => output.Emit("owned.txt", "owned")).Plan(workspace).Apply());
         var before = File.ReadAllBytes(Absolute(Manifest));
         var cycle = new Model();
         cycle.Child = cycle;
         var invalid = new WorkspaceBuilder().AddProgrammaticModel(() => cycle).Build();
-        var engine = CreateEngine()
-            .RegisterTransformation("must not render", (_, _) =>
-                Assert.Fail("Invalid workspace reached a transformation.")
-            );
+        var engine = CreateEngine().RegisterTransformation("must not render", (_, _) => Assert.Fail("Invalid workspace reached a transformation."));
 
         AssertBlocked(engine.Plan(invalid), "MOD004", null);
         Assert.Equal("owned", File.ReadAllText(Absolute("owned.txt")));
@@ -207,9 +169,7 @@ public sealed class GenerationEngineTests : IDisposable
     [InlineData("this is not JSON")]
     [InlineData("""{"version":2,"entries":[]}""")]
     [InlineData("""{"version":1,"version":1,"entries":[]}""")]
-    [InlineData(
-        """{"version":1,"entries":[{"path":"owned.txt","mode":"overwrite","transformation":"models","structuralHash":"sha256:todo"}]}"""
-    )]
+    [InlineData("""{"version":1,"entries":[{"path":"owned.txt","mode":"overwrite","transformation":"models","structuralHash":"sha256:todo"}]}""")]
     [InlineData(
         """{"version":1,"entries":[{"path":"out\\owned.txt","mode":"overwrite","transformation":"models","structuralHash":"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}]}"""
     )]
@@ -226,8 +186,7 @@ public sealed class GenerationEngineTests : IDisposable
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Absolute(Manifest))!);
         File.WriteAllText(Absolute(Manifest), manifest);
-        var engine = CreateEngine()
-            .RegisterTransformation("models", (_, output) => output.Emit("new.txt", "new"));
+        var engine = CreateEngine().RegisterTransformation("models", (_, output) => output.Emit("new.txt", "new"));
 
         AssertBlocked(engine.Plan(new WorkspaceBuilder().Build()), "GEN012", Manifest);
         Assert.False(File.Exists(Absolute("new.txt")));
@@ -252,8 +211,7 @@ public sealed class GenerationEngineTests : IDisposable
     [InlineData("// <protected id=\"malformed\">")]
     public void OverwriteRejectsBothWellFormedAndMalformedReservedMarkers(string text)
     {
-        var engine = CreateEngine()
-            .RegisterTransformation("models", (_, output) => output.Emit("out.txt", text));
+        var engine = CreateEngine().RegisterTransformation("models", (_, output) => output.Emit("out.txt", text));
 
         AssertBlocked(engine.Plan(new WorkspaceBuilder().Build()), "GEN003", "out.txt");
         Assert.Empty(Directory.EnumerateFileSystemEntries(root));
@@ -263,8 +221,7 @@ public sealed class GenerationEngineTests : IDisposable
     public void StaleManagedFileWithUserEditsIsNotDeleted()
     {
         var workspace = new WorkspaceBuilder().Build();
-        var generate = CreateEngine()
-            .RegisterTransformation("models", (_, output) => output.Emit("stale.txt", "generated"));
+        var generate = CreateEngine().RegisterTransformation("models", (_, output) => output.Emit("stale.txt", "generated"));
         Assert.Empty(generate.Plan(workspace).Apply());
         var manifestBefore = File.ReadAllBytes(Absolute(Manifest));
         File.WriteAllText(Absolute("stale.txt"), "user edits");
@@ -287,9 +244,7 @@ public sealed class GenerationEngineTests : IDisposable
         Assert.True(plan.IsValid);
         File.WriteAllText(Absolute("z.txt"), "concurrent user content");
 
-        Assert.Contains(plan.Apply(), diagnostic =>
-            diagnostic.Severity == DiagnosticSeverity.Error && diagnostic.Path == "z.txt"
-        );
+        Assert.Contains(plan.Apply(), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error && diagnostic.Path == "z.txt");
         Assert.Equal("concurrent user content", File.ReadAllText(Absolute("z.txt")));
         Assert.False(File.Exists(Absolute("a.txt")));
         Assert.False(File.Exists(Absolute(Manifest)));
@@ -300,17 +255,9 @@ public sealed class GenerationEngineTests : IDisposable
     {
         var workspace = new WorkspaceBuilder().Build();
         var text = "old contents";
-        var engine = CreateEngine()
-            .RegisterTransformation("models", (_, output) => output.Emit("output.txt", text));
+        var engine = CreateEngine().RegisterTransformation("models", (_, output) => output.Emit("output.txt", text));
         Assert.Empty(engine.Plan(workspace).Apply());
-        using var oldHandle = new StreamReader(
-            new FileStream(
-                Absolute("output.txt"),
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.ReadWrite | FileShare.Delete
-            )
-        );
+        using var oldHandle = new StreamReader(new FileStream(Absolute("output.txt"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
         text = "new contents";
 
         Assert.Empty(engine.Plan(workspace).Apply());
@@ -333,8 +280,7 @@ public sealed class GenerationEngineTests : IDisposable
         public Model? Child { get; set; }
     }
 
-    private GenerationEngine CreateEngine() =>
-        new(new GenerationPathOptions(Manifest), defaultRoot: root);
+    private GenerationEngine CreateEngine() => new(new GenerationPathOptions(Manifest), defaultRoot: root);
 
     private string Absolute(string path) => Path.Combine(root, path);
 

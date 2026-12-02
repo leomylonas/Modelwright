@@ -15,17 +15,12 @@ public class RegistryTests
         var b = new Entity("B", new("A"), []);
         var c = new Entity("C", new("A"), []);
         Assert.False(a.Link.TryGetValue(out _));
-        Assert.Contains(
-            "'B' is unresolved",
-            Assert.Throws<InvalidOperationException>(() => a.Link.Value).Message
-        );
+        Assert.Contains("'B' is unresolved", Assert.Throws<InvalidOperationException>(() => a.Link.Value).Message);
 
         var builder = new WorkspaceBuilder();
         var first = new Document([a, c]);
         var second = new Document([b]);
-        builder
-            .AddProgrammaticModel(() => reverse ? second : first)
-            .AddProgrammaticModel(() => reverse ? first : second);
+        builder.AddProgrammaticModel(() => reverse ? second : first).AddProgrammaticModel(() => reverse ? first : second);
         var snapshot = builder.Build();
 
         Assert.Empty(snapshot.Diagnostics);
@@ -61,10 +56,7 @@ public class RegistryTests
         Assert.Same(outer, references.Default.Value);
         Assert.Empty(snapshot.Diagnostics);
         foreach (var occurrence in snapshot.Registry.References)
-            Assert.Same(
-                occurrence.Target,
-                Assert.Single(snapshot.Registry.GetCandidates(occurrence.Query)).Target
-            );
+            Assert.Same(occurrence.Target, Assert.Single(snapshot.Registry.GetCandidates(occurrence.Query)).Target);
     }
 
     [Fact]
@@ -74,16 +66,7 @@ public class RegistryTests
         var modelled = new Enumeration("Choice");
         var collidingPrimitive = new Primitive("Shared");
         var collidingEnum = new Enumeration("Shared");
-        var links = new TypeLinks([
-            new("Text"),
-            new("Choice"),
-            new("text"),
-            new("Shared"),
-            new("Duplicate"),
-            new("Status"),
-            new(""),
-            new("Bad.Dot"),
-        ]);
+        var links = new TypeLinks([new("Text"), new("Choice"), new("text"), new("Shared"), new("Duplicate"), new("Status"), new(""), new("Bad.Dot")]);
         var builder = new WorkspaceBuilder()
             .AddProgrammaticModel(() => links)
             .AddProgrammaticModel(() => primitive)
@@ -101,10 +84,7 @@ public class RegistryTests
         Assert.Same(modelled, links.Items[1].Value);
         Assert.All(links.Items.Skip(2), link => Assert.False(link.IsResolved));
         var occurrences = snapshot.Registry.References;
-        Assert.Same(
-            modelled,
-            Assert.Single(snapshot.Registry.GetCandidates(occurrences[1].Query)).Target
-        );
+        Assert.Same(modelled, Assert.Single(snapshot.Registry.GetCandidates(occurrences[1].Query)).Target);
         Assert.Empty(snapshot.Registry.GetCandidates(occurrences[2].Query));
         Assert.Collection(
             snapshot.Registry.GetCandidates(occurrences[3].Query),
@@ -112,10 +92,7 @@ public class RegistryTests
             candidate => Assert.Same(collidingEnum, candidate.Target)
         );
         Assert.Empty(snapshot.Registry.GetCandidates(occurrences[5].Query));
-        Assert.Same(
-            occurrences[1],
-            Assert.Single(snapshot.Registry.GetIncomingReferences(modelled))
-        );
+        Assert.Same(occurrences[1], Assert.Single(snapshot.Registry.GetIncomingReferences(modelled)));
         Assert.Equal(3, occurrences[3].ItemIndex);
         Assert.Null(occurrences[3].Target);
         Assert.Equal(
@@ -140,30 +117,16 @@ public class RegistryTests
     [Fact]
     public void ExplicitOverridesWinAndCustomLookupUsesIndexedAliases()
     {
-        var enclosing = new ConfiguredScope(
-            "attribute-name",
-            new ConfiguredLinks(new("alias"), new("alias"), new("canonical")),
-            new Field("canonical")
-        );
+        var enclosing = new ConfiguredScope("attribute-name", new ConfiguredLinks(new("alias"), new("alias"), new("canonical")), new Field("canonical"));
         var builder = new WorkspaceBuilder()
             .AddProgrammaticModel(() => enclosing)
             .SetIdentifier<ConfiguredScope>(scope => "custom-name")
             .SetScope<ConfiguredScope>(opensScope: true)
             .SetDefaultReferencePolicy(ReferencePolicy.Local)
-            .SetReferencePolicy<ConfiguredLinks>(
-                nameof(ConfiguredLinks.Custom),
-                ReferencePolicy.Custom
-            )
+            .SetReferencePolicy<ConfiguredLinks>(nameof(ConfiguredLinks.Custom), ReferencePolicy.Custom)
             .AddIndexAliases<Field>(field => ["alias", field.Name, "alias"])
             .SetCustomReferenceResolver(
-                (registry, query) =>
-                    registry.GetCandidates(
-                        query with
-                        {
-                            Identifier = "custom-name." + query.Identifier,
-                            Policy = ReferencePolicy.Qualified,
-                        }
-                    )
+                (registry, query) => registry.GetCandidates(query with { Identifier = "custom-name." + query.Identifier, Policy = ReferencePolicy.Qualified })
             );
 
         var snapshot = builder.Build();
@@ -173,26 +136,12 @@ public class RegistryTests
         Assert.Same(enclosing.Field, enclosing.Links.Custom.Value);
         Assert.Same(enclosing.Field, enclosing.Links.Default.Value);
         Assert.Same(enclosing.Field, enclosing.Links.Ordinary.Value);
-        var custom = Assert.Single(snapshot.Registry.References, reference =>
-            reference.Member.Name == nameof(ConfiguredLinks.Custom)
-        );
+        var custom = Assert.Single(snapshot.Registry.References, reference => reference.Member.Name == nameof(ConfiguredLinks.Custom));
         Assert.Equal(ReferencePolicy.Custom, custom.Query.Policy);
-        Assert.Same(
-            enclosing.Field,
-            Assert.Single(snapshot.Registry.GetCandidates(custom.Query)).Target
-        );
-        Assert.Throws<InvalidOperationException>(() =>
-            builder.SetScope<ConfiguredScope>(opensScope: false)
-        );
-        Assert.Throws<InvalidOperationException>(() =>
-            builder.SetReferencePolicy<ConfiguredLinks>(
-                nameof(ConfiguredLinks.Custom),
-                ReferencePolicy.Local
-            )
-        );
-        Assert.Throws<InvalidOperationException>(() =>
-            builder.SetIdentifier<ConfiguredScope>(_ => "conflict")
-        );
+        Assert.Same(enclosing.Field, Assert.Single(snapshot.Registry.GetCandidates(custom.Query)).Target);
+        Assert.Throws<InvalidOperationException>(() => builder.SetScope<ConfiguredScope>(opensScope: false));
+        Assert.Throws<InvalidOperationException>(() => builder.SetReferencePolicy<ConfiguredLinks>(nameof(ConfiguredLinks.Custom), ReferencePolicy.Local));
+        Assert.Throws<InvalidOperationException>(() => builder.SetIdentifier<ConfiguredScope>(_ => "conflict"));
     }
 
     [Fact]
@@ -201,31 +150,14 @@ public class RegistryTests
         var status = new Field("Status");
         var required = new ModelReference<Field>("Status");
         var missing = new ModelReference<Field>("Missing");
-        var map = new FieldMap(
-            new Dictionary<string, ModelReference<Field>>
-            {
-                ["primary"] = required,
-                ["secondary"] = missing,
-            }
-        );
-        var snapshot = new WorkspaceBuilder()
-            .AddProgrammaticModel(() => map)
-            .AddProgrammaticModel(() => status)
-            .Build();
+        var map = new FieldMap(new Dictionary<string, ModelReference<Field>> { ["primary"] = required, ["secondary"] = missing });
+        var snapshot = new WorkspaceBuilder().AddProgrammaticModel(() => map).AddProgrammaticModel(() => status).Build();
 
         Assert.Same(status, required.Value);
         Assert.False(missing.IsResolved);
         Assert.Empty(snapshot.GetChildren(map));
-        Assert.Equal(
-            "primary",
-            Assert.Single(snapshot.Registry.GetIncomingReferences(status)).ItemKey
-        );
-        Assert.Equal(
-            "secondary",
-            Assert
-                .Single(snapshot.Registry.References, occurrence => occurrence.Target is null)
-                .ItemKey
-        );
+        Assert.Equal("primary", Assert.Single(snapshot.Registry.GetIncomingReferences(status)).ItemKey);
+        Assert.Equal("secondary", Assert.Single(snapshot.Registry.References, occurrence => occurrence.Target is null).ItemKey);
         Assert.Equal("MOD001", Assert.Single(snapshot.Diagnostics).Code);
     }
 
@@ -246,10 +178,7 @@ public class RegistryTests
             }
         );
 
-        var snapshot = new WorkspaceBuilder()
-            .AddProgrammaticModel(() => model)
-            .AddProgrammaticModel(() => status)
-            .Build();
+        var snapshot = new WorkspaceBuilder().AddProgrammaticModel(() => model).AddProgrammaticModel(() => status).Build();
 
         Assert.Equal("MOD001", Assert.Single(snapshot.Diagnostics).Code);
         Assert.Same(status, resolved.Value);
@@ -257,13 +186,8 @@ public class RegistryTests
         Assert.Empty(snapshot.GetChildren(model));
         var incoming = Assert.Single(snapshot.Registry.GetIncomingReferences(status));
         Assert.Equal([new(1, null), new(1, null)], incoming.NestedItemPath.AsEnumerable());
-        var unresolved = Assert.Single(snapshot.Registry.References, occurrence =>
-            occurrence.Target is null
-        );
-        Assert.Equal(
-            [new(null, 2), new(0, null), new(null, "required")],
-            unresolved.NestedItemPath.AsEnumerable()
-        );
+        var unresolved = Assert.Single(snapshot.Registry.References, occurrence => occurrence.Target is null);
+        Assert.Equal([new(null, 2), new(0, null), new(null, "required")], unresolved.NestedItemPath.AsEnumerable());
     }
 
     [Fact]
@@ -277,13 +201,8 @@ public class RegistryTests
         Assert.Equal("MOD001", diagnostic.Code);
         Assert.Equal("nested.yaml", diagnostic.Path);
         Assert.Equal(new SourceRange(new(1, 25), new(1, 32)), diagnostic.Range);
-        var missing = Assert.Single(snapshot.Registry.References, occurrence =>
-            occurrence.Query.Identifier == "Missing"
-        );
-        Assert.Equal(
-            new SourceLocation("nested.yaml", new(new(1, 25), new(1, 32)), "$.fields[0].group[1]"),
-            snapshot.SourceMap.GetOccurrenceLocation(missing)
-        );
+        var missing = Assert.Single(snapshot.Registry.References, occurrence => occurrence.Query.Identifier == "Missing");
+        Assert.Equal(new SourceLocation("nested.yaml", new(new(1, 25), new(1, 32)), "$.fields[0].group[1]"), snapshot.SourceMap.GetOccurrenceLocation(missing));
     }
 
     [Fact]
@@ -292,10 +211,7 @@ public class RegistryTests
         var link = new ModelReference<Field>("Status");
         var a = new SharedOwner("A", new("Status"), link);
         var b = new SharedOwner("B", new("Status"), link);
-        var snapshot = new WorkspaceBuilder()
-            .AddProgrammaticModel(() => a)
-            .AddProgrammaticModel(() => b)
-            .Build();
+        var snapshot = new WorkspaceBuilder().AddProgrammaticModel(() => a).AddProgrammaticModel(() => b).Build();
 
         Assert.False(link.IsResolved);
         Assert.Collection(
@@ -313,11 +229,7 @@ public class RegistryTests
         );
         Assert.Empty(snapshot.Registry.GetIncomingReferences(a.Field));
         Assert.Empty(snapshot.Registry.GetIncomingReferences(b.Field));
-        Assert.Collection(
-            snapshot.Diagnostics,
-            first => Assert.Equal("MOD005", first.Code),
-            second => Assert.Equal("MOD005", second.Code)
-        );
+        Assert.Collection(snapshot.Diagnostics, first => Assert.Equal("MOD005", first.Code), second => Assert.Equal("MOD005", second.Code));
     }
 
     [ModelScope]
@@ -334,16 +246,9 @@ public class RegistryTests
         IReadOnlyDictionary<int, List<IReadOnlyDictionary<string, ModelReference<Field>>>> Maps
     );
 
-    public sealed record NestedYaml(
-        [property: ModelIdentifier] string Name,
-        List<Dictionary<string, List<ModelReference<NestedYaml>>>> Fields
-    );
+    public sealed record NestedYaml([property: ModelIdentifier] string Name, List<Dictionary<string, List<ModelReference<NestedYaml>>>> Fields);
 
-    private sealed record ConfiguredScope(
-        [property: ModelIdentifier] string Name,
-        ConfiguredLinks Links,
-        Field Field
-    );
+    private sealed record ConfiguredScope([property: ModelIdentifier] string Name, ConfiguredLinks Links, Field Field);
 
     private sealed record ConfiguredLinks(
         [property: ReferenceScope(ReferencePolicy.Global)] ModelReference<Field> Custom,
@@ -360,11 +265,7 @@ public class RegistryTests
     private sealed record TypeLinks(IReadOnlyList<ModelReference<DataType>> Items);
 
     [ModelScope]
-    private sealed record Scope(
-        [property: ModelIdentifier] string Name,
-        Field Field,
-        InnerScope? Inner
-    );
+    private sealed record Scope([property: ModelIdentifier] string Name, Field Field, InnerScope? Inner);
 
     [ModelScope]
     private sealed record InnerScope(Other Other, Index Index);
@@ -380,11 +281,7 @@ public class RegistryTests
         ModelReference<Field> Default
     );
 
-    private sealed record Entity(
-        [property: ModelIdentifier] string Name,
-        ModelReference<Entity> Link,
-        IReadOnlyList<ModelReference<Entity>> Related
-    );
+    private sealed record Entity([property: ModelIdentifier] string Name, ModelReference<Entity> Link, IReadOnlyList<ModelReference<Entity>> Related);
 
     private sealed record Document(IReadOnlyList<Entity> Entities);
 }

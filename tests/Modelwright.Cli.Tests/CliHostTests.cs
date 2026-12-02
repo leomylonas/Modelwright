@@ -14,15 +14,11 @@ public sealed class CliHostTests : IDisposable
     {
         var root = Path.Combine(temp, name);
         Directory.CreateDirectory(Path.Combine(root, "models"));
-        File.WriteAllText(
-            Path.Combine(root, "models/shelf.yaml"),
-            $"title: {title}\nbooks:\n  - name: {title}\n"
-        );
+        File.WriteAllText(Path.Combine(root, "models/shelf.yaml"), $"title: {title}\nbooks:\n  - name: {title}\n");
         return root;
     }
 
-    private static CliBuilder Builder() =>
-        new CliBuilder().RegisterModel<Shelf>("models/*.yaml", "schemas/shelf.schema.json");
+    private static CliBuilder Builder() => new CliBuilder().RegisterModel<Shelf>("models/*.yaml", "schemas/shelf.schema.json");
 
     private static (int Code, string Out, string Err) Run(CliHost host, params string[] args)
     {
@@ -51,15 +47,7 @@ public sealed class CliHostTests : IDisposable
     {
         var host = Builder().Build();
 
-        foreach (
-            var args in new string[][]
-            {
-                ["validate", "models", "extra"],
-                ["generate", "now"],
-                ["check", "--dry-run"],
-                ["validate", "files", "a", "b"],
-            }
-        )
+        foreach (var args in new string[][] { ["validate", "models", "extra"], ["generate", "now"], ["check", "--dry-run"], ["validate", "files", "a", "b"] })
             Assert.Equal(2, Run(host, args).Code);
         Assert.Equal(2, Run(host, "validate", "models", "--dry-run").Code);
     }
@@ -74,15 +62,7 @@ public sealed class CliHostTests : IDisposable
         Assert.Contains("validate models", help.Out);
         Assert.Contains("--root", help.Out);
 
-        foreach (
-            var args in new[]
-            {
-                Array.Empty<string>(),
-                ["frobnicate"],
-                ["schema", "--bogus"],
-                ["schema", "--root"],
-            }
-        )
+        foreach (var args in new[] { Array.Empty<string>(), ["frobnicate"], ["schema", "--bogus"], ["schema", "--root"] })
         {
             var result = Run(host, args);
             Assert.Equal(2, result.Code);
@@ -95,10 +75,7 @@ public sealed class CliHostTests : IDisposable
     public void Explicit_root_overrides_default_root_and_working_directory()
     {
         var defaultRoot = Repo("default", "Wrong");
-        File.WriteAllText(
-            Path.Combine(defaultRoot, "models/shelf.yaml"),
-            "title: Wrong\nunknown: 1\n"
-        );
+        File.WriteAllText(Path.Combine(defaultRoot, "models/shelf.yaml"), "title: Wrong\nunknown: 1\n");
         var explicitRoot = Repo("explicit");
 
         var host = Builder().UseDefaultRoot(defaultRoot).Build();
@@ -121,10 +98,7 @@ public sealed class CliHostTests : IDisposable
     public void Validate_models_reports_diagnostics_on_stderr_and_writes_nothing()
     {
         var root = Repo();
-        File.WriteAllText(
-            Path.Combine(root, "models/shelf.yaml"),
-            "title: T\nbooks:\n  - name: A\n    next: Missing\n"
-        );
+        File.WriteAllText(Path.Combine(root, "models/shelf.yaml"), "title: T\nbooks:\n  - name: A\n    next: Missing\n");
         var before = Snapshot(root);
 
         var result = Run(Builder().Build(), "validate", "models", "--root", root);
@@ -152,18 +126,14 @@ public sealed class CliHostTests : IDisposable
     [InlineData("validate", "models")]
     [InlineData("check")]
     [InlineData("generate", "--dry-run")]
-    public void A_canceled_token_stops_model_loading_and_reports_cancellation(
-        params string[] command
-    )
+    public void A_canceled_token_stops_model_loading_and_reports_cancellation(params string[] command)
     {
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         using StringWriter output = new(),
             error = new();
 
-        var code = Builder()
-            .Build()
-            .Run([.. command, "--root", Repo()], output, error, cancellation.Token);
+        var code = Builder().Build().Run([.. command, "--root", Repo()], output, error, cancellation.Token);
 
         Assert.Equal(1, code);
         Assert.Contains("CLI002", error.ToString());
@@ -229,9 +199,7 @@ public sealed class CliHostTests : IDisposable
         Assert.Contains("GEN008", unrelated.Err);
         Assert.Equal("not a schema", File.ReadAllText(schema));
 
-        var protectedInput = new CliBuilder()
-            .RegisterModel<Shelf>("models/*.yaml", "models/shelf.yaml")
-            .Build();
+        var protectedInput = new CliBuilder().RegisterModel<Shelf>("models/*.yaml", "models/shelf.yaml").Build();
         var before = File.ReadAllText(Path.Combine(root, "models/shelf.yaml"));
         var result = Run(protectedInput, "schema", "--root", root);
         Assert.Equal(1, result.Code);
@@ -240,9 +208,7 @@ public sealed class CliHostTests : IDisposable
     }
 
     private static Dictionary<string, string> Snapshot(string root) =>
-        Directory
-            .EnumerateFiles(root, "*", SearchOption.AllDirectories)
-            .ToDictionary(path => path, File.ReadAllText);
+        Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).ToDictionary(path => path, File.ReadAllText);
 
     public sealed class Shelf
     {
@@ -260,8 +226,7 @@ public sealed class CliHostTests : IDisposable
 
     private sealed class WarningValidator : IModelValidator<Book>
     {
-        public void Validate(Book element, ValidationContext context) =>
-            context.Warning(element, "WARN001", "Odd book.", element.Name);
+        public void Validate(Book element, ValidationContext context) => context.Warning(element, "WARN001", "Odd book.", element.Name);
     }
 
     private sealed class Tracked : IDisposable

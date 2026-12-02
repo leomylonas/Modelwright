@@ -5,9 +5,4 @@ namespace Modelwright.Core;
 /// <param name="TargetType">The expected CLR type.</param>
 /// <param name="Policy">The effective policy.</param>
 /// <param name="Scope">The innermost scope in effect at the reference site.</param>
-public sealed record ReferenceQuery(
-    string Identifier,
-    Type TargetType,
-    ReferencePolicy Policy,
-    ModelScope Scope
-);
+public sealed record ReferenceQuery(string Identifier, Type TargetType, ReferencePolicy Policy, ModelScope Scope);

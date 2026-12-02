@@ -3,18 +3,12 @@ namespace Modelwright.Core;
 /// <summary>The immutable symbol and reference index for a workspace snapshot.</summary>
 public sealed class ModelRegistry
 {
-    private readonly Dictionary<object, ModelScope> scopes = new(
-        ReferenceEqualityComparer.Instance
-    );
+    private readonly Dictionary<object, ModelScope> scopes = new(ReferenceEqualityComparer.Instance);
     private readonly ILookup<object, ReferenceOccurrence>? incoming;
     private readonly Dictionary<object, List<int>>? candidateReferences;
     private readonly Func<ModelRegistry, ReferenceQuery, IEnumerable<ModelSymbol>>? customResolver;
 
-    internal ModelRegistry(
-        WorkspaceSnapshot workspace,
-        ReferenceConfiguration configuration,
-        List<Diagnostic> diagnostics
-    )
+    internal ModelRegistry(WorkspaceSnapshot workspace, ReferenceConfiguration configuration, List<Diagnostic> diagnostics)
     {
         customResolver = configuration.CustomResolver;
         var symbols = new List<ModelSymbol>();
@@ -22,20 +16,12 @@ public sealed class ModelRegistry
         {
             var type = element.GetType();
             var descriptor = MetamodelDescriptor.For(type);
-            var enclosing = workspace.GetParent(element) is { } parent
-                ? scopes[parent]
-                : GlobalScope;
+            var enclosing = workspace.GetParent(element) is { } parent ? scopes[parent] : GlobalScope;
             var name = GetIdentifier(element, type, descriptor);
 
             var opensScope = configuration.OpensScope(type, descriptor);
             if (name is not null)
-                Index(
-                    name,
-                    element,
-                    enclosing,
-                    opensScope,
-                    GetIdentifierLocation(element, type, descriptor)
-                );
+                Index(name, element, enclosing, opensScope, GetIdentifierLocation(element, type, descriptor));
 
             var scope = enclosing;
             if (opensScope)
@@ -52,9 +38,7 @@ public sealed class ModelRegistry
                     {
                         var indexScope = entry.Scope ?? enclosing;
                         if (!ReferenceEquals(indexScope.Root, GlobalScope))
-                            throw new InvalidOperationException(
-                                "A custom index strategy must use scopes from this workspace."
-                            );
+                            throw new InvalidOperationException("A custom index strategy must use scopes from this workspace.");
                         if (IsSegment(entry.Identifier))
                             Index(entry.Identifier, element, indexScope);
                         else
@@ -64,25 +48,12 @@ public sealed class ModelRegistry
         Symbols = symbols.AsReadOnly();
 
         var references = new List<ReferenceOccurrence>();
-        var candidatesByTarget = new Dictionary<object, List<int>>(
-            ReferenceEqualityComparer.Instance
-        );
-        var wrappers = new Dictionary<IModelReference, (int First, List<int>? Repeated)>(
-            ReferenceEqualityComparer.Instance
-        );
+        var candidatesByTarget = new Dictionary<object, List<int>>(ReferenceEqualityComparer.Instance);
+        var wrappers = new Dictionary<IModelReference, (int First, List<int>? Repeated)>(ReferenceEqualityComparer.Instance);
         foreach (var element in workspace.Elements)
-        foreach (
-            var (reference, member, item, nestedItemPath) in MetamodelDescriptor
-                .For(element.GetType())
-                .GetReferences(element)
-        )
+        foreach (var (reference, member, item, nestedItemPath) in MetamodelDescriptor.For(element.GetType()).GetReferences(element))
         {
-            var query = new ReferenceQuery(
-                reference.Identifier,
-                reference.TargetType,
-                configuration.GetPolicy(element.GetType(), member),
-                scopes[element]
-            );
+            var query = new ReferenceQuery(reference.Identifier, reference.TargetType, configuration.GetPolicy(element.GetType(), member), scopes[element]);
             var match = Lookup(query);
             var target = match.Multiple is null ? match.First?.Target : null;
             if (!wrappers.TryAdd(reference, (references.Count, null)))
@@ -92,18 +63,8 @@ public sealed class ModelRegistry
                     wrappers[reference] = (first, repeated = []);
                 repeated.Add(references.Count);
             }
-            var location = workspace.SourceMap.GetReferenceLocation(
-                element,
-                member.Property,
-                item,
-                nestedItemPath
-            );
-            references.Add(
-                new(query, element, member.Property, item.Index, target, location?.Range, item.Key)
-                {
-                    NestedItemPath = nestedItemPath,
-                }
-            );
+            var location = workspace.SourceMap.GetReferenceLocation(element, member.Property, item, nestedItemPath);
+            references.Add(new(query, element, member.Property, item.Index, target, location?.Range, item.Key) { NestedItemPath = nestedItemPath });
             if (match.Multiple is { } candidates)
                 foreach (var candidate in candidates)
                     AddCandidateReference(candidate.Target);
@@ -112,8 +73,7 @@ public sealed class ModelRegistry
             if (target is null)
             {
                 var (code, reason) =
-                    match.Multiple is not null
-                        ? ("MOD005", "multiple compatible targets are visible")
+                    match.Multiple is not null ? ("MOD005", "multiple compatible targets are visible")
                     : match.WrongType ? ("MOD003", "visible symbols have the wrong target type")
                     : ("MOD001", "no visible symbol has this identifier");
                 diagnostics.Add(
@@ -140,10 +100,7 @@ public sealed class ModelRegistry
         foreach (var (wrapper, (first, repeated)) in wrappers)
         {
             var target = references[first].Target;
-            if (
-                repeated is not null
-                && repeated.Exists(offset => !ReferenceEquals(references[offset].Target, target))
-            )
+            if (repeated is not null && repeated.Exists(offset => !ReferenceEquals(references[offset].Target, target)))
             {
                 Invalidate(first);
                 foreach (var offset in repeated)
@@ -155,9 +112,7 @@ public sealed class ModelRegistry
 
         References = references.AsReadOnly();
         candidateReferences = candidatesByTarget;
-        incoming = references
-            .Where(reference => reference.Target is not null)
-            .ToLookup(reference => reference.Target!, ReferenceEqualityComparer.Instance);
+        incoming = references.Where(reference => reference.Target is not null).ToLookup(reference => reference.Target!, ReferenceEqualityComparer.Instance);
 
         void Invalidate(int offset)
         {
@@ -190,9 +145,7 @@ public sealed class ModelRegistry
             }
 
             if (descriptor.IdentifierMembers.Length > 1)
-                throw new InvalidOperationException(
-                    $"'{type}' declares more than one model identifier."
-                );
+                throw new InvalidOperationException($"'{type}' declares more than one model identifier.");
             if (descriptor.IdentifierMembers.Length == 0)
                 return null;
             var property = descriptor.IdentifierMembers[0].Property;
@@ -207,27 +160,12 @@ public sealed class ModelRegistry
             return null;
         }
 
-        SourceLocation? GetIdentifierLocation(
-            object element,
-            Type type,
-            MetamodelDescriptor descriptor
-        ) =>
+        SourceLocation? GetIdentifierLocation(object element, Type type, MetamodelDescriptor descriptor) =>
             configuration.GetIdentifier(type) is null && descriptor.IdentifierMembers.Length == 1
-                ? workspace
-                    .SourceMap.GetMemberLocation(
-                        element,
-                        descriptor.IdentifierMembers[0].Property.Name
-                    )
-                    ?.Value
+                ? workspace.SourceMap.GetMemberLocation(element, descriptor.IdentifierMembers[0].Property.Name)?.Value
                 : null;
 
-        void Index(
-            string identifier,
-            object element,
-            ModelScope scope,
-            bool opensScope = false,
-            SourceLocation? location = null
-        )
+        void Index(string identifier, object element, ModelScope scope, bool opensScope = false, SourceLocation? location = null)
         {
             var type = element.GetType();
             var duplicate = opensScope && scope.Children.ContainsKey(identifier);
@@ -236,9 +174,7 @@ public sealed class ModelRegistry
                 {
                     if (ReferenceEquals(other.Target, element))
                         return;
-                    duplicate |=
-                        other.TargetType.IsAssignableFrom(type)
-                        || type.IsAssignableFrom(other.TargetType);
+                    duplicate |= other.TargetType.IsAssignableFrom(type) || type.IsAssignableFrom(other.TargetType);
                 }
             if (duplicate)
                 diagnostics.Add(
@@ -256,11 +192,7 @@ public sealed class ModelRegistry
             symbols.Add(symbol);
         }
 
-        void ReportInvalidIdentifier(
-            string? identifier,
-            string site,
-            SourceLocation? location = null
-        ) =>
+        void ReportInvalidIdentifier(string? identifier, string site, SourceLocation? location = null) =>
             diagnostics.Add(
                 new(
                     "MOD007",
@@ -289,10 +221,7 @@ public sealed class ModelRegistry
     public IReadOnlyList<ModelSymbol> GetCandidates(ReferenceQuery query)
     {
         if (!ReferenceEquals(query.Scope.Root, GlobalScope))
-            throw new ArgumentException(
-                "The query scope belongs to another workspace.",
-                nameof(query)
-            );
+            throw new ArgumentException("The query scope belongs to another workspace.", nameof(query));
         var match = Lookup(query);
         return match.Multiple is not null ? match.Multiple
             : match.First is { } symbol ? [symbol]
@@ -300,8 +229,7 @@ public sealed class ModelRegistry
     }
 
     /// <summary>Finds all resolved references to this exact target object.</summary>
-    public IEnumerable<ReferenceOccurrence> GetIncomingReferences(object target) =>
-        incoming?[target] ?? [];
+    public IEnumerable<ReferenceOccurrence> GetIncomingReferences(object target) => incoming?[target] ?? [];
 
     /// <summary>
     /// Finds occurrences in workspace traversal order for which this exact object was a compatible candidate,
@@ -309,10 +237,7 @@ public sealed class ModelRegistry
     /// </summary>
     public IEnumerable<ReferenceOccurrence> GetCandidateReferences(object target)
     {
-        if (
-            candidateReferences is not null
-            && candidateReferences.TryGetValue(target, out var offsets)
-        )
+        if (candidateReferences is not null && candidateReferences.TryGetValue(target, out var offsets))
             foreach (var offset in offsets)
                 yield return References[offset];
     }
@@ -333,11 +258,7 @@ public sealed class ModelRegistry
                 break;
             case ReferencePolicy.Ancestors:
                 if (IsSegment(name))
-                    for (
-                        ModelScope? scope = query.Scope;
-                        scope is not null && match.First is null;
-                        scope = scope.Parent
-                    )
+                    for (ModelScope? scope = query.Scope; scope is not null && match.First is null; scope = scope.Parent)
                         Visit(scope, name);
                 break;
             case ReferencePolicy.Qualified:
@@ -352,25 +273,17 @@ public sealed class ModelRegistry
                 break;
             case ReferencePolicy.Custom:
                 if (customResolver is null)
-                    throw new InvalidOperationException(
-                        "Custom reference policy requires a workspace reference resolver."
-                    );
+                    throw new InvalidOperationException("Custom reference policy requires a workspace reference resolver.");
                 foreach (var symbol in customResolver(this, query))
                 {
                     if (!ReferenceEquals(symbol.Scope.Root, GlobalScope))
-                        throw new InvalidOperationException(
-                            "A custom reference resolver must return symbols from this workspace."
-                        );
+                        throw new InvalidOperationException("A custom reference resolver must return symbols from this workspace.");
                     if (!match.ContainsTarget(symbol.Target))
                         Consider(symbol);
                 }
                 break;
             default:
-                throw new ArgumentOutOfRangeException(
-                    nameof(query),
-                    query.Policy,
-                    "Unknown reference policy."
-                );
+                throw new ArgumentOutOfRangeException(nameof(query), query.Policy, "Unknown reference policy.");
         }
         return match;
 
@@ -427,9 +340,7 @@ public sealed class ModelRegistry
         }
     }
 
-    private static bool IsSegment(
-        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? name
-    ) => !string.IsNullOrWhiteSpace(name) && !name.Contains('.');
+    private static bool IsSegment([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? name) => !string.IsNullOrWhiteSpace(name) && !name.Contains('.');
 
     private static string DescribeScope(ModelScope scope) =>
         scope.Owner is null ? "global scope"

@@ -5,12 +5,7 @@ namespace Modelwright.Generation;
 
 internal static class OwnedFileIntegrity
 {
-    internal static Diagnostic? Check(
-        ManifestEntry entry,
-        ValidatedGenerationPath manifestPath,
-        byte[] content,
-        out RegionOutput? regions
-    )
+    internal static Diagnostic? Check(ManifestEntry entry, ValidatedGenerationPath manifestPath, byte[] content, out RegionOutput? regions)
     {
         regions = null;
         string text;
@@ -34,9 +29,7 @@ internal static class OwnedFileIntegrity
         }
         else
         {
-            hash = text.Contains('\r')
-                ? GenerationManifest.HashText(text)
-                : GenerationManifest.Hash(content);
+            hash = text.Contains('\r') ? GenerationManifest.HashText(text) : GenerationManifest.Hash(content);
             if (
                 hash != entry.StructuralHash
                 && entry.Mode != ManifestMode.Schema
@@ -49,32 +42,15 @@ internal static class OwnedFileIntegrity
             return StructureModified(entry);
         if (
             regions is not null
-            && (
-                regions.Regions.Count != entry.RegionBaselines!.Count
-                || regions.Regions.Any(region => !entry.RegionBaselines.ContainsKey(region.Id))
-            )
+            && (regions.Regions.Count != entry.RegionBaselines!.Count || regions.Regions.Any(region => !entry.RegionBaselines.ContainsKey(region.Id)))
         )
-            return ManifestError(
-                manifestPath,
-                $"Region baselines do not match the owned structure of '{entry.Path}'."
-            );
+            return ManifestError(manifestPath, $"Region baselines do not match the owned structure of '{entry.Path}'.");
         return null;
     }
 
     internal static Diagnostic ManifestError(ValidatedGenerationPath path, string message) =>
-        new(
-            "GEN012",
-            DiagnosticSeverity.Error,
-            $"Invalid ownership manifest: {message}",
-            Path: path.RelativePath
-        );
+        new("GEN012", DiagnosticSeverity.Error, $"Invalid ownership manifest: {message}", Path: path.RelativePath);
 
     private static Diagnostic StructureModified(ManifestEntry entry) =>
-        new(
-            "GEN001",
-            DiagnosticSeverity.Error,
-            "The owned file differs from its generated structure.",
-            Path: entry.Path,
-            Transformation: entry.Transformation
-        );
+        new("GEN001", DiagnosticSeverity.Error, "The owned file differs from its generated structure.", Path: entry.Path, Transformation: entry.Transformation);
 }

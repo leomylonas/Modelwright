@@ -10,12 +10,7 @@ public class ValidationTests
     public void ValidatesAssignableRootsAndContainedModelsAfterResolvingReferences()
     {
         var workspace = new WorkspaceBuilder()
-            .AddProgrammaticModel(() =>
-                new Group(
-                    "group",
-                    [new Link("valid", new("target")), new Link("broken", new("missing"))]
-                )
-            )
+            .AddProgrammaticModel(() => new Group("group", [new Link("valid", new("target")), new Link("broken", new("missing"))]))
             .AddProgrammaticModel(() => new Target("target"))
             .AddValidator<Model, NameValidator>()
             .AddValidator<Link, LinkValidator>()
@@ -24,17 +19,10 @@ public class ValidationTests
         Assert.False(workspace.IsValid);
         Assert.Equal(
             ["broken", "group", "target", "valid"],
-            workspace
-                .Diagnostics.Where(diagnostic => diagnostic.Code == "TEST001")
-                .Select(diagnostic => diagnostic.Identifier)
+            workspace.Diagnostics.Where(diagnostic => diagnostic.Code == "TEST001").Select(diagnostic => diagnostic.Identifier)
         );
-        Assert.Equal(
-            "valid links to target",
-            Assert.Single(workspace.Diagnostics, diagnostic => diagnostic.Code == "TEST002").Message
-        );
-        Assert.Contains(workspace.Diagnostics, diagnostic =>
-            diagnostic.Code == "MOD001" && diagnostic.Identifier == "missing"
-        );
+        Assert.Equal("valid links to target", Assert.Single(workspace.Diagnostics, diagnostic => diagnostic.Code == "TEST002").Message);
+        Assert.Contains(workspace.Diagnostics, diagnostic => diagnostic.Code == "MOD001" && diagnostic.Identifier == "missing");
         Assert.All(workspace.Diagnostics, diagnostic => Assert.Null(diagnostic.Range));
     }
 
@@ -71,12 +59,8 @@ public class ValidationTests
             .Build();
 
         Assert.False(workspace.IsValid);
-        var failures = workspace
-            .Diagnostics.Where(diagnostic => diagnostic.Code == "MOD008")
-            .ToArray();
-        var elementFailure = Assert.Single(failures, diagnostic =>
-            diagnostic.Identifier == "broken"
-        );
+        var failures = workspace.Diagnostics.Where(diagnostic => diagnostic.Code == "MOD008").ToArray();
+        var elementFailure = Assert.Single(failures, diagnostic => diagnostic.Identifier == "broken");
         Assert.Equal(DiagnosticSeverity.Error, elementFailure.Severity);
         Assert.Contains(nameof(FailingValidator), elementFailure.Message);
         Assert.Contains("broken", elementFailure.Message);
@@ -84,10 +68,7 @@ public class ValidationTests
         var workspaceFailure = Assert.Single(failures, diagnostic => diagnostic.Identifier is null);
         Assert.Contains(nameof(MissingDependencyValidator), workspaceFailure.Message);
         Assert.Contains(nameof(Counter), workspaceFailure.Message);
-        Assert.Equal(
-            "valid",
-            Assert.Single(workspace.Diagnostics, diagnostic => diagnostic.Code == "TEST004").Message
-        );
+        Assert.Equal("valid", Assert.Single(workspace.Diagnostics, diagnostic => diagnostic.Code == "TEST004").Message);
     }
 
     [Theory]
@@ -112,9 +93,7 @@ public class ValidationTests
             }
         );
 
-        var exception = Assert.ThrowsAny<OperationCanceledException>(() =>
-            builder.Build(cancellation.Token)
-        );
+        var exception = Assert.ThrowsAny<OperationCanceledException>(() => builder.Build(cancellation.Token));
         Assert.Equal(cancellation.Token, exception.CancellationToken);
         Assert.Equal([1], disposedCounts);
     }
@@ -129,13 +108,9 @@ public class ValidationTests
                 cancellation.Cancel();
                 return new Target("first");
             })
-            .AddProgrammaticModel<Target>(() =>
-                throw new InvalidOperationException("A canceled build ran another factory")
-            );
+            .AddProgrammaticModel<Target>(() => throw new InvalidOperationException("A canceled build ran another factory"));
 
-        var exception = Assert.ThrowsAny<OperationCanceledException>(() =>
-            builder.Build(cancellation.Token)
-        );
+        var exception = Assert.ThrowsAny<OperationCanceledException>(() => builder.Build(cancellation.Token));
         Assert.Equal(cancellation.Token, exception.CancellationToken);
     }
 
@@ -149,8 +124,7 @@ public class ValidationTests
 
     private sealed class NameValidator : IModelValidator<Model>
     {
-        public void Validate(Model element, ValidationContext context) =>
-            context.Warning(element, "TEST001", element.Name);
+        public void Validate(Model element, ValidationContext context) => context.Warning(element, "TEST001", element.Name);
     }
 
     private sealed class LinkValidator : IModelValidator<Link>
@@ -172,18 +146,8 @@ public class ValidationTests
         public void Validate(ValidationContext context)
         {
             var count = context.Services.GetRequiredService<Counter>().Count;
-            if (
-                context
-                    .Workspace.GetRoots<Model>()
-                    .All(model => context.SourceMap.GetLocation(model) is null)
-            )
-                context.Report(
-                    new(
-                        "TEST003",
-                        DiagnosticSeverity.Info,
-                        $"Validated {count} of {context.Workspace.Roots.Count} roots"
-                    )
-                );
+            if (context.Workspace.GetRoots<Model>().All(model => context.SourceMap.GetLocation(model) is null))
+                context.Report(new("TEST003", DiagnosticSeverity.Info, $"Validated {count} of {context.Workspace.Roots.Count} roots"));
         }
     }
 
@@ -200,12 +164,10 @@ public class ValidationTests
 
     private sealed class MissingDependencyValidator(Counter counter) : IWorkspaceValidator
     {
-        public void Validate(ValidationContext context) =>
-            context.Report(new("TEST005", DiagnosticSeverity.Info, $"{counter.Count} elements"));
+        public void Validate(ValidationContext context) => context.Report(new("TEST005", DiagnosticSeverity.Info, $"{counter.Count} elements"));
     }
 
-    private sealed class CancelingValidator(Counter counter, Action<CancellationToken> cancel)
-        : IModelValidator<Target>
+    private sealed class CancelingValidator(Counter counter, Action<CancellationToken> cancel) : IModelValidator<Target>
     {
         public void Validate(Target element, ValidationContext context)
         {

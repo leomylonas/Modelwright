@@ -10,9 +10,7 @@ public sealed class CliCommandTests : IDisposable
 {
     private const string Manifest = ".modelwright/manifest.json";
     private const string Secret = "SECRET-GENERATED-BODY";
-    private readonly string temp = Directory
-        .CreateTempSubdirectory("modelwright-cli-cmd-")
-        .FullName;
+    private readonly string temp = Directory.CreateTempSubdirectory("modelwright-cli-cmd-").FullName;
     private int renders;
     private int validations;
 
@@ -22,19 +20,13 @@ public sealed class CliCommandTests : IDisposable
     {
         var root = Path.Combine(temp, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(root, "models"));
-        File.WriteAllText(
-            Path.Combine(root, "models/shelf.yaml"),
-            $"title: {title}\nbooks:\n  - name: {title}\n"
-        );
+        File.WriteAllText(Path.Combine(root, "models/shelf.yaml"), $"title: {title}\nbooks:\n  - name: {title}\n");
         return root;
     }
 
     private CliBuilder Builder()
     {
-        var builder = new CliBuilder().RegisterModel<Shelf>(
-            "models/*.yaml",
-            "schemas/shelf.schema.json"
-        );
+        var builder = new CliBuilder().RegisterModel<Shelf>("models/*.yaml", "schemas/shelf.schema.json");
         builder.Services.AddSingleton(this);
         return builder
             .AddValidator<Book, CountingValidator>()
@@ -64,10 +56,7 @@ public sealed class CliCommandTests : IDisposable
     private static Dictionary<string, (string Text, DateTime Time)> Snapshot(string root) =>
         Directory
             .EnumerateFiles(root, "*", SearchOption.AllDirectories)
-            .ToDictionary(
-                path => Path.GetRelativePath(root, path),
-                path => (File.ReadAllText(path), File.GetLastWriteTimeUtc(path))
-            );
+            .ToDictionary(path => Path.GetRelativePath(root, path), path => (File.ReadAllText(path), File.GetLastWriteTimeUtc(path)));
 
     [Fact]
     public void Generate_applies_changed_outputs_only_and_summarises_without_generated_code()
@@ -80,10 +69,7 @@ public sealed class CliCommandTests : IDisposable
         Assert.Contains("out/Hobbit.txt", first.Out);
         Assert.Contains(Manifest, first.Out);
         Assert.Contains("1 documents, 2 models", first.Out);
-        Assert.Contains(
-            "2 outputs (2 created, 0 updated, 0 moved, 0 unchanged), 1 schemas changed, manifest created, 0 deleted",
-            first.Out
-        );
+        Assert.Contains("2 outputs (2 created, 0 updated, 0 moved, 0 unchanged), 1 schemas changed, manifest created, 0 deleted", first.Out);
         Assert.DoesNotContain(Secret, first.Out + first.Err);
         Assert.StartsWith(Secret, File.ReadAllText(Path.Combine(root, "out/Hobbit.txt")));
         Assert.True(File.Exists(Path.Combine(root, "schemas/shelf.schema.json")));
@@ -96,10 +82,7 @@ public sealed class CliCommandTests : IDisposable
         Assert.Equal(0, second.Code);
         Assert.DoesNotContain("out/Hobbit.txt", second.Out);
         Assert.Contains("0 created, 0 updated", second.Out);
-        Assert.Contains(
-            "2 outputs (0 created, 0 updated, 0 moved, 2 unchanged), 0 schemas changed, manifest unchanged, 0 deleted",
-            second.Out
-        );
+        Assert.Contains("2 outputs (0 created, 0 updated, 0 moved, 2 unchanged), 0 schemas changed, manifest unchanged, 0 deleted", second.Out);
         Assert.All(Snapshot(root), pair => Assert.Equal(old, pair.Value.Time));
     }
 
@@ -108,17 +91,11 @@ public sealed class CliCommandTests : IDisposable
     {
         var root = Repo();
         Assert.Equal(0, Run(Builder(), "generate", "--root", root).Code);
-        File.WriteAllText(
-            Path.Combine(root, "models/shelf.yaml"),
-            "title: Dune\nbooks:\n  - name: Dune\n"
-        );
+        File.WriteAllText(Path.Combine(root, "models/shelf.yaml"), "title: Dune\nbooks:\n  - name: Dune\n");
 
         var result = Run(Builder(), "generate", "--dry-run", "--root", root);
 
-        Assert.Contains(
-            "2 outputs (2 created, 0 updated, 0 moved, 0 unchanged), 0 schemas changed, manifest updated, 2 deleted",
-            result.Out
-        );
+        Assert.Contains("2 outputs (2 created, 0 updated, 0 moved, 0 unchanged), 0 schemas changed, manifest updated, 2 deleted", result.Out);
     }
 
     [Fact]
@@ -138,10 +115,7 @@ public sealed class CliCommandTests : IDisposable
         var result = Run(builder, "generate", "--root", root);
 
         Assert.Equal(0, result.Code);
-        Assert.Equal(
-            "Validated book: Hobbit",
-            File.ReadAllText(Path.Combine(root, "catalogue.txt"))
-        );
+        Assert.Equal("Validated book: Hobbit", File.ReadAllText(Path.Combine(root, "catalogue.txt")));
     }
 
     [Fact]
@@ -167,9 +141,7 @@ public sealed class CliCommandTests : IDisposable
     {
         var root = Repo();
         var path = "old.txt";
-        var builder = new CliBuilder().AddTransformation("books", (_, output) =>
-            output.Emit(path, "book", stableId: "book")
-        );
+        var builder = new CliBuilder().AddTransformation("books", (_, output) => output.Emit(path, "book", stableId: "book"));
         Assert.Equal(0, Run(builder, "generate", "--root", root).Code);
         path = "new.txt";
 
@@ -214,10 +186,7 @@ public sealed class CliCommandTests : IDisposable
     {
         var root = Repo();
         Assert.Equal(0, Run(Builder(), "generate", "--root", root).Code);
-        File.WriteAllText(
-            Path.Combine(root, "models/shelf.yaml"),
-            "title: Hobbit\nbooks:\n  - name: Hobbit\n  - name: Silmarillion\n"
-        );
+        File.WriteAllText(Path.Combine(root, "models/shelf.yaml"), "title: Hobbit\nbooks:\n  - name: Hobbit\n  - name: Silmarillion\n");
         File.WriteAllText(Path.Combine(root, "models/other.yaml"), "title: Other\n");
 
         Assert.Equal(0, Run(Builder(), "validate", "--root", root).Code);
@@ -279,10 +248,7 @@ public sealed class CliCommandTests : IDisposable
         Assert.Contains("GEN001", both.Err);
         Assert.Contains("1 documents, 2 models", both.Out);
 
-        File.WriteAllText(
-            Path.Combine(root, "models/shelf.yaml"),
-            "title: T\nbooks:\n  - name: A\n    next: Missing\n"
-        );
+        File.WriteAllText(Path.Combine(root, "models/shelf.yaml"), "title: T\nbooks:\n  - name: A\n    next: Missing\n");
         var modelError = Run(Builder(), "validate", "--root", root);
         Assert.Equal(1, modelError.Code);
         Assert.Contains("MOD001", modelError.Err);
@@ -295,10 +261,7 @@ public sealed class CliCommandTests : IDisposable
         var root = Repo();
         Assert.Equal(0, Run(Builder(), "generate", "--root", root).Code);
         File.WriteAllText(Path.Combine(root, "out/Hobbit.txt"), "edited");
-        File.WriteAllText(
-            Path.Combine(root, "models/shelf.yaml"),
-            "title: Hobbit\nbooks:\n  - name: Changed\n"
-        );
+        File.WriteAllText(Path.Combine(root, "models/shelf.yaml"), "title: Hobbit\nbooks:\n  - name: Changed\n");
         var before = Snapshot(root);
         renders = 0;
 
@@ -351,10 +314,7 @@ public sealed class CliCommandTests : IDisposable
         Assert.Equal(0, result.Code);
         Assert.Contains("1 written", result.Out);
         Assert.Equal("edited", File.ReadAllText(Path.Combine(root, "out/Hobbit.txt")));
-        Assert.Equal(
-            manifest,
-            ReadEntries(root).OrderBy(path => path, StringComparer.Ordinal).ToArray()
-        );
+        Assert.Equal(manifest, ReadEntries(root).OrderBy(path => path, StringComparer.Ordinal).ToArray());
 
         File.Delete(Path.Combine(root, Manifest));
         Assert.Equal(0, Run(Builder(), "schema", "--root", root).Code);
@@ -383,11 +343,7 @@ public sealed class CliCommandTests : IDisposable
     private static string[] ReadEntries(string root)
     {
         using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, Manifest)));
-        return document
-            .RootElement.GetProperty("entries")
-            .EnumerateArray()
-            .Select(entry => entry.GetProperty("path").GetString()!)
-            .ToArray();
+        return document.RootElement.GetProperty("entries").EnumerateArray().Select(entry => entry.GetProperty("path").GetString()!).ToArray();
     }
 
     public sealed class Shelf
@@ -430,7 +386,6 @@ public sealed class CliCommandTests : IDisposable
 
     private sealed class WarningValidator : IModelValidator<Book>
     {
-        public void Validate(Book element, ValidationContext context) =>
-            context.Warning(element, "WARN001", "Odd book.", element.Name);
+        public void Validate(Book element, ValidationContext context) => context.Warning(element, "WARN001", "Odd book.", element.Name);
     }
 }

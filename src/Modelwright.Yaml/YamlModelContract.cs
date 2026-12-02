@@ -25,15 +25,8 @@ internal static class YamlModelContract
             RespectNullableAnnotations = true,
             RespectRequiredConstructorParameters = true,
             UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-            TypeInfoResolver = new DefaultJsonTypeInfoResolver
-            {
-                Modifiers = { RestrictModelProperties },
-            },
-            Converters =
-            {
-                new ModelReferenceConverterFactory(),
-                new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false),
-            },
+            TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { RestrictModelProperties } },
+            Converters = { new ModelReferenceConverterFactory(), new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) },
         };
         options.MakeReadOnly();
         return options;
@@ -48,9 +41,7 @@ internal static class YamlModelContract
                     property => property.Name,
                     property => new Member(
                         property.PropertyType,
-                        property.AttributeProvider is PropertyInfo clrProperty
-                            ? nullability.Create(clrProperty)
-                            : null
+                        property.AttributeProvider is PropertyInfo clrProperty ? nullability.Create(clrProperty) : null
                     ),
                     StringComparer.Ordinal
                 );
@@ -58,12 +49,7 @@ internal static class YamlModelContract
             .GetValueOrDefault(key);
 
     internal static NullabilityInfo? GetItemNullability(NullabilityInfo? nullability) =>
-        nullability?.ElementType
-        ?? (
-            nullability?.GenericTypeArguments.Length > 0
-                ? nullability.GenericTypeArguments[^1]
-                : null
-        );
+        nullability?.ElementType ?? (nullability?.GenericTypeArguments.Length > 0 ? nullability.GenericTypeArguments[^1] : null);
 
     internal static bool MatchesEnumSpelling(Type type, string name) =>
         Enums
@@ -73,9 +59,7 @@ internal static class YamlModelContract
                 var schema = Options.GetJsonSchemaAsNode(type);
                 return new(
                     schema is JsonObject obj && obj["enum"] is JsonArray names
-                        ? names
-                            .Select(name => name!.GetValue<string>())
-                            .ToHashSet(StringComparer.Ordinal)
+                        ? names.Select(name => name!.GetValue<string>()).ToHashSet(StringComparer.Ordinal)
                         : null
                 );
             })
@@ -87,10 +71,7 @@ internal static class YamlModelContract
             type == typeof(string)
                 ? static key => key
                 : typeof(YamlModelContract)
-                    .GetMethod(
-                        nameof(ReadDictionaryKey),
-                        BindingFlags.Static | BindingFlags.NonPublic
-                    )!
+                    .GetMethod(nameof(ReadDictionaryKey), BindingFlags.Static | BindingFlags.NonPublic)!
                     .MakeGenericMethod(type)
                     .CreateDelegate<Func<string, object>>()
         );
@@ -124,8 +105,7 @@ internal static class YamlModelContract
                 property.IsExtensionData
                 || property.AttributeProvider is not PropertyInfo clrProperty
                 || !members.Any(member =>
-                    member.Property.DeclaringType == clrProperty.DeclaringType
-                    && member.Property.HasSameMetadataDefinitionAs(clrProperty)
+                    member.Property.DeclaringType == clrProperty.DeclaringType && member.Property.HasSameMetadataDefinitionAs(clrProperty)
                 )
             )
                 contract.Properties.RemoveAt(i);
@@ -138,43 +118,22 @@ internal static class YamlModelContract
 
     private sealed class ModelReferenceConverterFactory : JsonConverterFactory
     {
-        public override bool CanConvert(Type typeToConvert) =>
-            MetamodelDescriptor.GetReferenceTarget(typeToConvert) is not null;
+        public override bool CanConvert(Type typeToConvert) => MetamodelDescriptor.GetReferenceTarget(typeToConvert) is not null;
 
-        public override JsonConverter CreateConverter(
-            Type typeToConvert,
-            JsonSerializerOptions options
-        ) =>
-            (JsonConverter)
-                Activator.CreateInstance(
-                    typeof(ModelReferenceConverter<>).MakeGenericType(
-                        typeToConvert.GenericTypeArguments
-                    )
-                )!;
+        public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options) =>
+            (JsonConverter)Activator.CreateInstance(typeof(ModelReferenceConverter<>).MakeGenericType(typeToConvert.GenericTypeArguments))!;
     }
 
     private sealed class ModelReferenceConverter<T> : JsonConverter<ModelReference<T>>
         where T : class
     {
-        public override ModelReference<T> Read(
-            ref Utf8JsonReader reader,
-            Type typeToConvert,
-            JsonSerializerOptions options
-        )
+        public override ModelReference<T> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {
-            if (
-                reader.TokenType != JsonTokenType.String
-                || reader.GetString() is not { } identifier
-                || string.IsNullOrWhiteSpace(identifier)
-            )
+            if (reader.TokenType != JsonTokenType.String || reader.GetString() is not { } identifier || string.IsNullOrWhiteSpace(identifier))
                 throw new JsonException("A model reference must be a nonempty string identifier.");
             return new(identifier);
         }
 
-        public override void Write(
-            Utf8JsonWriter writer,
-            ModelReference<T> value,
-            JsonSerializerOptions options
-        ) => writer.WriteStringValue(value.Identifier);
+        public override void Write(Utf8JsonWriter writer, ModelReference<T> value, JsonSerializerOptions options) => writer.WriteStringValue(value.Identifier);
     }
 }

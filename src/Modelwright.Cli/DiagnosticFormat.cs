@@ -18,10 +18,7 @@ internal static class DiagnosticFormat
     }
 
     /// <summary>Writes sorted diagnostics and returns the number of errors.</summary>
-    internal static (int Errors, int Warnings) Write(
-        IEnumerable<Diagnostic> diagnostics,
-        TextWriter error
-    )
+    internal static (int Errors, int Warnings) Write(IEnumerable<Diagnostic> diagnostics, TextWriter error)
     {
         int errors = 0,
             warnings = 0;

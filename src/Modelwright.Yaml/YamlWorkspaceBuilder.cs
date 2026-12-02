@@ -15,11 +15,7 @@ public sealed class YamlWorkspaceBuilder
     public IReadOnlyList<ModelDocumentRegistration> Registrations => registrations.AsReadOnly();
 
     /// <summary>Registers a root type with a document discovery pattern and schema destination.</summary>
-    public YamlWorkspaceBuilder RegisterModel<T>(
-        string pattern,
-        string schemaPath,
-        DocumentCardinality cardinality = DocumentCardinality.Collection
-    )
+    public YamlWorkspaceBuilder RegisterModel<T>(string pattern, string schemaPath, DocumentCardinality cardinality = DocumentCardinality.Collection)
         where T : class
     {
         ModelDocumentRegistration.ValidatePath(pattern, nameof(pattern));
@@ -32,11 +28,7 @@ public sealed class YamlWorkspaceBuilder
 
     /// <summary>Builds a workspace using the supplied text as the only document input.</summary>
     /// <exception cref="OperationCanceledException">The token was canceled; no snapshot is produced.</exception>
-    public WorkspaceSnapshot Build(
-        string sourceIdentity,
-        string text,
-        CancellationToken cancellationToken = default
-    )
+    public WorkspaceSnapshot Build(string sourceIdentity, string text, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceIdentity);
         ArgumentNullException.ThrowIfNull(text);
@@ -44,30 +36,17 @@ public sealed class YamlWorkspaceBuilder
     }
 
     /// <summary>Builds a workspace from provider text without consulting the filesystem.</summary>
-    public WorkspaceSnapshot Build(
-        IModelDocumentProvider provider,
-        CancellationToken cancellationToken = default
-    )
+    public WorkspaceSnapshot Build(IModelDocumentProvider provider, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(provider);
-        return Build(
-            provider
-                .GetDocuments()
-                .Select(document => (document.Identity, (string?)document.Text, document.RootType)),
-            [],
-            cancellationToken
-        );
+        return Build(provider.GetDocuments().Select(document => (document.Identity, (string?)document.Text, document.RootType)), [], cancellationToken);
     }
 
     /// <summary>Discovers and reads matching files in a repository directory without following symbolic links.</summary>
     /// <param name="repositoryDirectory">The directory in which to discover model documents.</param>
     /// <param name="cancellationToken">Cancels discovery and validation.</param>
     /// <param name="services">Optional caller-owned scoped provider for validators; otherwise the workspace creates its own scope.</param>
-    public WorkspaceSnapshot BuildFromDirectory(
-        string repositoryDirectory,
-        CancellationToken cancellationToken = default,
-        IServiceProvider? services = null
-    )
+    public WorkspaceSnapshot BuildFromDirectory(string repositoryDirectory, CancellationToken cancellationToken = default, IServiceProvider? services = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(repositoryDirectory);
         var root = Path.GetFullPath(repositoryDirectory);
@@ -84,8 +63,7 @@ public sealed class YamlWorkspaceBuilder
             foreach (var path in Directory.EnumerateFiles(root, "*", options))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var identity = Path.GetRelativePath(root, path)
-                    .Replace(Path.DirectorySeparatorChar, '/');
+                var identity = Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/');
                 if (!registrations.Any(registration => registration.Matches(identity)))
                     continue;
                 string? text = null;
@@ -93,31 +71,16 @@ public sealed class YamlWorkspaceBuilder
                 {
                     text = File.ReadAllText(path);
                 }
-                catch (Exception exception)
-                    when (exception is IOException or UnauthorizedAccessException)
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                 {
-                    diagnostics.Add(
-                        new(
-                            "YAML005",
-                            DiagnosticSeverity.Error,
-                            $"Could not read model document: {exception.Message}",
-                            Path: identity
-                        )
-                    );
+                    diagnostics.Add(new("YAML005", DiagnosticSeverity.Error, $"Could not read model document: {exception.Message}", Path: identity));
                 }
                 inputs.Add((identity, text, null));
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            diagnostics.Add(
-                new(
-                    "YAML005",
-                    DiagnosticSeverity.Error,
-                    $"Could not discover model documents: {exception.Message}",
-                    Path: root
-                )
-            );
+            diagnostics.Add(new("YAML005", DiagnosticSeverity.Error, $"Could not discover model documents: {exception.Message}", Path: root));
         }
         return Build(inputs, diagnostics, cancellationToken, services);
     }
@@ -134,37 +97,21 @@ public sealed class YamlWorkspaceBuilder
         List<WorkspaceDocument> documents = [];
         Dictionary<ModelDocumentRegistration, int> counts = [];
         HashSet<ModelDocumentRegistration> uncertain = [];
-        foreach (
-            var group in inputs
-                .GroupBy(document => document.Identity, StringComparer.Ordinal)
-                .OrderBy(group => group.Key, StringComparer.Ordinal)
-        )
+        foreach (var group in inputs.GroupBy(document => document.Identity, StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal))
         {
             cancellationToken.ThrowIfCancellationRequested();
             var identity = group.Key;
             var input = group.First();
             if (group.Skip(1).Any())
             {
-                diagnostics.Add(
-                    new(
-                        "YAML003",
-                        DiagnosticSeverity.Error,
-                        "The document provider returned this identity more than once.",
-                        Path: identity
-                    )
-                );
-                uncertain.UnionWith(
-                    registrations.Where(registration => registration.Matches(identity))
-                );
+                diagnostics.Add(new("YAML003", DiagnosticSeverity.Error, "The document provider returned this identity more than once.", Path: identity));
+                uncertain.UnionWith(registrations.Where(registration => registration.Matches(identity)));
                 documents.Add(new(identity, Text: null, RootType: null, Root: null));
                 continue;
             }
 
             var matches = registrations
-                .Where(registration =>
-                    registration.Matches(identity)
-                    && (input.RootType is null || input.RootType == registration.RootType)
-                )
+                .Where(registration => registration.Matches(identity) && (input.RootType is null || input.RootType == registration.RootType))
                 .ToArray();
             if (matches.Length != 1)
             {
@@ -176,9 +123,7 @@ public sealed class YamlWorkspaceBuilder
                         : $"Multiple model registrations match this document: {string.Join(", ", matches
                         .Select(match => $"{match.RootType} ({match.Pattern})").Order(StringComparer.Ordinal))}.";
                 diagnostics.Add(new("YAML003", DiagnosticSeverity.Error, message, Path: identity));
-                uncertain.UnionWith(
-                    registrations.Where(registration => registration.Matches(identity))
-                );
+                uncertain.UnionWith(registrations.Where(registration => registration.Matches(identity)));
                 documents.Add(new(identity, input.Text, RootType: null, Root: null));
                 continue;
             }
@@ -195,10 +140,7 @@ public sealed class YamlWorkspaceBuilder
         foreach (var registration in registrations)
         {
             var count = counts.GetValueOrDefault(registration);
-            if (
-                registration.Cardinality == DocumentCardinality.Singleton
-                && (count > 1 || count == 0 && !uncertain.Contains(registration))
-            )
+            if (registration.Cardinality == DocumentCardinality.Singleton && (count > 1 || count == 0 && !uncertain.Contains(registration)))
                 diagnostics.Add(
                     new(
                         "YAML004",
@@ -208,26 +150,14 @@ public sealed class YamlWorkspaceBuilder
                     )
                 );
         }
-        return Workspace.BuildDocuments(
-            documents,
-            diagnostics,
-            sourceMap.Build(),
-            cancellationToken,
-            services
-        );
+        return Workspace.BuildDocuments(documents, diagnostics, sourceMap.Build(), cancellationToken, services);
     }
 
     private void ReportRegistrationConflicts(List<Diagnostic> diagnostics)
     {
         foreach (var group in registrations.GroupBy(registration => registration.RootType))
             if (group.Skip(1).Any())
-                diagnostics.Add(
-                    new(
-                        "YAML003",
-                        DiagnosticSeverity.Error,
-                        $"Root type '{group.Key}' has multiple model registrations."
-                    )
-                );
+                diagnostics.Add(new("YAML003", DiagnosticSeverity.Error, $"Root type '{group.Key}' has multiple model registrations."));
 
         foreach (var (path, message) in SchemaDestinationConflicts())
             diagnostics.Add(new("YAML003", DiagnosticSeverity.Error, message, Path: path));
@@ -239,35 +169,19 @@ public sealed class YamlWorkspaceBuilder
         foreach (
             var group in registrations
                 .GroupBy(registration => registration.SchemaPath, StringComparer.OrdinalIgnoreCase)
-                .OrderBy(
-                    group => group.Min(registration => registration.SchemaPath),
-                    StringComparer.Ordinal
-                )
+                .OrderBy(group => group.Min(registration => registration.SchemaPath), StringComparer.Ordinal)
         )
         {
-            var types = group
-                .Select(registration => registration.RootType)
-                .Distinct()
-                .Select(type => type.ToString())
-                .Order(StringComparer.Ordinal)
-                .ToArray();
+            var types = group.Select(registration => registration.RootType).Distinct().Select(type => type.ToString()).Order(StringComparer.Ordinal).ToArray();
             if (types.Length > 1)
                 yield return (
-                    group
-                        .Select(registration => registration.SchemaPath)
-                        .Min(StringComparer.Ordinal)!,
+                    group.Select(registration => registration.SchemaPath).Min(StringComparer.Ordinal)!,
                     $"Multiple root types share a schema destination: {string.Join(", ", types)}."
                 );
         }
     }
 
-    private static WorkspaceDocument Read(
-        string identity,
-        string text,
-        Type rootType,
-        List<Diagnostic> diagnostics,
-        WorkspaceSourceMapBuilder sourceMap
-    )
+    private static WorkspaceDocument Read(string identity, string text, Type rootType, List<Diagnostic> diagnostics, WorkspaceSourceMapBuilder sourceMap)
     {
         try
         {
@@ -278,27 +192,12 @@ public sealed class YamlWorkspaceBuilder
         catch (YamlException exception)
         {
             diagnostics.Add(
-                new(
-                    "YAML001",
-                    DiagnosticSeverity.Error,
-                    exception.Message,
-                    new YamlSourceLines(text).Range(exception.Start, exception.End),
-                    identity
-                )
+                new("YAML001", DiagnosticSeverity.Error, exception.Message, new YamlSourceLines(text).Range(exception.Start, exception.End), identity)
             );
         }
         catch (YamlJsonDocument.DocumentContractException exception)
         {
-            diagnostics.Add(
-                new(
-                    "YAML002",
-                    DiagnosticSeverity.Error,
-                    exception.Message,
-                    exception.Range,
-                    identity,
-                    exception.Member
-                )
-            );
+            diagnostics.Add(new("YAML002", DiagnosticSeverity.Error, exception.Message, exception.Range, identity, exception.Member));
         }
         return new(identity, text, rootType, Root: null);
     }

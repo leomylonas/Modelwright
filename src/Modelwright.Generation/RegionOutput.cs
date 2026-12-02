@@ -32,20 +32,13 @@ internal sealed record RegionOutput(string Text, IReadOnlyList<ProtectedRegion> 
         {
             var region = Regions[i];
             // Enabled content may be custom; its baseline always comes from the staged template.
-            var body = region.Enabled
-                ? defaults.Text.AsSpan()[defaults.Regions[i].Body]
-                : Text.AsSpan()[region.Body];
+            var body = region.Enabled ? defaults.Text.AsSpan()[defaults.Regions[i].Body] : Text.AsSpan()[region.Body];
             baselines.Add(region.Id, GenerationManifest.HashText(body));
         }
         return baselines;
     }
 
-    internal string Merge(
-        RegionOutput previous,
-        string path,
-        string transformation,
-        List<Diagnostic> diagnostics
-    )
+    internal string Merge(RegionOutput previous, string path, string transformation, List<Diagnostic> diagnostics)
     {
         if (previous.Regions.Count == 0)
             return Text;
@@ -78,11 +71,7 @@ internal sealed record RegionOutput(string Text, IReadOnlyList<ProtectedRegion> 
         return merged is null ? Text : merged.Append(Text.AsSpan(offset)).ToString();
     }
 
-    internal void WarnOfResetRegions(
-        ManifestEntry priorEntry,
-        ManifestEntry entry,
-        List<Diagnostic> diagnostics
-    )
+    internal void WarnOfResetRegions(ManifestEntry priorEntry, ManifestEntry entry, List<Diagnostic> diagnostics)
     {
         foreach (var region in Regions)
         {
@@ -104,12 +93,7 @@ internal sealed record RegionOutput(string Text, IReadOnlyList<ProtectedRegion> 
         }
     }
 
-    internal static void WarnOfRemovedRegions(
-        IEnumerable<ProtectedRegion> regions,
-        string path,
-        string transformation,
-        List<Diagnostic> diagnostics
-    )
+    internal static void WarnOfRemovedRegions(IEnumerable<ProtectedRegion> regions, string path, string transformation, List<Diagnostic> diagnostics)
     {
         foreach (var region in regions)
         {

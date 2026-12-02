@@ -50,6 +50,5 @@ public static class WebTransformation
     }
 
     /// <summary>The identity of an entity's output that survives renames, or null to fall back to the path.</summary>
-    private static string? StableId(Entity entity, string output) =>
-        entity.Key is null ? null : $"{entity.Key}.{output}";
+    private static string? StableId(Entity entity, string output) => entity.Key is null ? null : $"{entity.Key}.{output}";
 }

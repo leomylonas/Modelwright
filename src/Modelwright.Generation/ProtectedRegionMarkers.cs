@@ -45,10 +45,7 @@ public sealed class ProtectedRegionMarkers
         ArgumentNullException.ThrowIfNull(id);
         if (!IsValidId(id))
         {
-            throw new ArgumentException(
-                "A region ID must contain only ASCII letters, digits, '_', '.', ':', or '-', and must not contain '--'.",
-                nameof(id)
-            );
+            throw new ArgumentException("A region ID must contain only ASCII letters, digits, '_', '.', ':', or '-', and must not contain '--'.", nameof(id));
         }
     }
 
@@ -61,9 +58,7 @@ public sealed class ProtectedRegionMarkers
 
         foreach (var character in id)
         {
-            if (
-                !char.IsAsciiLetterOrDigit(character) && character is not ('_' or '.' or ':' or '-')
-            )
+            if (!char.IsAsciiLetterOrDigit(character) && character is not ('_' or '.' or ':' or '-'))
             {
                 return false;
             }

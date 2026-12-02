@@ -17,9 +17,7 @@ public static class CSharpTypes
     public static bool IsEntity(this Property property) => property.Type.Value is Entity;
 
     /// <summary>Whether the property's value type needs a <c>?</c> to be optional (reference types use annotations).</summary>
-    private static bool IsValueType(this Property property) =>
-        property.Type.Value is Enumeration
-        || property.Type.Value is PrimitiveType { IsValueType: true };
+    private static bool IsValueType(this Property property) => property.Type.Value is Enumeration || property.Type.Value is PrimitiveType { IsValueType: true };
 
     /// <summary>The declared C# type of the property on the entity class.</summary>
     public static string EntityType(this Property property) =>
@@ -45,9 +43,7 @@ public static class CSharpTypes
         var dto = property.ElementType() + "Dto";
         if (property.Collection)
             return $"{member}.Select({dto}.From).ToList()";
-        return property.Required
-            ? $"{dto}.From({member})"
-            : $"{member} is null ? null : {dto}.From({member})";
+        return property.Required ? $"{dto}.From({member})" : $"{member} is null ? null : {dto}.From({member})";
     }
 
     /// <summary>The default initialiser a non-optional property needs to satisfy nullable analysis.</summary>

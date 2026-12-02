@@ -1,19 +1,10 @@
 namespace Modelwright.Generation;
 
-internal readonly record struct ProtectedRegionMarkerLine(
-    ProtectedRegionStyle Style,
-    Range Id,
-    Range? EnabledToken,
-    bool Enabled
-)
+internal readonly record struct ProtectedRegionMarkerLine(ProtectedRegionStyle Style, Range Id, Range? EnabledToken, bool Enabled)
 {
     private const string HorizontalWhitespace = " \t";
 
-    public static bool IsReserved(
-        ReadOnlySpan<char> line,
-        out bool valid,
-        out ProtectedRegionMarkerLine marker
-    )
+    public static bool IsReserved(ReadOnlySpan<char> line, out bool valid, out ProtectedRegionMarkerLine marker)
     {
         var originalLength = line.Length;
         line = line.TrimStart(HorizontalWhitespace);
@@ -36,22 +27,12 @@ internal readonly record struct ProtectedRegionMarkerLine(
         }
 
         var closing = Consume(ref rest, "/");
-        if (
-            !Consume(ref rest, "protected")
-            || (
-                !rest.IsEmpty
-                && (char.IsLetterOrDigit(rest[0]) || rest[0] is '_' or '-' or '.' or ':')
-            )
-        )
+        if (!Consume(ref rest, "protected") || (!rest.IsEmpty && (char.IsLetterOrDigit(rest[0]) || rest[0] is '_' or '-' or '.' or ':')))
         {
             return false;
         }
 
-        if (
-            !completeComment
-            || !TryReadAttribute(payload, ref rest, "id", out var id)
-            || !ProtectedRegionMarkers.IsValidId(payload[id])
-        )
+        if (!completeComment || !TryReadAttribute(payload, ref rest, "id", out var id) || !ProtectedRegionMarkers.IsValidId(payload[id]))
         {
             return true;
         }
@@ -144,12 +125,7 @@ internal readonly record struct ProtectedRegionMarkerLine(
         return true;
     }
 
-    private static bool TryReadAttribute(
-        ReadOnlySpan<char> payload,
-        ref ReadOnlySpan<char> rest,
-        string name,
-        out Range value
-    )
+    private static bool TryReadAttribute(ReadOnlySpan<char> payload, ref ReadOnlySpan<char> rest, string name, out Range value)
     {
         value = default;
         var trimmed = rest.TrimStart(HorizontalWhitespace);
@@ -193,6 +169,5 @@ internal readonly record struct ProtectedRegionMarkerLine(
         return true;
     }
 
-    private static Range Shift(Range range, int offset) =>
-        (offset + range.Start.Value)..(offset + range.End.Value);
+    private static Range Shift(Range range, int offset) => (offset + range.Start.Value)..(offset + range.End.Value);
 }

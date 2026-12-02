@@ -30,21 +30,15 @@ public sealed class FormatterTests
             ToolsDirectory = Path.Combine(ExampleCopy.Source, "web"),
         };
 
-    private static (int Code, string Out, string Err) Run(
-        ExampleCopy copy,
-        FormattingOptions options,
-        params string[] args
-    ) => copy.Run(KitchenSinkGenerator.CreateBuilder(options), args);
+    private static (int Code, string Out, string Err) Run(ExampleCopy copy, FormattingOptions options, params string[] args) =>
+        copy.Run(KitchenSinkGenerator.CreateBuilder(options), args);
 
     /// <summary>Enables the JSX region of the order form with a deliberately badly formatted custom body.</summary>
     private static void CustomiseOrderForm(ExampleCopy copy) =>
         copy.Write(
             OrderForm,
             copy.Read(OrderForm)
-                .Replace(
-                    "<protected id=\"extra-fields\" enabled=\"false\">",
-                    "<protected id=\"extra-fields\" enabled=\"true\">"
-                )
+                .Replace("<protected id=\"extra-fields\" enabled=\"false\">", "<protected id=\"extra-fields\" enabled=\"true\">")
                 .Replace("{/* Add custom fields here. */}", UglyBody)
         );
 
@@ -66,12 +60,8 @@ public sealed class FormatterTests
             new FormattingOptions { Prettier = true, PrettierStage = FormatterStage.BeforeMerge },
             FormattingOptions.Parse("prettier", "before-merge")
         );
-        Assert.Throws<InvalidOperationException>(() =>
-            FormattingOptions.Parse("prettier,tidy", null)
-        );
-        Assert.Throws<InvalidOperationException>(() =>
-            FormattingOptions.Parse("prettier", "sometime")
-        );
+        Assert.Throws<InvalidOperationException>(() => FormattingOptions.Parse("prettier,tidy", null));
+        Assert.Throws<InvalidOperationException>(() => FormattingOptions.Parse("prettier", "sometime"));
     }
 
     [Fact]
@@ -87,10 +77,7 @@ public sealed class FormatterTests
 
         Assert.Equal(0, generate.Code);
         Assert.Equal("", generate.Err);
-        Assert.Contains(
-            "<input type=\"text\" value={value.number} onChange=",
-            copy.Read(OrderForm)
-        );
+        Assert.Contains("<input type=\"text\" value={value.number} onChange=", copy.Read(OrderForm));
         Assert.Equal(0, Run(copy, options, "check").Code);
     }
 
@@ -100,10 +87,7 @@ public sealed class FormatterTests
         using var copy = new ExampleCopy();
         File.Delete(copy.Path_(OrderForm));
         var before = copy.Snapshot();
-        var options = Options(prettier: true) with
-        {
-            ToolsDirectory = Path.Combine(copy.Root, "web"),
-        };
+        var options = Options(prettier: true) with { ToolsDirectory = Path.Combine(copy.Root, "web") };
 
         var generate = Run(copy, options, "generate");
 
@@ -124,10 +108,7 @@ public sealed class FormatterTests
         Assert.Equal(0, generate.Code);
         var form = copy.Read(OrderForm);
         Assert.Contains($"      {UglyBody}\n", form);
-        Assert.Contains(
-            "        <input\n          type=\"text\"\n          value={value.number}\n",
-            form
-        );
+        Assert.Contains("        <input\n          type=\"text\"\n          value={value.number}\n", form);
         Assert.Empty(ProtectedRegionParser.Parse(form, OrderForm).Diagnostics);
         Assert.Equal(0, Run(copy, options, "check").Code);
     }
@@ -162,10 +143,7 @@ public sealed class FormatterTests
 
         Assert.Contains("  let errors: string[] = [];", prettierOnly.Read(OrderForm));
         Assert.Contains("  const errors: string[] = [];", eslintOnly.Read(OrderForm));
-        Assert.Contains(
-            "<input type=\"text\" value={value.number} onChange=",
-            eslintOnly.Read(OrderForm)
-        );
+        Assert.Contains("<input type=\"text\" value={value.number} onChange=", eslintOnly.Read(OrderForm));
         var combined = both.Read(OrderForm);
         Assert.Contains("  const errors: string[] = [];", combined);
         Assert.Contains("        <input\n          type=\"text\"\n", combined);
@@ -190,10 +168,7 @@ public sealed class FormatterTests
         Assert.Contains($"create {customerPage}", first.Out);
         Assert.DoesNotContain(orderPage, first.Out);
         Assert.Equal(edited, copy.Read(orderPage));
-        Assert.Contains(
-            "27 outputs (0 created, 0 updated, 0 moved, 27 unchanged), 0 schemas changed, manifest unchanged, 0 deleted",
-            second.Out
-        );
+        Assert.Contains("27 outputs (0 created, 0 updated, 0 moved, 27 unchanged), 0 schemas changed, manifest unchanged, 0 deleted", second.Out);
         Assert.Contains("      <h1>Customer</h1>\n", copy.Read(customerPage));
         Assert.Equal(0, Run(copy, options, "check").Code);
         Assert.Equal(0, copy.Run("validate", "files").Code);
@@ -206,20 +181,12 @@ public sealed class FormatterTests
         var options = Options(csharpier: true);
         var builder = KitchenSinkGenerator
             .CreateBuilder(options)
-            .AddTransformation("rogue", (_, context) =>
-                context.Emit(
-                    "app/KitchenSink.App/Generated/Messy.g.cs",
-                    "// <auto-generated>\nclass Messy{int x;}\n"
-                )
-            );
+            .AddTransformation("rogue", (_, context) => context.Emit("app/KitchenSink.App/Generated/Messy.g.cs", "// <auto-generated>\nclass Messy{int x;}\n"));
 
         var generate = copy.Run(builder, "generate");
 
         Assert.Equal(0, generate.Code);
-        Assert.Equal(
-            "// <auto-generated>\nclass Messy\n{\n    int x;\n}\n",
-            copy.Read("app/KitchenSink.App/Generated/Messy.g.cs")
-        );
+        Assert.Equal("// <auto-generated>\nclass Messy\n{\n    int x;\n}\n", copy.Read("app/KitchenSink.App/Generated/Messy.g.cs"));
         Assert.Contains("update app/KitchenSink.App/Generated/Dtos/CustomerDto.g.cs", generate.Out);
     }
 
@@ -234,10 +201,7 @@ public sealed class FormatterTests
 
         Assert.Equal(0, generate.Code);
         Assert.Equal(0, again.Code);
-        Assert.Contains(
-            "27 outputs (0 created, 0 updated, 0 moved, 27 unchanged), 0 schemas changed, manifest unchanged, 0 deleted",
-            again.Out
-        );
+        Assert.Contains("27 outputs (0 created, 0 updated, 0 moved, 27 unchanged), 0 schemas changed, manifest unchanged, 0 deleted", again.Out);
         Assert.Equal(0, Run(copy, options, "check").Code);
         Assert.Equal(0, Run(copy, options, "validate", "files").Code);
         TypeScriptCheck.AssertPasses(copy);

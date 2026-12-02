@@ -18,12 +18,7 @@ public sealed class ModelDocumentRegistration
 {
     private readonly Regex matcher;
 
-    internal ModelDocumentRegistration(
-        Type rootType,
-        string pattern,
-        string schemaPath,
-        DocumentCardinality cardinality
-    )
+    internal ModelDocumentRegistration(Type rootType, string pattern, string schemaPath, DocumentCardinality cardinality)
     {
         RootType = rootType;
         Pattern = pattern;
@@ -49,15 +44,8 @@ public sealed class ModelDocumentRegistration
     internal static void ValidatePath(string path, string parameter)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path, parameter);
-        if (
-            path.Contains('\\')
-            || path.Contains(':')
-            || path.Split('/').Any(segment => segment is "" or "." or "..")
-        )
-            throw new ArgumentException(
-                "Expected a repository-relative path using '/' between segments.",
-                parameter
-            );
+        if (path.Contains('\\') || path.Contains(':') || path.Split('/').Any(segment => segment is "" or "." or ".."))
+            throw new ArgumentException("Expected a repository-relative path using '/' between segments.", parameter);
     }
 
     private static Regex CompilePattern(string pattern)
@@ -73,10 +61,7 @@ public sealed class ModelDocumentRegistration
                 continue;
             }
             if (segment.Contains("**", StringComparison.Ordinal))
-                throw new ArgumentException(
-                    "The recursive '**' wildcard must occupy a whole path segment.",
-                    nameof(pattern)
-                );
+                throw new ArgumentException("The recursive '**' wildcard must occupy a whole path segment.", nameof(pattern));
             foreach (var character in segment)
                 expression.Append(
                     character switch
@@ -89,9 +74,6 @@ public sealed class ModelDocumentRegistration
             if (i != segments.Length - 1)
                 expression.Append('/');
         }
-        return new(
-            expression.Append(@"\z").ToString(),
-            RegexOptions.NonBacktracking | RegexOptions.Singleline | RegexOptions.CultureInvariant
-        );
+        return new(expression.Append(@"\z").ToString(), RegexOptions.NonBacktracking | RegexOptions.Singleline | RegexOptions.CultureInvariant);
     }
 }

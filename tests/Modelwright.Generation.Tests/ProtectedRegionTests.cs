@@ -13,27 +13,12 @@ public class ProtectedRegionTests
         Assert.Equal("// </protected id=\"section-1\">", line.Close("section-1"));
 
         var xml = new ProtectedRegionMarkers(ProtectedRegionStyle.Xml);
-        Assert.Equal(
-            "<!-- <protected id=\"section-1\" enabled=\"true\"> -->",
-            xml.Open("section-1", enabled: true)
-        );
+        Assert.Equal("<!-- <protected id=\"section-1\" enabled=\"true\"> -->", xml.Open("section-1", enabled: true));
         Assert.Equal("<!-- </protected id=\"section-1\"> -->", xml.Close("section-1"));
-        Assert.Equal(
-            "{/* <protected id=\"section-1\" enabled=\"false\"> */}",
-            xml.Open("section-1", style: ProtectedRegionStyle.Jsx)
-        );
-        Assert.Equal(
-            "{/* </protected id=\"section-1\"> */}",
-            xml.Close("section-1", style: ProtectedRegionStyle.Jsx)
-        );
-        Assert.Equal(
-            "# <protected id=\"section-1\" enabled=\"false\">",
-            xml.Open("section-1", style: ProtectedRegionStyle.Hash)
-        );
-        Assert.Equal(
-            "# </protected id=\"section-1\">",
-            xml.Close("section-1", style: ProtectedRegionStyle.Hash)
-        );
+        Assert.Equal("{/* <protected id=\"section-1\" enabled=\"false\"> */}", xml.Open("section-1", style: ProtectedRegionStyle.Jsx));
+        Assert.Equal("{/* </protected id=\"section-1\"> */}", xml.Close("section-1", style: ProtectedRegionStyle.Jsx));
+        Assert.Equal("# <protected id=\"section-1\" enabled=\"false\">", xml.Open("section-1", style: ProtectedRegionStyle.Hash));
+        Assert.Equal("# </protected id=\"section-1\">", xml.Close("section-1", style: ProtectedRegionStyle.Hash));
     }
 
     [Theory]
@@ -57,12 +42,10 @@ public class ProtectedRegionTests
     [Fact]
     public void ParserReturnsOrderedOriginalSpansForMixedCommentStyles()
     {
-        const string firstOpening =
-            "  //\t<protected id = \"Region_1.a:b\" enabled = \"true\"  >\r\n";
+        const string firstOpening = "  //\t<protected id = \"Region_1.a:b\" enabled = \"true\"  >\r\n";
         const string firstBody = " \twork(); \r\n\r  another();\n";
         const string firstClosing = "    // </protected id=\"Region_1.a:b\">\t\r";
-        const string secondOpening =
-            "\t{ /* <protected id=\"region_1.a:b\" enabled=\"false\"> */ }\n";
+        const string secondOpening = "\t{ /* <protected id=\"region_1.a:b\" enabled=\"false\"> */ }\n";
         const string secondClosing = "{/* </protected id=\"region_1.a:b\"> */}\n";
         const string thirdOpening = "<!--<protected id=\"xml\" enabled=\"true\">-->\r\n";
         const string thirdClosing = "<!-- </protected id=\"xml\"> -->\r\n";
@@ -87,57 +70,13 @@ public class ProtectedRegionTests
         Assert.Empty(result.Diagnostics);
         Assert.Collection(
             result.Regions,
-            region =>
-                AssertRegion(
-                    region,
-                    "Region_1.a:b",
-                    true,
-                    ProtectedRegionStyle.Line,
-                    firstOpening,
-                    firstBody,
-                    firstClosing
-                ),
-            region =>
-                AssertRegion(
-                    region,
-                    "region_1.a:b",
-                    false,
-                    ProtectedRegionStyle.Jsx,
-                    secondOpening,
-                    "",
-                    secondClosing
-                ),
-            region =>
-                AssertRegion(
-                    region,
-                    "xml",
-                    true,
-                    ProtectedRegionStyle.Xml,
-                    thirdOpening,
-                    "",
-                    thirdClosing
-                ),
-            region =>
-                AssertRegion(
-                    region,
-                    "hash",
-                    true,
-                    ProtectedRegionStyle.Hash,
-                    fourthOpening,
-                    "",
-                    fourthClosing
-                )
+            region => AssertRegion(region, "Region_1.a:b", true, ProtectedRegionStyle.Line, firstOpening, firstBody, firstClosing),
+            region => AssertRegion(region, "region_1.a:b", false, ProtectedRegionStyle.Jsx, secondOpening, "", secondClosing),
+            region => AssertRegion(region, "xml", true, ProtectedRegionStyle.Xml, thirdOpening, "", thirdClosing),
+            region => AssertRegion(region, "hash", true, ProtectedRegionStyle.Hash, fourthOpening, "", fourthClosing)
         );
 
-        void AssertRegion(
-            ProtectedRegion region,
-            string id,
-            bool enabled,
-            ProtectedRegionStyle style,
-            string opening,
-            string body,
-            string closing
-        )
+        void AssertRegion(ProtectedRegion region, string id, bool enabled, ProtectedRegionStyle style, string opening, string body, string closing)
         {
             Assert.Equal(id, region.Id);
             Assert.Equal(enabled, region.Enabled);
@@ -154,55 +93,20 @@ public class ProtectedRegionTests
     [Theory]
     [InlineData("// <protected id=\"x\" enabled=\"false\">", "GEN003", 1, "x")]
     [InlineData("// </protected id=\"x\">", "GEN003", 1, "x")]
-    [InlineData(
-        "// <protected id=\"x\" enabled=\"false\">\n// </protected id=\"X\">",
-        "GEN003",
-        2,
-        "X"
-    )]
-    [InlineData(
-        "// <protected id=\"x\" enabled=\"false\">\n# </protected id=\"x\">",
-        "GEN003",
-        2,
-        "x"
-    )]
-    [InlineData(
-        "// <protected id=\"x\" enabled=\"false\">\n// <protected id=\"inner\" enabled=\"true\">",
-        "GEN003",
-        2,
-        "inner"
-    )]
-    [InlineData(
-        "// <protected id=\"x\" enabled=\"false\">\n// </protected id=\"x\">\n# <protected id=\"x\" enabled=\"true\">",
-        "GEN004",
-        3,
-        "x"
-    )]
+    [InlineData("// <protected id=\"x\" enabled=\"false\">\n// </protected id=\"X\">", "GEN003", 2, "X")]
+    [InlineData("// <protected id=\"x\" enabled=\"false\">\n# </protected id=\"x\">", "GEN003", 2, "x")]
+    [InlineData("// <protected id=\"x\" enabled=\"false\">\n// <protected id=\"inner\" enabled=\"true\">", "GEN003", 2, "inner")]
+    [InlineData("// <protected id=\"x\" enabled=\"false\">\n// </protected id=\"x\">\n# <protected id=\"x\" enabled=\"true\">", "GEN004", 3, "x")]
     [InlineData("// <protected id=\"x\" enabled=\"yes\">", "GEN003", 1, null)]
-    [InlineData(
-        "// <protected id=\"x\"\u2028enabled=\"true\">\n// </protected id=\"x\">",
-        "GEN003",
-        1,
-        null
-    )]
+    [InlineData("// <protected id=\"x\"\u2028enabled=\"true\">\n// </protected id=\"x\">", "GEN003", 1, null)]
     [InlineData("// <protected id=\"\" enabled=\"true\">", "GEN003", 1, null)]
     [InlineData("# <protected id=\"one--two\" enabled=\"true\">", "GEN003", 1, null)]
     [InlineData("// <protected id=\"x\">", "GEN003", 1, null)]
     [InlineData("// </protected>", "GEN003", 1, null)]
     [InlineData("<!-- <protected id=\"x\" enabled=\"false\">", "GEN003", 1, null)]
     [InlineData("{/* <protected id=\"x\" enabled=\"false\"> */", "GEN003", 1, null)]
-    [InlineData(
-        "/* plain block comment */\n// <protected id=\"x\" enabled=\"true\"> trailing 🙂",
-        "GEN003",
-        2,
-        null
-    )]
-    public void ParserRejectsUnsafeOrAmbiguousRegionOwnership(
-        string markers,
-        string code,
-        int line,
-        string? identifier
-    )
+    [InlineData("/* plain block comment */\n// <protected id=\"x\" enabled=\"true\"> trailing 🙂", "GEN003", 2, null)]
+    public void ParserRejectsUnsafeOrAmbiguousRegionOwnership(string markers, string code, int line, string? identifier)
     {
         const string path = "generated.tsx";
         var result = ProtectedRegionParser.Parse("ordinary line\r\n" + markers, path);
@@ -213,12 +117,6 @@ public class ProtectedRegionTests
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Equal(path, diagnostic.Path);
         Assert.Equal(identifier, diagnostic.Identifier);
-        Assert.Equal(
-            new SourceRange(
-                new SourcePosition(line, 0),
-                new SourcePosition(line, markers.Split('\n')[line - 1].Length)
-            ),
-            diagnostic.Range
-        );
+        Assert.Equal(new SourceRange(new SourcePosition(line, 0), new SourcePosition(line, markers.Split('\n')[line - 1].Length)), diagnostic.Range);
     }
 }

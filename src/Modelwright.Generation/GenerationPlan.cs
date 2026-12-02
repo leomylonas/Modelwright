@@ -34,11 +34,7 @@ public sealed class GenerationPlan
     private readonly GenerationPathPolicy? policy;
     private readonly IReadOnlyList<PlannedFile> files;
 
-    internal GenerationPlan(
-        IEnumerable<Diagnostic> diagnostics,
-        GenerationPathPolicy? policy = null,
-        IReadOnlyList<PlannedFile>? files = null
-    )
+    internal GenerationPlan(IEnumerable<Diagnostic> diagnostics, GenerationPathPolicy? policy = null, IReadOnlyList<PlannedFile>? files = null)
     {
         this.policy = policy;
         this.files = files ?? [];
@@ -46,13 +42,7 @@ public sealed class GenerationPlan
         IsValid = !Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
         Changes = Array.AsReadOnly(
             this.files.Where(file => file.Change.HasValue)
-                .Select(file => new GenerationChange(
-                    file.Path.RelativePath,
-                    file.Change.GetValueOrDefault()
-                )
-                {
-                    PreviousPath = file.PreviousPath,
-                })
+                .Select(file => new GenerationChange(file.Path.RelativePath, file.Change.GetValueOrDefault()) { PreviousPath = file.PreviousPath })
                 .ToArray()
         );
     }
@@ -87,15 +77,12 @@ public sealed class GenerationPlan
                 GenerationChangeKind.Update => file.Kind == GenerationDestinationKind.Manifest
                     ? "The ownership manifest is out of date."
                     : "The file is out of date.",
-                GenerationChangeKind.Move =>
-                    $"The file has moved from '{file.PreviousPath}' and is out of date.",
+                GenerationChangeKind.Move => $"The file has moved from '{file.PreviousPath}' and is out of date.",
                 GenerationChangeKind.Delete => "The file would be deleted.",
                 _ => null,
             };
             if (message is not null)
-                result.Add(
-                    new("GEN009", DiagnosticSeverity.Error, message, Path: file.Path.RelativePath)
-                );
+                result.Add(new("GEN009", DiagnosticSeverity.Error, message, Path: file.Path.RelativePath));
         }
 
         return Diagnostic.Sorted(result);
@@ -114,14 +101,7 @@ public sealed class GenerationPlan
         foreach (var file in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (
-                !policy!.TryValidate(
-                    file.Path.RelativePath,
-                    file.Kind,
-                    out var path,
-                    out var diagnostic
-                )
-            )
+            if (!policy!.TryValidate(file.Path.RelativePath, file.Kind, out var path, out var diagnostic))
                 return Failure(diagnostic);
 
             try
@@ -131,14 +111,7 @@ public sealed class GenerationPlan
                         ? GenerationFileSystem.GetAttributesIfPresent(path.FullPath) is null
                         : !GenerationFiles.Matches(path.FullPath, file.Existing)
                 )
-                    return Failure(
-                        new(
-                            "GEN015",
-                            DiagnosticSeverity.Error,
-                            "The file changed after planning; generate a new plan.",
-                            Path: path.RelativePath
-                        )
-                    );
+                    return Failure(new("GEN015", DiagnosticSeverity.Error, "The file changed after planning; generate a new plan.", Path: path.RelativePath));
             }
             catch (Exception exception) when (GenerationFiles.IsIoFailure(exception))
             {
@@ -154,27 +127,12 @@ public sealed class GenerationPlan
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (
-                    !policy!.TryValidate(
-                        file.Path.RelativePath,
-                        file.Kind,
-                        out var path,
-                        out var diagnostic
-                    )
-                )
+                if (!policy!.TryValidate(file.Path.RelativePath, file.Kind, out var path, out var diagnostic))
                     return Failure(diagnostic);
 
                 if (file.Change == GenerationChangeKind.Delete)
                     File.Delete(path.FullPath);
-                else if (
-                    GenerationFiles.Replace(
-                        policy,
-                        path,
-                        file.Desired!,
-                        overwrite: file.Existing is not null
-                    ) is
-                    { } blocked
-                )
+                else if (GenerationFiles.Replace(policy, path, file.Desired!, overwrite: file.Existing is not null) is { } blocked)
                     return Failure(blocked);
             }
             catch (Exception exception) when (GenerationFiles.IsIoFailure(exception))
@@ -186,17 +144,10 @@ public sealed class GenerationPlan
         return Diagnostics;
     }
 
-    private IReadOnlyList<Diagnostic> Failure(Diagnostic diagnostic) =>
-        Diagnostic.Sorted(Diagnostics.Append(diagnostic));
+    private IReadOnlyList<Diagnostic> Failure(Diagnostic diagnostic) => Diagnostic.Sorted(Diagnostics.Append(diagnostic));
 }
 
-internal sealed record PlannedFile(
-    ValidatedGenerationPath Path,
-    GenerationDestinationKind Kind,
-    byte[]? Existing,
-    byte[]? Desired,
-    string? PreviousPath = null
-)
+internal sealed record PlannedFile(ValidatedGenerationPath Path, GenerationDestinationKind Kind, byte[]? Existing, byte[]? Desired, string? PreviousPath = null)
 {
     internal GenerationChangeKind? Change { get; private init; } =
         Desired is null
@@ -214,9 +165,5 @@ internal sealed record PlannedFile(
     internal bool SkipsUnowned { get; private init; }
 
     internal static PlannedFile SkipUnowned(ValidatedGenerationPath path) =>
-        new(path, GenerationDestinationKind.Output, null, null)
-        {
-            Change = GenerationChangeKind.Unchanged,
-            SkipsUnowned = true,
-        };
+        new(path, GenerationDestinationKind.Output, null, null) { Change = GenerationChangeKind.Unchanged, SkipsUnowned = true };
 }

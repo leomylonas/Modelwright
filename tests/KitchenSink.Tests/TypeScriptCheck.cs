@@ -31,14 +31,7 @@ internal static class TypeScriptCheck
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
-        foreach (
-            var argument in new[]
-            {
-                Path.Combine(ExampleCopy.Source, "web", "node_modules", "typescript", "bin", "tsc"),
-                "-p",
-                ".",
-            }
-        )
+        foreach (var argument in new[] { Path.Combine(ExampleCopy.Source, "web", "node_modules", "typescript", "bin", "tsc"), "-p", "." })
             startInfo.ArgumentList.Add(argument);
         using var process = Process.Start(startInfo)!;
         var output = process.StandardOutput.ReadToEndAsync();

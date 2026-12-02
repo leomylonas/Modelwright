@@ -42,10 +42,7 @@ public sealed class YamlSerializationTests
         Assert.Equal(-0.125m, reloaded.Priority);
         Assert.True(reloaded.Enabled);
         Assert.Equal("123", reloaded.Recipient.Identifier);
-        Assert.Equal(
-            ["null", "123"],
-            reloaded.Alternatives.Select(reference => reference.Identifier)
-        );
+        Assert.Equal(["null", "123"], reloaded.Alternatives.Select(reference => reference.Identifier));
         Assert.Same(reloaded.Recipient.Value, reloaded.Alternatives[1].Value);
         Assert.NotSame(original.Recipient.Value, reloaded.Recipient.Value);
         Assert.Equal(original.Notes.ToArray(), reloaded.Notes.ToArray());
@@ -58,14 +55,8 @@ public sealed class YamlSerializationTests
         var snapshot = loader.Build(
             new Documents([
                 new("shipment.yaml", text),
-                new(
-                    "parties/recipient.yaml",
-                    "name: '123'\ndescription: private recipient details"
-                ),
-                new(
-                    "parties/alternate.yaml",
-                    "name: 'null'\ndescription: private alternate details"
-                ),
+                new("parties/recipient.yaml", "name: '123'\ndescription: private recipient details"),
+                new("parties/alternate.yaml", "name: 'null'\ndescription: private alternate details"),
             ])
         );
         Assert.True(snapshot.IsValid, string.Join("\n", snapshot.Diagnostics));

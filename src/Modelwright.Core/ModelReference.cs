@@ -16,9 +16,7 @@ public sealed class ModelReference<T>(string identifier) : IModelReference
     public bool IsResolved => target is not null;
 
     /// <summary>The target, or an exception if the reference is unresolved.</summary>
-    public T Value =>
-        target
-        ?? throw new InvalidOperationException($"Model reference '{Identifier}' is unresolved.");
+    public T Value => target ?? throw new InvalidOperationException($"Model reference '{Identifier}' is unresolved.");
 
     /// <summary>Tries to get the resolved target without throwing.</summary>
     public bool TryGetValue([NotNullWhen(true)] out T? value)

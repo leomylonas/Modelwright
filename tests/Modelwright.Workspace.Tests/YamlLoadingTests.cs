@@ -9,10 +9,7 @@ public sealed class YamlLoadingTests
     [Fact]
     public void Text_loads_typed_nested_records_and_resolves_scalar_links()
     {
-        var loader = new YamlWorkspaceBuilder().RegisterModel<Catalog>(
-            "models/*.yaml",
-            "schemas/catalog.json"
-        );
+        var loader = new YamlWorkspaceBuilder().RegisterModel<Catalog>("models/*.yaml", "schemas/catalog.json");
         var snapshot = loader.Build(
             "models/catalog.yaml",
             """
@@ -40,15 +37,8 @@ public sealed class YamlLoadingTests
         directory.Write("models/z.yaml", "name: Z\nrelated: A");
         directory.Write("models/folder/A.yaml", "name: Saved");
         directory.Write("models/folder/not-a-model.txt", "ignored");
-        ModelDocument[] documents =
-        [
-            new("models/z.yaml", "name: Z\nrelated: A"),
-            new("models/folder/A.yaml", "name: A"),
-        ];
-        var loader = new YamlWorkspaceBuilder().RegisterModel<Item>(
-            "models/**/*.yaml",
-            "schema.json"
-        );
+        ModelDocument[] documents = [new("models/z.yaml", "name: Z\nrelated: A"), new("models/folder/A.yaml", "name: A")];
+        var loader = new YamlWorkspaceBuilder().RegisterModel<Item>("models/**/*.yaml", "schema.json");
 
         var overlay = loader.Build(new Documents(documents));
         Assert.Equal("A", overlay.GetRoots<Item>().First().Name);
@@ -59,10 +49,7 @@ public sealed class YamlLoadingTests
         foreach (var snapshot in new[] { overlay, reversed, saved })
         {
             Assert.True(snapshot.IsValid, string.Join("\n", snapshot.Diagnostics));
-            Assert.Equal(
-                ["models/folder/A.yaml", "models/z.yaml"],
-                snapshot.Documents.Select(document => document.Identity)
-            );
+            Assert.Equal(["models/folder/A.yaml", "models/z.yaml"], snapshot.Documents.Select(document => document.Identity));
             var roots = snapshot.GetRoots<Item>().ToArray();
             Assert.Equal(["A", "Z"], roots.Select(item => item.Name));
             Assert.Same(roots[0], roots[1].Related!.Value);
@@ -97,16 +84,10 @@ public sealed class YamlLoadingTests
             .RegisterModel<StrictModel>("model.yaml", "strict.schema.json");
         var ambiguous = loader.Build("model.yaml", "name: Example");
         Assert.False(ambiguous.IsValid);
-        Assert.Contains(
-            "registration",
-            Assert.Single(ambiguous.Diagnostics).Message,
-            StringComparison.OrdinalIgnoreCase
-        );
+        Assert.Contains("registration", Assert.Single(ambiguous.Diagnostics).Message, StringComparison.OrdinalIgnoreCase);
         Assert.Empty(ambiguous.Roots);
 
-        var selected = loader.Build(
-            new Documents([new("model.yaml", "name: Example", typeof(Item))])
-        );
+        var selected = loader.Build(new Documents([new("model.yaml", "name: Example", typeof(Item))]));
         Assert.True(selected.IsValid, string.Join("\n", selected.Diagnostics));
         Assert.Equal("Example", Assert.Single(selected.GetRoots<Item>()).Name);
     }
@@ -114,17 +95,11 @@ public sealed class YamlLoadingTests
     [Fact]
     public void Singleton_cardinality_is_counted_from_document_identities_not_parse_success()
     {
-        var loader = new YamlWorkspaceBuilder().RegisterModel<Item>(
-            "models/*.yaml",
-            "item.schema.json",
-            DocumentCardinality.Singleton
-        );
+        var loader = new YamlWorkspaceBuilder().RegisterModel<Item>("models/*.yaml", "item.schema.json", DocumentCardinality.Singleton);
         var missing = loader.Build(new Documents([]));
         Assert.Contains("exactly one", Assert.Single(missing.Diagnostics).Message);
 
-        var multiple = loader.Build(
-            new Documents([new("models/b.yaml", "name: B"), new("models/a.yaml", "name: A")])
-        );
+        var multiple = loader.Build(new Documents([new("models/b.yaml", "name: B"), new("models/a.yaml", "name: A")]));
         Assert.Contains("exactly one", Assert.Single(multiple.Diagnostics).Message);
         Assert.Equal(["A", "B"], multiple.GetRoots<Item>().Select(item => item.Name));
 
@@ -135,22 +110,11 @@ public sealed class YamlLoadingTests
     [Fact]
     public void Conflicting_schemas_and_duplicate_provider_identities_are_reported()
     {
-        var loader = new YamlWorkspaceBuilder()
-            .RegisterModel<Item>("items/*.yaml", "schema.json")
-            .RegisterModel<StrictModel>("other/*.yaml", "schema.json");
-        var snapshot = loader.Build(
-            new Documents([
-                new("items/a.yaml", "name: A"),
-                new("items/a.yaml", "name: Different"),
-                new("other/b.yaml", "name: B"),
-            ])
-        );
+        var loader = new YamlWorkspaceBuilder().RegisterModel<Item>("items/*.yaml", "schema.json").RegisterModel<StrictModel>("other/*.yaml", "schema.json");
+        var snapshot = loader.Build(new Documents([new("items/a.yaml", "name: A"), new("items/a.yaml", "name: Different"), new("other/b.yaml", "name: B")]));
 
         Assert.False(snapshot.IsValid);
-        Assert.Equal(
-            ["items/a.yaml", "schema.json"],
-            snapshot.Diagnostics.Select(diagnostic => diagnostic.Path)
-        );
+        Assert.Equal(["items/a.yaml", "schema.json"], snapshot.Diagnostics.Select(diagnostic => diagnostic.Path));
         Assert.Empty(snapshot.GetRoots<Item>());
         Assert.Equal("B", Assert.Single(snapshot.GetRoots<StrictModel>()).Name);
     }
@@ -159,10 +123,7 @@ public sealed class YamlLoadingTests
     public void Cancellation_stops_document_loading_before_later_documents_are_read()
     {
         using var cancellation = new CancellationTokenSource();
-        var loader = new YamlWorkspaceBuilder().RegisterModel<Catalog>(
-            "models/*.yaml",
-            "schemas/catalog.json"
-        );
+        var loader = new YamlWorkspaceBuilder().RegisterModel<Catalog>("models/*.yaml", "schemas/catalog.json");
         IEnumerable<ModelDocument> Enumerate()
         {
             yield return new("models/a.yaml", "name: A");
@@ -170,9 +131,7 @@ public sealed class YamlLoadingTests
             yield return new("models/b.yaml", "name: B");
         }
 
-        var exception = Assert.ThrowsAny<OperationCanceledException>(() =>
-            loader.Build(new Documents(Enumerate()), cancellation.Token)
-        );
+        var exception = Assert.ThrowsAny<OperationCanceledException>(() => loader.Build(new Documents(Enumerate()), cancellation.Token));
         Assert.Equal(cancellation.Token, exception.CancellationToken);
     }
 
@@ -180,42 +139,30 @@ public sealed class YamlLoadingTests
     public void Cancellation_reaches_programmatic_factories_and_directory_discovery()
     {
         using var cancellation = new CancellationTokenSource();
-        var loader = new YamlWorkspaceBuilder().RegisterModel<Catalog>(
-            "models/*.yaml",
-            "schemas/catalog.json"
-        );
+        var loader = new YamlWorkspaceBuilder().RegisterModel<Catalog>("models/*.yaml", "schemas/catalog.json");
         loader
             .Workspace.AddProgrammaticModel(() =>
             {
                 cancellation.Cancel();
                 return new Catalog("Built-in", []);
             })
-            .AddProgrammaticModel<Catalog>(() =>
-                throw new InvalidOperationException("A canceled build ran another factory")
-            );
+            .AddProgrammaticModel<Catalog>(() => throw new InvalidOperationException("A canceled build ran another factory"));
 
-        Assert.Throws<OperationCanceledException>(() =>
-            loader.Build("models/a.yaml", "name: A", cancellation.Token)
-        );
+        Assert.Throws<OperationCanceledException>(() => loader.Build("models/a.yaml", "name: A", cancellation.Token));
 
         using var directory = new TemporaryDirectory();
         directory.Write("models/a.yaml", "name: A");
         using var canceled = new CancellationTokenSource();
         canceled.Cancel();
         Assert.Throws<OperationCanceledException>(() =>
-            new YamlWorkspaceBuilder()
-                .RegisterModel<Catalog>("models/*.yaml", "schemas/catalog.json")
-                .BuildFromDirectory(directory.Root, canceled.Token)
+            new YamlWorkspaceBuilder().RegisterModel<Catalog>("models/*.yaml", "schemas/catalog.json").BuildFromDirectory(directory.Root, canceled.Token)
         );
     }
 
     [Fact]
     public void Containment_conflicts_are_located_in_the_document_that_caused_them()
     {
-        var loader = new YamlWorkspaceBuilder().RegisterModel<SharedLeafPair>(
-            "models/*.yaml",
-            "schemas/pair.json"
-        );
+        var loader = new YamlWorkspaceBuilder().RegisterModel<SharedLeafPair>("models/*.yaml", "schemas/pair.json");
 
         var snapshot = loader.Build("models/pair.yaml", "left:\n  leaf:\n    name: Leaf\n");
 
@@ -277,10 +224,7 @@ public sealed class YamlLoadingTests
     [InlineData("---\nname: Second document")]
     public void Invalid_yaml_is_rejected_at_the_source_path(string invalidMember)
     {
-        var loader = new YamlWorkspaceBuilder().RegisterModel<StrictModel>(
-            "model.yaml",
-            "schema.json"
-        );
+        var loader = new YamlWorkspaceBuilder().RegisterModel<StrictModel>("model.yaml", "schema.json");
         var snapshot = loader.Build("model.yaml", $"name: Example\n{invalidMember}");
 
         Assert.False(snapshot.IsValid);
@@ -300,20 +244,13 @@ public sealed class YamlLoadingTests
         var snapshot = loader.Build("model.yaml", $"{directive}\n---\nname: Example");
 
         Assert.False(snapshot.IsValid);
-        Assert.Contains(
-            "directives",
-            Assert.Single(snapshot.Diagnostics).Message,
-            StringComparison.OrdinalIgnoreCase
-        );
+        Assert.Contains("directives", Assert.Single(snapshot.Diagnostics).Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
     public void Type_diagnostic_points_to_the_yaml_value_after_unicode_and_crlf()
     {
-        var loader = new YamlWorkspaceBuilder().RegisterModel<StrictModel>(
-            "model.yaml",
-            "schema.json"
-        );
+        var loader = new YamlWorkspaceBuilder().RegisterModel<StrictModel>("model.yaml", "schema.json");
         var snapshot = loader.Build("model.yaml", "---\r\n{name: '😃', count: 'x'}");
 
         var error = Assert.Single(snapshot.Diagnostics);
@@ -324,15 +261,9 @@ public sealed class YamlLoadingTests
     [Fact]
     public void Omission_and_explicit_null_follow_the_required_and_nullable_contract()
     {
-        var loader = new YamlWorkspaceBuilder().RegisterModel<StrictModel>(
-            "model.yaml",
-            "schema.json"
-        );
+        var loader = new YamlWorkspaceBuilder().RegisterModel<StrictModel>("model.yaml", "schema.json");
         Assert.False(loader.Build("model.yaml", "detail: Example").IsValid);
-        var loaded = loader.Build(
-            "model.yaml",
-            "name: null\nchoice: small\nlabels: []\nnullableLabels: [null]"
-        );
+        var loaded = loader.Build("model.yaml", "name: null\nchoice: small\nlabels: []\nnullableLabels: [null]");
 
         Assert.True(loaded.IsValid, string.Join("\n", loaded.Diagnostics));
         var root = Assert.Single(loaded.GetRoots<StrictModel>());
@@ -349,8 +280,7 @@ public sealed class YamlLoadingTests
         public int Count { get; init; }
         public IReadOnlyList<string> Labels { get; init; } = [];
         public IReadOnlyList<string?> NullableLabels { get; init; } = [];
-        public IReadOnlyDictionary<string, string> Details { get; init; } =
-            new Dictionary<string, string>();
+        public IReadOnlyDictionary<string, string> Details { get; init; } = new Dictionary<string, string>();
     }
 
     public enum Choice
@@ -361,8 +291,5 @@ public sealed class YamlLoadingTests
 
     public sealed record Catalog(string Name, IReadOnlyList<Item> Items);
 
-    public sealed record Item(
-        [property: ModelIdentifier] string Name,
-        ModelReference<Item>? Related = null
-    );
+    public sealed record Item([property: ModelIdentifier] string Name, ModelReference<Item>? Related = null);
 }

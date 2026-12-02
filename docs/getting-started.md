@@ -89,11 +89,7 @@ The kitchen sink sets a default by walking up from the executable until it finds
 ```csharp
         var builder = new CliBuilder()
             .UseDefaultRoot(FindRoot())
-            .RegisterModel<Application>(
-                "models/application.yaml",
-                "schemas/application.schema.json",
-                DocumentCardinality.Singleton
-            )
+            .RegisterModel<Application>("models/application.yaml", "schemas/application.schema.json", DocumentCardinality.Singleton)
             .RegisterModel<Entity>("models/entities/**/*.yaml", "schemas/entity.schema.json")
             .RegisterModel<Enumeration>("models/enums/*.yaml", "schemas/enumeration.schema.json")
             .AddValidator<Application, ApplicationValidator>()

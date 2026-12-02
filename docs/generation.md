@@ -146,8 +146,7 @@ A managed output is identified by its root-relative path unless it has a *stable
 
 <!-- example: examples/KitchenSink/KitchenSink.Generator/Transformations/WebTransformation.cs -->
 ```csharp
-    private static string? StableId(Entity entity, string output) =>
-        entity.Key is null ? null : $"{entity.Key}.{output}";
+    private static string? StableId(Entity entity, string output) => entity.Key is null ? null : $"{entity.Key}.{output}";
 ```
 
 Renaming an entity that has a `key` keeps its custom form code; renaming one without a `key` does not. Two outputs claiming one ID or one path are `GEN007`; a repeated ID in the manifest is `GEN016`. Moves into a path owned by another identity (including swaps) are rejected. Renaming a region ID is a removal plus an addition. Stable IDs do not refactor your custom code.

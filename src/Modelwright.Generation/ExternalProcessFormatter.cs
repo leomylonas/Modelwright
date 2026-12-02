@@ -34,15 +34,8 @@ public sealed class ExternalProcessFormatter : IGenerationFormatter
         ArgumentNullException.ThrowIfNull(arguments);
         this.executable = executable;
         this.arguments = arguments.ToArray();
-        if (
-            !this.arguments.Any(argument =>
-                argument.Contains(CandidatePlaceholder, StringComparison.Ordinal)
-            )
-        )
-            throw new ArgumentException(
-                $"Arguments must contain the {CandidatePlaceholder} placeholder.",
-                nameof(arguments)
-            );
+        if (!this.arguments.Any(argument => argument.Contains(CandidatePlaceholder, StringComparison.Ordinal)))
+            throw new ArgumentException($"Arguments must contain the {CandidatePlaceholder} placeholder.", nameof(arguments));
         if (pathPattern is not null)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(pathPattern);
@@ -59,51 +52,25 @@ public sealed class ExternalProcessFormatter : IGenerationFormatter
 
     /// <inheritdoc/>
     public bool AppliesTo(string destinationPath) =>
-        pattern?.Matches(destinationPath)
-        ?? (
-            exactPath is null
-            || string.Equals(exactPath, destinationPath, StringComparison.OrdinalIgnoreCase)
-        );
+        pattern?.Matches(destinationPath) ?? (exactPath is null || string.Equals(exactPath, destinationPath, StringComparison.OrdinalIgnoreCase));
 
     /// <inheritdoc/>
-    public async ValueTask<string> FormatAsync(
-        string text,
-        GenerationFormattingContext context,
-        CancellationToken cancellationToken
-    )
+    public async ValueTask<string> FormatAsync(string text, GenerationFormattingContext context, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var staging = Directory.CreateTempSubdirectory("modelwright-format-");
         try
         {
-            var candidatePath = Path.Combine(
-                staging.FullName,
-                Path.GetFileName(context.DestinationPath)
-            );
-            await File.WriteAllTextAsync(
-                    candidatePath,
-                    text,
-                    GenerationManifest.Utf8,
-                    cancellationToken
-                )
-                .ConfigureAwait(false);
+            var candidatePath = Path.Combine(staging.FullName, Path.GetFileName(context.DestinationPath));
+            await File.WriteAllTextAsync(candidatePath, text, GenerationManifest.Utf8, cancellationToken).ConfigureAwait(false);
             await RunAsync(candidatePath, context.Root, cancellationToken).ConfigureAwait(false);
             try
             {
-                return await File.ReadAllTextAsync(
-                        candidatePath,
-                        GenerationManifest.Utf8,
-                        cancellationToken
-                    )
-                    .ConfigureAwait(false);
+                return await File.ReadAllTextAsync(candidatePath, GenerationManifest.Utf8, cancellationToken).ConfigureAwait(false);
             }
-            catch (IOException exception)
-                when (exception is FileNotFoundException or DirectoryNotFoundException)
+            catch (IOException exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
             {
-                throw new InvalidOperationException(
-                    $"Executable '{executable}' did not leave the staged candidate file.",
-                    exception
-                );
+                throw new InvalidOperationException($"Executable '{executable}' did not leave the staged candidate file.", exception);
             }
         }
         finally
@@ -117,22 +84,15 @@ public sealed class ExternalProcessFormatter : IGenerationFormatter
     {
         var startInfo = new ProcessStartInfo
         {
-            FileName =
-                Path.GetFileName(executable) == executable
-                    ? executable
-                    : Path.GetFullPath(executable, root),
-            WorkingDirectory = workingDirectory is null
-                ? root
-                : Path.GetFullPath(workingDirectory, root),
+            FileName = Path.GetFileName(executable) == executable ? executable : Path.GetFullPath(executable, root),
+            WorkingDirectory = workingDirectory is null ? root : Path.GetFullPath(workingDirectory, root),
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             CreateNoWindow = true,
         };
         foreach (var argument in arguments)
-            startInfo.ArgumentList.Add(
-                argument.Replace(CandidatePlaceholder, candidate, StringComparison.Ordinal)
-            );
+            startInfo.ArgumentList.Add(argument.Replace(CandidatePlaceholder, candidate, StringComparison.Ordinal));
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(timeout);
@@ -142,8 +102,7 @@ public sealed class ExternalProcessFormatter : IGenerationFormatter
         var stderr = process.StandardError.ReadToEndAsync(deadline.Token);
         try
         {
-            await Task.WhenAll(process.WaitForExitAsync(deadline.Token), stdout, stderr)
-                .ConfigureAwait(false);
+            await Task.WhenAll(process.WaitForExitAsync(deadline.Token), stdout, stderr).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -164,8 +123,6 @@ public sealed class ExternalProcessFormatter : IGenerationFormatter
         }
 
         if (process.ExitCode != 0)
-            throw new InvalidOperationException(
-                $"Executable '{executable}' exited with code {process.ExitCode}.\n{stdout.Result}\n{stderr.Result}".TrimEnd()
-            );
+            throw new InvalidOperationException($"Executable '{executable}' exited with code {process.ExitCode}.\n{stdout.Result}\n{stderr.Result}".TrimEnd());
     }
 }

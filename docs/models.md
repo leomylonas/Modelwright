@@ -30,11 +30,7 @@ Register each root type with a repository-relative pattern, a schema path and a 
 
 <!-- example: examples/KitchenSink/KitchenSink.Generator/KitchenSinkGenerator.cs -->
 ```csharp
-            .RegisterModel<Application>(
-                "models/application.yaml",
-                "schemas/application.schema.json",
-                DocumentCardinality.Singleton
-            )
+            .RegisterModel<Application>("models/application.yaml", "schemas/application.schema.json", DocumentCardinality.Singleton)
             .RegisterModel<Entity>("models/entities/**/*.yaml", "schemas/entity.schema.json")
             .RegisterModel<Enumeration>("models/enums/*.yaml", "schemas/enumeration.schema.json")
 ```
@@ -151,11 +147,7 @@ public sealed partial class EntityValidator(CSharpNaming naming) : IModelValidat
     public void Validate(Entity entity, ValidationContext context)
     {
         if (!naming.IsPascal(entity.Name))
-            context.Error(
-                entity,
-                "KSK001",
-                $"Entity name '{entity.Name}' must be a PascalCase C# identifier."
-            );
+            context.Error(entity, "KSK001", $"Entity name '{entity.Name}' must be a PascalCase C# identifier.");
 ```
 
 `context.Error`, `Warning` and `Info` take the offending element, so the diagnostic carries its file position. Codes are yours; use your own prefix (the example uses `KSK`). Only errors make a workspace invalid. A validator that throws is reported as `MOD008`.

@@ -23,9 +23,7 @@ public static class TypeScriptTypes
             .Properties.Select(property => property.Type.Value)
             .OfType<DataType>()
             .Where(type => type is not PrimitiveType)
-            .Concat(
-                entity.Relationships.Select(relationship => (DataType)relationship.Target.Value)
-            )
+            .Concat(entity.Relationships.Select(relationship => (DataType)relationship.Target.Value))
             .Select(type => type.Name)
             .Where(name => name != entity.Name)
             .Distinct(StringComparer.Ordinal)
@@ -33,8 +31,7 @@ public static class TypeScriptTypes
             .ToList();
 
     /// <summary>Whether the property is edited by a generated form field: one scalar or enumeration value.</summary>
-    public static bool IsField(this Property property) =>
-        !property.Collection && property.Type.Value is not Entity;
+    public static bool IsField(this Property property) => !property.Collection && property.Type.Value is not Entity;
 
     /// <summary>Whether the property is edited as text (strings, dates and identifiers) rather than a number, flag or choice.</summary>
     public static string InputKind(this Property property) =>
@@ -49,9 +46,7 @@ public static class TypeScriptTypes
     /// <summary>The label of a form field: the camelCase name as lower-case words, first word capitalised.</summary>
     public static string Label(this Property property)
     {
-        var words = System
-            .Text.RegularExpressions.Regex.Replace(property.Name, "(?<=[a-z0-9])(?=[A-Z])", " ")
-            .ToLowerInvariant();
+        var words = System.Text.RegularExpressions.Regex.Replace(property.Name, "(?<=[a-z0-9])(?=[A-Z])", " ").ToLowerInvariant();
         return char.ToUpperInvariant(words[0]) + words[1..];
     }
 

@@ -19,8 +19,7 @@ internal sealed class ExampleCopy : IDisposable
 
     public string Root { get; }
 
-    public string Path_(string relative) =>
-        Path.Combine(Root, relative.Replace('/', Path.DirectorySeparatorChar));
+    public string Path_(string relative) => Path.Combine(Root, relative.Replace('/', Path.DirectorySeparatorChar));
 
     public string Read(string relative) => File.ReadAllText(Path_(relative));
 
@@ -31,8 +30,7 @@ internal sealed class ExampleCopy : IDisposable
         File.WriteAllText(path, text);
     }
 
-    public (int Code, string Out, string Err) Run(params string[] args) =>
-        Run(KitchenSinkGenerator.CreateBuilder(FormattingOptions.None), args);
+    public (int Code, string Out, string Err) Run(params string[] args) => Run(KitchenSinkGenerator.CreateBuilder(FormattingOptions.None), args);
 
     public (int Code, string Out, string Err) Run(CliBuilder builder, params string[] args)
     {
@@ -49,29 +47,18 @@ internal sealed class ExampleCopy : IDisposable
             .Where(path =>
                 !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")
                 && !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
-                && !path.Contains(
-                    $"{Path.DirectorySeparatorChar}node_modules{Path.DirectorySeparatorChar}"
-                )
+                && !path.Contains($"{Path.DirectorySeparatorChar}node_modules{Path.DirectorySeparatorChar}")
             )
-            .ToDictionary(
-                path => Path.GetRelativePath(Root, path).Replace('\\', '/'),
-                path => (File.ReadAllText(path), File.GetLastWriteTimeUtc(path))
-            );
+            .ToDictionary(path => Path.GetRelativePath(Root, path).Replace('\\', '/'), path => (File.ReadAllText(path), File.GetLastWriteTimeUtc(path)));
 
     public void Dispose() => Directory.Delete(parent, recursive: true);
 
     internal static string FindExample()
     {
-        for (
-            var directory = new DirectoryInfo(AppContext.BaseDirectory);
-            directory is not null;
-            directory = directory.Parent
-        )
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
             if (File.Exists(Path.Combine(directory.FullName, "Modelwright.slnx")))
                 return Path.Combine(directory.FullName, "examples", "KitchenSink");
-        throw new InvalidOperationException(
-            "Modelwright.slnx was not found above the test binaries."
-        );
+        throw new InvalidOperationException("Modelwright.slnx was not found above the test binaries.");
     }
 
     private static void Copy(string from, string to)

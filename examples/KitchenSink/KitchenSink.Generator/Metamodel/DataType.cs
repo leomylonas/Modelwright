@@ -12,9 +12,7 @@ public abstract class DataType
     public required string Name { get; init; }
 
     /// <summary>Documentation emitted as an XML doc comment; may span several lines.</summary>
-    [Description(
-        "Documentation for the generated type. Multi-line text becomes a multi-line doc comment."
-    )]
+    [Description("Documentation for the generated type. Multi-line text becomes a multi-line doc comment.")]
     public string? Description { get; init; }
 }
 

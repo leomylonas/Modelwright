@@ -64,15 +64,9 @@ public sealed class WorkspaceBuilder
             throw new ArgumentOutOfRangeException(nameof(policy));
         var member = MetamodelDescriptor
             .For(typeof(T))
-            .Members.SingleOrDefault(member =>
-                member.ReferenceTargetType is not null
-                && StringComparer.Ordinal.Equals(member.Property.Name, memberName)
-            );
+            .Members.SingleOrDefault(member => member.ReferenceTargetType is not null && StringComparer.Ordinal.Equals(member.Property.Name, memberName));
         if (member is null)
-            throw new ArgumentException(
-                $"'{typeof(T)}' has no reference property named '{memberName}'.",
-                nameof(memberName)
-            );
+            throw new ArgumentException($"'{typeof(T)}' has no reference property named '{memberName}'.", nameof(memberName));
         references.SetPolicy(typeof(T), member.Property, policy);
         return this;
     }
@@ -84,14 +78,9 @@ public sealed class WorkspaceBuilder
     {
         var member = MetamodelDescriptor
             .For(typeof(T))
-            .Members.SingleOrDefault(member =>
-                member.CanContain && StringComparer.Ordinal.Equals(member.Property.Name, memberName)
-            );
+            .Members.SingleOrDefault(member => member.CanContain && StringComparer.Ordinal.Equals(member.Property.Name, memberName));
         if (member is null)
-            throw new ArgumentException(
-                $"'{typeof(T)}' has no property named '{memberName}' that can hold model elements.",
-                nameof(memberName)
-            );
+            throw new ArgumentException($"'{typeof(T)}' has no property named '{memberName}' that can hold model elements.", nameof(memberName));
         references.SetContainment(typeof(T), member.Property, isContainment);
         return this;
     }
@@ -110,24 +99,18 @@ public sealed class WorkspaceBuilder
         where T : class
     {
         ArgumentNullException.ThrowIfNull(selector);
-        return AddIndexStrategy<T>(
-            (element, _) => selector(element).Select(static alias => new ModelIndexEntry(alias))
-        );
+        return AddIndexStrategy<T>((element, _) => selector(element).Select(static alias => new ModelIndexEntry(alias)));
     }
 
     /// <summary>
     /// Adds a deterministic strategy that contributes additional index entries for each assignable element.
     /// The strategy receives the actual type's metamodel descriptor and the element's effective scopes.
     /// </summary>
-    public WorkspaceBuilder AddIndexStrategy<T>(
-        Func<T, ModelIndexContext, IEnumerable<ModelIndexEntry>> strategy
-    )
+    public WorkspaceBuilder AddIndexStrategy<T>(Func<T, ModelIndexContext, IEnumerable<ModelIndexEntry>> strategy)
         where T : class
     {
         ArgumentNullException.ThrowIfNull(strategy);
-        references.IndexStrategies.Add(
-            (typeof(T), (element, context) => strategy((T)element, context))
-        );
+        references.IndexStrategies.Add((typeof(T), (element, context) => strategy((T)element, context)));
         return this;
     }
 
@@ -136,9 +119,7 @@ public sealed class WorkspaceBuilder
     /// the registry filters incompatible types and diagnoses wrong-type or ambiguous matches.
     /// Reference occurrences are not yet available during resolution.
     /// </summary>
-    public WorkspaceBuilder SetCustomReferenceResolver(
-        Func<ModelRegistry, ReferenceQuery, IEnumerable<ModelSymbol>> resolver
-    )
+    public WorkspaceBuilder SetCustomReferenceResolver(Func<ModelRegistry, ReferenceQuery, IEnumerable<ModelSymbol>> resolver)
     {
         ArgumentNullException.ThrowIfNull(resolver);
         references.SetCustomResolver(resolver);
@@ -149,8 +130,7 @@ public sealed class WorkspaceBuilder
     public WorkspaceSnapshot Build() => Build(CancellationToken.None);
 
     /// <summary>Creates and validates a snapshot from fresh invocations of the registered factories.</summary>
-    public WorkspaceSnapshot Build(CancellationToken cancellationToken) =>
-        BuildSnapshot(CreateProgrammaticModels(cancellationToken), cancellationToken);
+    public WorkspaceSnapshot Build(CancellationToken cancellationToken) => BuildSnapshot(CreateProgrammaticModels(cancellationToken), cancellationToken);
 
     internal WorkspaceSnapshot BuildDocuments(
         List<WorkspaceDocument> documents,
@@ -160,10 +140,7 @@ public sealed class WorkspaceBuilder
         IServiceProvider? services
     ) =>
         BuildSnapshot(
-            documents
-                .Where(document => document.Root is not null)
-                .Select(document => document.Root!)
-                .Concat(CreateProgrammaticModels(cancellationToken)),
+            documents.Where(document => document.Root is not null).Select(document => document.Root!).Concat(CreateProgrammaticModels(cancellationToken)),
             cancellationToken,
             documents,
             diagnostics,
@@ -181,13 +158,7 @@ public sealed class WorkspaceBuilder
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var workspace = new WorkspaceSnapshot(
-            candidates,
-            references,
-            sourceMap,
-            documents,
-            documentDiagnostics
-        );
+        var workspace = new WorkspaceSnapshot(candidates, references, sourceMap, documents, documentDiagnostics);
         validators.Run(workspace, Services, cancellationToken, services);
         cancellationToken.ThrowIfCancellationRequested();
         return workspace;
@@ -198,10 +169,7 @@ public sealed class WorkspaceBuilder
         foreach (var factory in programmaticFactories)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var root = factory()
-                ?? throw new InvalidOperationException(
-                    "A programmatic model factory returned null."
-                );
+            var root = factory() ?? throw new InvalidOperationException("A programmatic model factory returned null.");
             yield return root;
         }
     }

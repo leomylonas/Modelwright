@@ -45,57 +45,29 @@ public static class ProtectedRegionParser
             {
                 if (opening is { } parent)
                 {
-                    return Error(
-                        location,
-                        path,
-                        $"Protected region '{id}' cannot be nested inside '{parent.Id}'.",
-                        id.ToString()
-                    );
+                    return Error(location, path, $"Protected region '{id}' cannot be nested inside '{parent.Id}'.", id.ToString());
                 }
 
                 var regionId = id.ToString();
                 ids ??= new HashSet<string>(StringComparer.Ordinal);
                 if (!ids.Add(regionId))
                 {
-                    return Error(
-                        location,
-                        path,
-                        $"Duplicate protected-region ID '{regionId}'.",
-                        regionId,
-                        "GEN004"
-                    );
+                    return Error(location, path, $"Duplicate protected-region ID '{regionId}'.", regionId, "GEN004");
                 }
 
                 var enabledToken = (lineStart + token.Start.Value)..(lineStart + token.End.Value);
-                opening = new OpeningMarker(
-                    regionId,
-                    marker.Style,
-                    marker.Enabled,
-                    lineStart..next,
-                    enabledToken,
-                    location
-                );
+                opening = new OpeningMarker(regionId, marker.Style, marker.Enabled, lineStart..next, enabledToken, location);
                 continue;
             }
 
             if (opening is not { } open)
             {
-                return Error(
-                    location,
-                    path,
-                    $"Closing marker for protected region '{id}' has no opening marker.",
-                    id.ToString()
-                );
+                return Error(location, path, $"Closing marker for protected region '{id}' has no opening marker.", id.ToString());
             }
 
             if (!id.SequenceEqual(open.Id))
             {
-                return Error(
-                    location,
-                    path,
-                    $"Closing marker ID '{id}' does not match opening ID '{open.Id}'.",
-                    id.ToString()
-                );
+                return Error(location, path, $"Closing marker ID '{id}' does not match opening ID '{open.Id}'.", id.ToString());
             }
 
             if (marker.Style != open.Style)
@@ -109,37 +81,16 @@ public static class ProtectedRegionParser
             }
 
             regions ??= [];
-            regions.Add(
-                new ProtectedRegion(
-                    open.Id,
-                    open.Enabled,
-                    open.Style,
-                    open.Span,
-                    open.Span.End..lineStart,
-                    lineStart..next,
-                    open.EnabledToken
-                )
-            );
+            regions.Add(new ProtectedRegion(open.Id, open.Enabled, open.Style, open.Span, open.Span.End..lineStart, lineStart..next, open.EnabledToken));
             opening = null;
         }
 
         return opening is { } unclosed
-            ? Error(
-                unclosed.Location,
-                path,
-                $"Protected region '{unclosed.Id}' has no closing marker.",
-                unclosed.Id
-            )
+            ? Error(unclosed.Location, path, $"Protected region '{unclosed.Id}' has no closing marker.", unclosed.Id)
             : new ProtectedRegionParseResult(regions ?? (IReadOnlyList<ProtectedRegion>)[], []);
     }
 
-    private static ProtectedRegionParseResult Error(
-        MarkerLocation location,
-        string? path,
-        string message,
-        string? id = null,
-        string code = "GEN003"
-    ) =>
+    private static ProtectedRegionParseResult Error(MarkerLocation location, string? path, string message, string? id = null, string code = "GEN003") =>
         new(
             [],
             [
@@ -147,10 +98,7 @@ public static class ProtectedRegionParser
                     code,
                     DiagnosticSeverity.Error,
                     message,
-                    new SourceRange(
-                        new SourcePosition(location.Line, 0),
-                        new SourcePosition(location.Line, location.Length)
-                    ),
+                    new SourceRange(new SourcePosition(location.Line, 0), new SourcePosition(location.Line, location.Length)),
                     path,
                     id
                 ),
@@ -159,12 +107,5 @@ public static class ProtectedRegionParser
 
     private readonly record struct MarkerLocation(int Line, int Length);
 
-    private readonly record struct OpeningMarker(
-        string Id,
-        ProtectedRegionStyle Style,
-        bool Enabled,
-        Range Span,
-        Range EnabledToken,
-        MarkerLocation Location
-    );
+    private readonly record struct OpeningMarker(string Id, ProtectedRegionStyle Style, bool Enabled, Range Span, Range EnabledToken, MarkerLocation Location);
 }

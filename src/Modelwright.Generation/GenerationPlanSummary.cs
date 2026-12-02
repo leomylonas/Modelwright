@@ -41,10 +41,7 @@ public sealed record GenerationPlanSummary(
                 manifest = change;
             if (change == GenerationChangeKind.Delete)
                 deleted++;
-            else if (
-                file.Kind == GenerationDestinationKind.Schema
-                && change != GenerationChangeKind.Unchanged
-            )
+            else if (file.Kind == GenerationDestinationKind.Schema && change != GenerationChangeKind.Unchanged)
                 schemasChanged++;
             else if (file.Kind == GenerationDestinationKind.Output)
                 switch (change)
@@ -64,15 +61,6 @@ public sealed record GenerationPlanSummary(
                 }
         }
 
-        return new(
-            created + updated + moved + unchanged,
-            created,
-            updated,
-            moved,
-            unchanged,
-            schemasChanged,
-            manifest,
-            deleted
-        );
+        return new(created + updated + moved + unchanged, created, updated, moved, unchanged, schemasChanged, manifest, deleted);
     }
 }

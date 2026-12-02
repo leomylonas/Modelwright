@@ -11,9 +11,7 @@ internal static class SchemaCommand
     internal static int Run(CliContext context)
     {
         var (output, error) = (context.Output, context.Error);
-        var plan = context
-            .Generation.CreateEngine(context.Yaml, context.Options, context.Root)
-            .PlanSchemas(context.Root, context.CancellationToken);
+        var plan = context.Generation.CreateEngine(context.Yaml, context.Options, context.Root).PlanSchemas(context.Root, context.CancellationToken);
         var diagnostics = plan.Apply(context.CancellationToken);
         var (errors, _) = DiagnosticFormat.Write(diagnostics, error);
         if (errors != 0)
@@ -31,9 +29,7 @@ internal static class SchemaCommand
             output.WriteLine($"  {GenerateCommand.Describe(change)}");
             written++;
         }
-        output.WriteLine(
-            $"schema: {schemaCount} schemas, {written} written, {schemaCount - written} unchanged, 0 errors"
-        );
+        output.WriteLine($"schema: {schemaCount} schemas, {written} written, {schemaCount - written} unchanged, 0 errors");
         return CliHost.Success;
     }
 }

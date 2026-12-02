@@ -9,16 +9,9 @@ namespace Modelwright.Workspace.Tests;
 /// </summary>
 internal static class MiniSchemaValidator
 {
-    private static readonly HashSet<string> Annotations =
-    [
-        "$schema",
-        "description",
-        "default",
-        "title",
-    ];
+    private static readonly HashSet<string> Annotations = ["$schema", "description", "default", "title"];
 
-    internal static bool IsValid(JsonNode schema, JsonNode? instance) =>
-        Check(schema, schema, instance);
+    internal static bool IsValid(JsonNode schema, JsonNode? instance) => Check(schema, schema, instance);
 
     private static bool Check(JsonNode root, JsonNode schema, JsonNode? instance)
     {
@@ -34,23 +27,15 @@ internal static class MiniSchemaValidator
             var satisfied = keyword switch
             {
                 "type" => MatchesType(value!, instance),
-                "enum" => value!
-                    .AsArray()
-                    .Any(candidate => JsonNode.DeepEquals(candidate, instance)),
-                "properties" or "required" or "additionalProperties" => instance is not JsonObject
-                    || CheckObject(root, keywords, instance.AsObject(), keyword),
-                "items" => instance is not JsonArray array
-                    || array.All(item => Check(root, value!, item)),
-                "minItems" => instance is not JsonArray array
-                    || array.Count >= value!.GetValue<int>(),
-                "maxItems" => instance is not JsonArray array
-                    || array.Count <= value!.GetValue<int>(),
+                "enum" => value!.AsArray().Any(candidate => JsonNode.DeepEquals(candidate, instance)),
+                "properties" or "required" or "additionalProperties" => instance is not JsonObject || CheckObject(root, keywords, instance.AsObject(), keyword),
+                "items" => instance is not JsonArray array || array.All(item => Check(root, value!, item)),
+                "minItems" => instance is not JsonArray array || array.Count >= value!.GetValue<int>(),
+                "maxItems" => instance is not JsonArray array || array.Count <= value!.GetValue<int>(),
                 "anyOf" => value!.AsArray().Any(branch => Check(root, branch!, instance)),
                 "allOf" => value!.AsArray().All(branch => Check(root, branch!, instance)),
                 "not" => !Check(root, value!, instance),
-                "pattern" => instance is not JsonValue text
-                    || !text.TryGetValue<string>(out var s)
-                    || Regex.IsMatch(s, value!.GetValue<string>()),
+                "pattern" => instance is not JsonValue text || !text.TryGetValue<string>(out var s) || Regex.IsMatch(s, value!.GetValue<string>()),
                 "minLength" => !IsString(instance, out var s) || s.Length >= value!.GetValue<int>(),
                 "maxLength" => !IsString(instance, out var s) || s.Length <= value!.GetValue<int>(),
                 "minimum" => !IsNumber(instance, out var n) || n >= value!.GetValue<double>(),
@@ -64,31 +49,18 @@ internal static class MiniSchemaValidator
         return true;
     }
 
-    private static bool CheckObject(
-        JsonNode root,
-        JsonObject schema,
-        JsonObject instance,
-        string keyword
-    )
+    private static bool CheckObject(JsonNode root, JsonObject schema, JsonObject instance, string keyword)
     {
         switch (keyword)
         {
             case "required":
-                return schema["required"]!
-                    .AsArray()
-                    .All(name => instance.ContainsKey(name!.GetValue<string>()));
+                return schema["required"]!.AsArray().All(name => instance.ContainsKey(name!.GetValue<string>()));
             case "properties":
                 var properties = schema["properties"]!.AsObject();
-                return instance.All(member =>
-                    !properties.TryGetPropertyValue(member.Key, out var child)
-                    || Check(root, child!, member.Value)
-                );
+                return instance.All(member => !properties.TryGetPropertyValue(member.Key, out var child) || Check(root, child!, member.Value));
             default:
                 var known = schema["properties"]?.AsObject();
-                return instance.All(member =>
-                    known?.ContainsKey(member.Key) == true
-                    || Check(root, schema["additionalProperties"]!, member.Value)
-                );
+                return instance.All(member => known?.ContainsKey(member.Key) == true || Check(root, schema["additionalProperties"]!, member.Value));
         }
     }
 
@@ -116,10 +88,7 @@ internal static class MiniSchemaValidator
     private static bool IsNumber(JsonNode? node, out double value)
     {
         value = 0;
-        return node is JsonValue json
-            && !json.TryGetValue<string>(out _)
-            && !json.TryGetValue<bool>(out _)
-            && json.TryGetValue(out value);
+        return node is JsonValue json && !json.TryGetValue<string>(out _) && !json.TryGetValue<bool>(out _) && json.TryGetValue(out value);
     }
 
     private static JsonNode Resolve(JsonNode root, string reference)

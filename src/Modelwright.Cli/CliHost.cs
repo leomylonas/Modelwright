@@ -46,29 +46,14 @@ public sealed class CliHost
 
     private readonly GenerationRegistrations generation;
 
-    internal CliHost(
-        YamlWorkspaceBuilder yaml,
-        string? defaultRoot,
-        Func<GenerationPathOptions> paths,
-        GenerationRegistrations generation
-    ) =>
-        (this.yaml, this.defaultRoot, this.paths, this.generation) = (
-            yaml,
-            defaultRoot,
-            paths,
-            generation
-        );
+    internal CliHost(YamlWorkspaceBuilder yaml, string? defaultRoot, Func<GenerationPathOptions> paths, GenerationRegistrations generation) =>
+        (this.yaml, this.defaultRoot, this.paths, this.generation) = (yaml, defaultRoot, paths, generation);
 
     /// <summary>Runs the command using the process console.</summary>
     public int Run(string[] args) => Run(args, Console.Out, Console.Error);
 
     /// <summary>Runs the command, writing summaries to <paramref name="output"/> and diagnostics to <paramref name="error"/>.</summary>
-    public int Run(
-        string[] args,
-        TextWriter output,
-        TextWriter error,
-        CancellationToken cancellationToken = default
-    )
+    public int Run(string[] args, TextWriter output, TextWriter error, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(output);
@@ -106,12 +91,7 @@ public sealed class CliHost
             error.WriteLine("error CLI002: The operation was cancelled.");
             return Failure;
         }
-        catch (Exception exception)
-            when (exception
-                    is IOException
-                        or UnauthorizedAccessException
-                        or InvalidOperationException
-            )
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             error.WriteLine($"error CLI003: {exception.Message}");
             return Failure;
@@ -119,13 +99,7 @@ public sealed class CliHost
     }
 }
 
-internal sealed record ParsedCommand(
-    CliCommand? Command,
-    string? Root,
-    bool ShowHelp,
-    bool DryRun = false,
-    string? File = null
-);
+internal sealed record ParsedCommand(CliCommand? Command, string? Root, bool ShowHelp, bool DryRun = false, string? File = null);
 
 internal static class CommandLine
 {
@@ -144,10 +118,7 @@ internal static class CommandLine
                 help = true;
             else if (argument == "--dry-run")
                 dryRun = true;
-            else if (
-                argument == "--root"
-                || argument.StartsWith("--root=", StringComparison.Ordinal)
-            )
+            else if (argument == "--root" || argument.StartsWith("--root=", StringComparison.Ordinal))
             {
                 string? value;
                 if (argument == "--root")
@@ -182,10 +153,7 @@ internal static class CommandLine
         }
         if (!CliCommands.TryMatch(words, out var match, out var arguments))
         {
-            error =
-                words.Count == 0
-                    ? "No command was given."
-                    : $"Unknown command '{string.Join(' ', words)}'.";
+            error = words.Count == 0 ? "No command was given." : $"Unknown command '{string.Join(' ', words)}'.";
             return false;
         }
         if (dryRun && !match.AcceptsDryRun)

@@ -17,11 +17,7 @@ public static partial class YamlModelSerializer
     public static string Serialize(object model)
     {
         ArgumentNullException.ThrowIfNull(model);
-        var element = JsonSerializer.SerializeToElement(
-            model,
-            model.GetType(),
-            YamlModelContract.Options
-        );
+        var element = JsonSerializer.SerializeToElement(model, model.GetType(), YamlModelContract.Options);
         var text = new StringWriter { NewLine = "\n" };
         var emitter = new Emitter(text);
         emitter.Emit(new StreamStart());
@@ -38,14 +34,7 @@ public static partial class YamlModelSerializer
         {
             case JsonValueKind.Object:
                 var properties = element.EnumerateObject().ToArray();
-                emitter.Emit(
-                    new MappingStart(
-                        null,
-                        null,
-                        true,
-                        properties.Length == 0 ? MappingStyle.Flow : MappingStyle.Block
-                    )
-                );
+                emitter.Emit(new MappingStart(null, null, true, properties.Length == 0 ? MappingStyle.Flow : MappingStyle.Block));
                 foreach (var property in properties)
                 {
                     WriteString(emitter, property.Name);
@@ -55,14 +44,7 @@ public static partial class YamlModelSerializer
                 break;
             case JsonValueKind.Array:
                 var items = element.EnumerateArray().ToArray();
-                emitter.Emit(
-                    new SequenceStart(
-                        null,
-                        null,
-                        true,
-                        items.Length == 0 ? SequenceStyle.Flow : SequenceStyle.Block
-                    )
-                );
+                emitter.Emit(new SequenceStart(null, null, true, items.Length == 0 ? SequenceStyle.Flow : SequenceStyle.Block));
                 foreach (var item in items)
                     Write(emitter, item);
                 emitter.Emit(new SequenceEnd());
@@ -74,14 +56,10 @@ public static partial class YamlModelSerializer
             case JsonValueKind.True:
             case JsonValueKind.False:
             case JsonValueKind.Null:
-                emitter.Emit(
-                    new Scalar(null, null, element.GetRawText(), ScalarStyle.Plain, true, false)
-                );
+                emitter.Emit(new Scalar(null, null, element.GetRawText(), ScalarStyle.Plain, true, false));
                 break;
             default:
-                throw new InvalidOperationException(
-                    $"Unsupported JSON value kind '{element.ValueKind}'."
-                );
+                throw new InvalidOperationException($"Unsupported JSON value kind '{element.ValueKind}'.");
         }
     }
 
@@ -91,18 +69,12 @@ public static partial class YamlModelSerializer
                 null,
                 null,
                 value,
-                SafePlain().IsMatch(value)
-                && YamlJsonDocument.Classify(value) == JsonTokenType.String
-                    ? ScalarStyle.Plain
-                    : ScalarStyle.DoubleQuoted,
+                SafePlain().IsMatch(value) && YamlJsonDocument.Classify(value) == JsonTokenType.String ? ScalarStyle.Plain : ScalarStyle.DoubleQuoted,
                 true,
                 true
             )
         );
 
-    [GeneratedRegex(
-        @"\A[A-Za-z_][A-Za-z0-9_.-]*(?: [A-Za-z0-9_.-]+)*\z",
-        RegexOptions.NonBacktracking
-    )]
+    [GeneratedRegex(@"\A[A-Za-z_][A-Za-z0-9_.-]*(?: [A-Za-z0-9_.-]+)*\z", RegexOptions.NonBacktracking)]
     private static partial Regex SafePlain();
 }

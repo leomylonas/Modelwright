@@ -7,10 +7,8 @@ public static class TemplateRenderer
     public static string Normalize(string text) => text.ReplaceLineEndings("\n");
 
     /// <summary>The lines of a possibly multi-line description, trimmed of trailing blank lines.</summary>
-    public static IEnumerable<string> Lines(string? text) =>
-        string.IsNullOrEmpty(text) ? [] : text.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n');
+    public static IEnumerable<string> Lines(string? text) => string.IsNullOrEmpty(text) ? [] : text.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n');
 
     /// <summary>Escapes text for use inside an XML doc comment.</summary>
-    public static string XmlEscape(string text) =>
-        System.Security.SecurityElement.Escape(text) ?? string.Empty;
+    public static string XmlEscape(string text) => System.Security.SecurityElement.Escape(text) ?? string.Empty;
 }

@@ -16,26 +16,16 @@ internal static class GenerateCommand
 {
     internal static int Run(GenerateMode mode, CliContext context)
     {
-        var (output, error, cancellationToken) = (
-            context.Output,
-            context.Error,
-            context.CancellationToken
-        );
+        var (output, error, cancellationToken) = (context.Output, context.Error, context.CancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         WorkspaceSnapshot workspace;
         GenerationPlan plan;
-        using (
-            var provider = context.Yaml.Workspace.Services.BuildServiceProvider(
-                new ServiceProviderOptions { ValidateScopes = true }
-            )
-        )
+        using (var provider = context.Yaml.Workspace.Services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true }))
         using (var scope = provider.CreateScope())
         {
             var services = scope.ServiceProvider;
             workspace = context.Yaml.BuildFromDirectory(context.Root, cancellationToken, services);
-            plan = context
-                .Generation.CreateEngine(context.Yaml, context.Options, context.Root)
-                .Plan(workspace, context.Root, cancellationToken, services);
+            plan = context.Generation.CreateEngine(context.Yaml, context.Options, context.Root).Plan(workspace, context.Root, cancellationToken, services);
         }
 
         var diagnostics = mode switch
@@ -56,11 +46,7 @@ internal static class GenerateCommand
             _ => "generate",
         };
         if (mode != GenerateMode.Check)
-            foreach (
-                var change in plan.Changes.Where(change =>
-                    change.Kind != GenerationChangeKind.Unchanged
-                )
-            )
+            foreach (var change in plan.Changes.Where(change => change.Kind != GenerationChangeKind.Unchanged))
                 output.WriteLine($"  {Describe(change)}");
 
         output.WriteLine(

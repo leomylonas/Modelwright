@@ -5,18 +5,12 @@ internal static class ValidateModelsCommand
 {
     internal static int Run(CliContext context)
     {
-        var (output, error, cancellationToken) = (
-            context.Output,
-            context.Error,
-            context.CancellationToken
-        );
+        var (output, error, cancellationToken) = (context.Output, context.Error, context.CancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var workspace = context.Yaml.BuildFromDirectory(context.Root, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var (errors, warnings) = DiagnosticFormat.Write(workspace.Diagnostics, error);
-        output.WriteLine(
-            $"validate models: {workspace.Documents.Count} documents, {workspace.Elements.Count} models, {warnings} warnings, {errors} errors"
-        );
+        output.WriteLine($"validate models: {workspace.Documents.Count} documents, {workspace.Elements.Count} models, {warnings} warnings, {errors} errors");
         return errors == 0 ? CliHost.Success : CliHost.Failure;
     }
 }

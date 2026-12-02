@@ -4,9 +4,7 @@ namespace Modelwright.Generation.Tests;
 
 public sealed class GenerationPathSafetyTests : IDisposable
 {
-    private readonly string _sandbox = Directory
-        .CreateTempSubdirectory("modelwright-paths-")
-        .FullName;
+    private readonly string _sandbox = Directory.CreateTempSubdirectory("modelwright-paths-").FullName;
 
     [Fact]
     public void RootUsesCommandLineThenProgrammaticDefaultThenWorkingDirectory()
@@ -15,14 +13,8 @@ public sealed class GenerationPathSafetyTests : IDisposable
         var programmatic = Directory.CreateDirectory(Path.Combine(_sandbox, "default")).FullName;
         var cwd = Directory.GetCurrentDirectory();
 
-        Assert.EndsWith(
-            $"{Path.DirectorySeparatorChar}cli",
-            GenerationRoot.Resolve(Path.GetRelativePath(cwd, commandLine), programmatic)
-        );
-        Assert.EndsWith(
-            $"{Path.DirectorySeparatorChar}default",
-            GenerationRoot.Resolve(defaultRoot: programmatic + Path.DirectorySeparatorChar)
-        );
+        Assert.EndsWith($"{Path.DirectorySeparatorChar}cli", GenerationRoot.Resolve(Path.GetRelativePath(cwd, commandLine), programmatic));
+        Assert.EndsWith($"{Path.DirectorySeparatorChar}default", GenerationRoot.Resolve(defaultRoot: programmatic + Path.DirectorySeparatorChar));
         Assert.Equal(Path.TrimEndingDirectorySeparator(cwd), GenerationRoot.Resolve());
     }
 
@@ -45,9 +37,7 @@ public sealed class GenerationPathSafetyTests : IDisposable
     {
         var policy = CreatePolicy();
 
-        Assert.False(
-            policy.TryValidate(path, GenerationDestinationKind.Output, out _, out var diagnostic)
-        );
+        Assert.False(policy.TryValidate(path, GenerationDestinationKind.Output, out _, out var diagnostic));
         Assert.Equal("GEN011", diagnostic!.Code);
         Assert.Equal(path, diagnostic.Path);
     }
@@ -57,20 +47,9 @@ public sealed class GenerationPathSafetyTests : IDisposable
     {
         var policy = CreatePolicy();
 
-        Assert.True(
-            policy.TryValidate(
-                @"out\nested\file.cs",
-                GenerationDestinationKind.Output,
-                out var path,
-                out var diagnostic
-            ),
-            diagnostic?.Message
-        );
+        Assert.True(policy.TryValidate(@"out\nested\file.cs", GenerationDestinationKind.Output, out var path, out var diagnostic), diagnostic?.Message);
         Assert.Equal("out/nested/file.cs", path!.RelativePath);
-        Assert.Equal(
-            Path.Combine(GenerationRoot.Resolve(_sandbox), "out", "nested", "file.cs"),
-            path.FullPath
-        );
+        Assert.Equal(Path.Combine(GenerationRoot.Resolve(_sandbox), "out", "nested", "file.cs"), path.FullPath);
     }
 
     [UnixFact]
@@ -82,41 +61,15 @@ public sealed class GenerationPathSafetyTests : IDisposable
         Directory.CreateSymbolicLink(alias, root);
         var canonicalRoot = GenerationRoot.Resolve(alias);
         Assert.EndsWith($"{Path.DirectorySeparatorChar}root", canonicalRoot);
-        Assert.True(
-            GenerationPathPolicy.TryCreate(
-                canonicalRoot,
-                new("manifest.json"),
-                out var policy,
-                out _
-            )
-        );
+        Assert.True(GenerationPathPolicy.TryCreate(canonicalRoot, new("manifest.json"), out var policy, out _));
 
-        Assert.True(
-            policy!.TryValidate(
-                "out/file.cs",
-                GenerationDestinationKind.Output,
-                out var planned,
-                out _
-            )
-        );
+        Assert.True(policy!.TryValidate("out/file.cs", GenerationDestinationKind.Output, out var planned, out _));
         Directory.CreateSymbolicLink(Path.Combine(root, "out"), outside);
 
-        Assert.False(
-            policy.TryValidate(
-                planned!.RelativePath,
-                GenerationDestinationKind.Output,
-                out _,
-                out var diagnostic
-            )
-        );
+        Assert.False(policy.TryValidate(planned!.RelativePath, GenerationDestinationKind.Output, out _, out var diagnostic));
         Assert.Equal("GEN011", diagnostic!.Code);
-        File.CreateSymbolicLink(
-            Path.Combine(root, "dangling.cs"),
-            Path.Combine(outside, "missing.cs")
-        );
-        Assert.False(
-            policy.TryValidate("dangling.cs", GenerationDestinationKind.Output, out _, out _)
-        );
+        File.CreateSymbolicLink(Path.Combine(root, "dangling.cs"), Path.Combine(outside, "missing.cs"));
+        Assert.False(policy.TryValidate("dangling.cs", GenerationDestinationKind.Output, out _, out _));
     }
 
     [Fact]
@@ -126,22 +79,8 @@ public sealed class GenerationPathSafetyTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_sandbox, "directory"));
         var policy = CreatePolicy();
 
-        Assert.False(
-            policy.TryValidate(
-                "file/child.cs",
-                GenerationDestinationKind.Output,
-                out _,
-                out var parentError
-            )
-        );
-        Assert.False(
-            policy.TryValidate(
-                "directory",
-                GenerationDestinationKind.Output,
-                out _,
-                out var destinationError
-            )
-        );
+        Assert.False(policy.TryValidate("file/child.cs", GenerationDestinationKind.Output, out _, out var parentError));
+        Assert.False(policy.TryValidate("directory", GenerationDestinationKind.Output, out _, out var destinationError));
         Assert.Equal("GEN011", parentError!.Code);
         Assert.Equal("GEN011", destinationError!.Code);
     }
@@ -168,13 +107,9 @@ public sealed class GenerationPathSafetyTests : IDisposable
         );
 
         // Stale manifest entries go through exactly the same policy as new output.
-        Assert.False(
-            policy.TryValidate(path, GenerationDestinationKind.Output, out _, out var diagnostic)
-        );
+        Assert.False(policy.TryValidate(path, GenerationDestinationKind.Output, out _, out var diagnostic));
         Assert.Equal("GEN011", diagnostic!.Code);
-        Assert.True(
-            policy.TryValidate("models/notes.txt", GenerationDestinationKind.Output, out _, out _)
-        );
+        Assert.True(policy.TryValidate("models/notes.txt", GenerationDestinationKind.Output, out _, out _));
     }
 
     [Fact]
@@ -189,25 +124,9 @@ public sealed class GenerationPathSafetyTests : IDisposable
             }
         );
 
-        Assert.True(
-            policy.TryValidate("out/file.cs", GenerationDestinationKind.Output, out _, out _)
-        );
-        Assert.True(
-            policy.TryValidate(
-                "schemas/entity.json",
-                GenerationDestinationKind.Schema,
-                out _,
-                out _
-            )
-        );
-        Assert.True(
-            policy.TryValidate(
-                ".modelwright/manifest.json",
-                GenerationDestinationKind.Manifest,
-                out _,
-                out _
-            )
-        );
+        Assert.True(policy.TryValidate("out/file.cs", GenerationDestinationKind.Output, out _, out _));
+        Assert.True(policy.TryValidate("schemas/entity.json", GenerationDestinationKind.Schema, out _, out _));
+        Assert.True(policy.TryValidate(".modelwright/manifest.json", GenerationDestinationKind.Manifest, out _, out _));
         AssertRejected(policy, "schemas/entity.json", GenerationDestinationKind.Output);
         AssertRejected(policy, "schemas", GenerationDestinationKind.Output);
         AssertRejected(policy, "schemas/unregistered.json", GenerationDestinationKind.Schema);
@@ -225,10 +144,7 @@ public sealed class GenerationPathSafetyTests : IDisposable
     [InlineData("out/File.cs", "out/file.cs")]
     [InlineData("out", "out/nested/file.cs")]
     [InlineData("Out/first.cs", "out/second.cs")]
-    public void ConflictingDestinationsAreRejectedBeforeTheyExistRegardlessOfOrder(
-        string first,
-        string second
-    )
+    public void ConflictingDestinationsAreRejectedBeforeTheyExistRegardlessOfOrder(string first, string second)
     {
         var policy = CreatePolicy();
         Assert.True(policy.TryValidate(first, GenerationDestinationKind.Output, out var a, out _));
@@ -242,12 +158,8 @@ public sealed class GenerationPathSafetyTests : IDisposable
     public void SharedDirectoriesAreValidButAnIdenticalOutputIsADuplicate()
     {
         var policy = CreatePolicy();
-        Assert.True(
-            policy.TryValidate("out/a.cs", GenerationDestinationKind.Output, out var a, out _)
-        );
-        Assert.True(
-            policy.TryValidate("out/b.cs", GenerationDestinationKind.Output, out var b, out _)
-        );
+        Assert.True(policy.TryValidate("out/a.cs", GenerationDestinationKind.Output, out var a, out _));
+        Assert.True(policy.TryValidate("out/b.cs", GenerationDestinationKind.Output, out var b, out _));
 
         Assert.Null(GenerationPathPolicy.ValidateDistinct([a!, b!]));
         Assert.Equal("GEN007", GenerationPathPolicy.ValidateDistinct([a!, a!])!.Code);
@@ -257,12 +169,8 @@ public sealed class GenerationPathSafetyTests : IDisposable
     public void DifferentSpellingsOfOneCanonicalPathAreADuplicateReportedAtTheCanonicalPath()
     {
         var policy = CreatePolicy();
-        Assert.True(
-            policy.TryValidate(@"out\file.cs", GenerationDestinationKind.Output, out var a, out _)
-        );
-        Assert.True(
-            policy.TryValidate("out/file.cs", GenerationDestinationKind.Output, out var b, out _)
-        );
+        Assert.True(policy.TryValidate(@"out\file.cs", GenerationDestinationKind.Output, out var a, out _));
+        Assert.True(policy.TryValidate("out/file.cs", GenerationDestinationKind.Output, out var b, out _));
 
         var diagnostic = GenerationPathPolicy.ValidateDistinct([a!, b!])!;
         Assert.Equal(("GEN007", "out/file.cs"), (diagnostic.Code, diagnostic.Path));
@@ -276,16 +184,10 @@ public sealed class GenerationPathSafetyTests : IDisposable
         if (File.Exists(Path.Combine(_sandbox, "file.cs")))
             AssertRejected(policy, "file.cs", GenerationDestinationKind.Output);
         else
-            Assert.True(
-                policy.TryValidate("file.cs", GenerationDestinationKind.Output, out _, out _)
-            );
+            Assert.True(policy.TryValidate("file.cs", GenerationDestinationKind.Output, out _, out _));
     }
 
-    private static void AssertRejected(
-        GenerationPathPolicy policy,
-        string path,
-        GenerationDestinationKind kind
-    )
+    private static void AssertRejected(GenerationPathPolicy policy, string path, GenerationDestinationKind kind)
     {
         Assert.False(policy.TryValidate(path, kind, out _, out var diagnostic));
         Assert.Equal("GEN011", diagnostic!.Code);
@@ -294,12 +196,7 @@ public sealed class GenerationPathSafetyTests : IDisposable
     private GenerationPathPolicy CreatePolicy(GenerationPathOptions? options = null)
     {
         Assert.True(
-            GenerationPathPolicy.TryCreate(
-                GenerationRoot.Resolve(_sandbox),
-                options ?? new(".modelwright/manifest.json"),
-                out var policy,
-                out var diagnostic
-            ),
+            GenerationPathPolicy.TryCreate(GenerationRoot.Resolve(_sandbox), options ?? new(".modelwright/manifest.json"), out var policy, out var diagnostic),
             diagnostic?.Message
         );
         return policy!;

@@ -34,11 +34,7 @@ internal readonly struct GenerationPathPattern
 
         // A write below a missing protected file would create a directory in its place.
         var parent = path.AsSpan();
-        for (
-            var separator = parent.LastIndexOf('/');
-            separator > _literalPrefix.Length;
-            separator = parent.LastIndexOf('/')
-        )
+        for (var separator = parent.LastIndexOf('/'); separator > _literalPrefix.Length; separator = parent.LastIndexOf('/'))
         {
             parent = parent[..separator];
             if (MatchesGlob(_segments, parent))
@@ -48,12 +44,10 @@ internal readonly struct GenerationPathPattern
         return false;
     }
 
-    internal static bool Overlaps(string first, string second) =>
-        ContainsPath(first, second) || ContainsPath(second, first);
+    internal static bool Overlaps(string first, string second) => ContainsPath(first, second) || ContainsPath(second, first);
 
     private static bool ContainsPath(string parent, string path) =>
-        path.StartsWith(parent, StringComparison.OrdinalIgnoreCase)
-        && (path.Length == parent.Length || path[parent.Length] == '/');
+        path.StartsWith(parent, StringComparison.OrdinalIgnoreCase) && (path.Length == parent.Length || path[parent.Length] == '/');
 
     private static bool MatchesGlob(string[] segments, ReadOnlySpan<char> path)
     {
@@ -72,14 +66,7 @@ internal readonly struct GenerationPathPattern
 
             var slash = path.IndexOf('/');
             var segment = slash < 0 ? path : path[..slash];
-            if (
-                index < segments.Length
-                && FileSystemName.MatchesSimpleExpression(
-                    segments[index],
-                    segment,
-                    ignoreCase: true
-                )
-            )
+            if (index < segments.Length && FileSystemName.MatchesSimpleExpression(segments[index], segment, ignoreCase: true))
             {
                 ++index;
                 path = slash < 0 ? default : path[(slash + 1)..];

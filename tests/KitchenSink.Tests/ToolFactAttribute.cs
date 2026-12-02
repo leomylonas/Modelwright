@@ -42,15 +42,11 @@ internal sealed class ToolFactAttribute : FactAttribute
             || !Directory.Exists(Path.Combine(packages, "typescript"))
         )
             return "npm packages are not restored: run `npm ci` in examples/KitchenSink/web.";
-        return Run("node", ["--version"], ExampleCopy.Source)
-            ? null
-            : "node is not on the PATH (see examples/KitchenSink/README.md).";
+        return Run("node", ["--version"], ExampleCopy.Source) ? null : "node is not on the PATH (see examples/KitchenSink/README.md).";
     }
 
     private static string? ProbeCSharpier() =>
-        Run("dotnet", ["csharpier", "--version"], ExampleCopy.Source)
-            ? null
-            : "CSharpier is not restored: run `dotnet tool restore` in examples/KitchenSink.";
+        Run("dotnet", ["csharpier", "--version"], ExampleCopy.Source) ? null : "CSharpier is not restored: run `dotnet tool restore` in examples/KitchenSink.";
 
     private static bool Run(string executable, string[] arguments, string directory)
     {

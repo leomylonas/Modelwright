@@ -22,10 +22,7 @@ public sealed class WebOutputTests
             order
         );
         var status = copy.Read("web/src/generated/types/OrderStatus.ts");
-        Assert.Contains(
-            "export const OrderStatusValues = [\"Draft\", \"Placed\", \"Shipped\", \"Cancelled\"] as const;",
-            status
-        );
+        Assert.Contains("export const OrderStatusValues = [\"Draft\", \"Placed\", \"Shipped\", \"Cancelled\"] as const;", status);
         Assert.Contains("export type OrderStatus = (typeof OrderStatusValues)[number];", status);
     }
 
@@ -42,16 +39,8 @@ public sealed class WebOutputTests
         Assert.Empty(regions.Diagnostics);
         Assert.Collection(
             regions.Regions,
-            region =>
-                Assert.Equal(
-                    ("validate", false, ProtectedRegionStyle.Line),
-                    (region.Id, region.Enabled, region.Style)
-                ),
-            region =>
-                Assert.Equal(
-                    ("extra-fields", false, ProtectedRegionStyle.Jsx),
-                    (region.Id, region.Enabled, region.Style)
-                )
+            region => Assert.Equal(("validate", false, ProtectedRegionStyle.Line), (region.Id, region.Enabled, region.Style)),
+            region => Assert.Equal(("extra-fields", false, ProtectedRegionStyle.Jsx), (region.Id, region.Enabled, region.Style))
         );
         Assert.Contains("      {/* <protected id=\"extra-fields\" enabled=\"false\"> */}\n", form);
         Assert.Contains("export function OrderForm({ value, onChange }: OrderFormProps) {", form);
@@ -64,14 +53,8 @@ public sealed class WebOutputTests
 
         var form = copy.Read("web/src/generated/components/OrderForm.tsx");
 
-        Assert.Contains(
-            "<input type=\"number\" value={value.total} onChange={(event) => onChange({ ...value, total: Number(event.target.value) })} />",
-            form
-        );
-        Assert.Contains(
-            "<select value={value.status} onChange={(event) => onChange({ ...value, status: event.target.value as OrderStatus })}>",
-            form
-        );
+        Assert.Contains("<input type=\"number\" value={value.total} onChange={(event) => onChange({ ...value, total: Number(event.target.value) })} />", form);
+        Assert.Contains("<select value={value.status} onChange={(event) => onChange({ ...value, status: event.target.value as OrderStatus })}>", form);
         Assert.Contains("{OrderStatusValues.map((option) => (", form);
         Assert.DoesNotContain("lines", form.Replace("OrderLine", ""));
     }
@@ -94,10 +77,7 @@ public sealed class WebOutputTests
         copy.Write(
             "web/src/generated/components/AddressForm.tsx",
             copy.Read("web/src/generated/components/AddressForm.tsx")
-                .Replace(
-                    "<protected id=\"validate\" enabled=\"false\">",
-                    "<protected id=\"validate\" enabled=\"true\">"
-                )
+                .Replace("<protected id=\"validate\" enabled=\"false\">", "<protected id=\"validate\" enabled=\"true\">")
                 .Replace("  return errors;", "  return errors.slice(0, 1);")
         );
 

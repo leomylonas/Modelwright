@@ -33,11 +33,7 @@ public static class KitchenSinkGenerator
     {
         var builder = new CliBuilder()
             .UseDefaultRoot(FindRoot())
-            .RegisterModel<Application>(
-                "models/application.yaml",
-                "schemas/application.schema.json",
-                DocumentCardinality.Singleton
-            )
+            .RegisterModel<Application>("models/application.yaml", "schemas/application.schema.json", DocumentCardinality.Singleton)
             .RegisterModel<Entity>("models/entities/**/*.yaml", "schemas/entity.schema.json")
             .RegisterModel<Enumeration>("models/enums/*.yaml", "schemas/enumeration.schema.json")
             .AddValidator<Application, ApplicationValidator>()
@@ -51,12 +47,7 @@ public static class KitchenSinkGenerator
                     // The generator's own sources, templates and project files are inputs: no output may overwrite them.
                     GeneratorSourceDirectories = [GeneratorDirectory],
                     ProtectedPaths = ["Directory.Build.props", "Directory.Packages.props"],
-                    AllowedOutputs =
-                    [
-                        $"{OutputDirectory}/**",
-                        $"{WebOutputDirectory}/**",
-                        $"{WebPagesDirectory}/**",
-                    ],
+                    AllowedOutputs = [$"{OutputDirectory}/**", $"{WebOutputDirectory}/**", $"{WebPagesDirectory}/**"],
                 }
             );
 
@@ -93,20 +84,8 @@ public static class KitchenSinkGenerator
     /// <summary>The directory above the generator's build output that contains the generator project, if any.</summary>
     private static string FindRoot()
     {
-        for (
-            var directory = new DirectoryInfo(AppContext.BaseDirectory);
-            directory is not null;
-            directory = directory.Parent
-        )
-            if (
-                File.Exists(
-                    Path.Combine(
-                        directory.FullName,
-                        GeneratorDirectory,
-                        $"{GeneratorDirectory}.csproj"
-                    )
-                )
-            )
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+            if (File.Exists(Path.Combine(directory.FullName, GeneratorDirectory, $"{GeneratorDirectory}.csproj")))
                 return directory.FullName;
         return Directory.GetCurrentDirectory();
     }

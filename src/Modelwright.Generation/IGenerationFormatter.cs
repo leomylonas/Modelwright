@@ -23,9 +23,5 @@ public interface IGenerationFormatter
     bool AppliesTo(string destinationPath) => true;
 
     /// <summary>Returns formatting changes to the candidate text without writing to the logical destination.</summary>
-    ValueTask<string> FormatAsync(
-        string text,
-        GenerationFormattingContext context,
-        CancellationToken cancellationToken
-    );
+    ValueTask<string> FormatAsync(string text, GenerationFormattingContext context, CancellationToken cancellationToken);
 }

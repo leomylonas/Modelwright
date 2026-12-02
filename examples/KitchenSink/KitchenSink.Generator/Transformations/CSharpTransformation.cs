@@ -17,10 +17,7 @@ public static class CSharpTransformation
         foreach (var enumeration in workspace.GetRoots<Enumeration>())
             context.Emit(
                 $"{output}/Enums/{enumeration.Name}.g.cs",
-                () =>
-                    TemplateRenderer.Normalize(
-                        new EnumTemplate(enumeration, application.Namespace).TransformText()
-                    ),
+                () => TemplateRenderer.Normalize(new EnumTemplate(enumeration, application.Namespace).TransformText()),
                 GenerationMode.Overwrite,
                 "EnumTemplate.tt"
             );
@@ -29,19 +26,13 @@ public static class CSharpTransformation
         {
             context.Emit(
                 $"{output}/Entities/{entity.Name}.g.cs",
-                () =>
-                    TemplateRenderer.Normalize(
-                        new EntityTemplate(entity, application.Namespace).TransformText()
-                    ),
+                () => TemplateRenderer.Normalize(new EntityTemplate(entity, application.Namespace).TransformText()),
                 GenerationMode.Overwrite,
                 "EntityTemplate.tt"
             );
             context.Emit(
                 $"{output}/Dtos/{entity.Name}Dto.g.cs",
-                () =>
-                    TemplateRenderer.Normalize(
-                        new DtoTemplate(entity, application.Namespace).TransformText()
-                    ),
+                () => TemplateRenderer.Normalize(new DtoTemplate(entity, application.Namespace).TransformText()),
                 GenerationMode.Overwrite,
                 "DtoTemplate.tt"
             );
@@ -50,10 +41,7 @@ public static class CSharpTransformation
         foreach (var service in application.Services)
             context.Emit(
                 $"{output}/Services/{service.Name}.g.cs",
-                () =>
-                    TemplateRenderer.Normalize(
-                        new ServiceTemplate(service, application.Namespace).TransformText()
-                    ),
+                () => TemplateRenderer.Normalize(new ServiceTemplate(service, application.Namespace).TransformText()),
                 GenerationMode.Overwrite,
                 "ServiceTemplate.tt"
             );

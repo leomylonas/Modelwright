@@ -8,12 +8,4 @@ namespace Modelwright.Generation;
 /// <param name="Body">All original text between the two marker lines.</param>
 /// <param name="Closing">The closing marker line, including indentation and its line ending, if present.</param>
 /// <param name="EnabledToken">The opening marker's boolean value without its quotes.</param>
-public sealed record ProtectedRegion(
-    string Id,
-    bool Enabled,
-    ProtectedRegionStyle Style,
-    Range Opening,
-    Range Body,
-    Range Closing,
-    Range EnabledToken
-);
+public sealed record ProtectedRegion(string Id, bool Enabled, ProtectedRegionStyle Style, Range Opening, Range Body, Range Closing, Range EnabledToken);
