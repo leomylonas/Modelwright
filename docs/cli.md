@@ -28,7 +28,7 @@ Diagnostics go to **stderr**, one per line, sorted:
 path:line:column: error CODE: message [identifier]
 ```
 
-Positions are one-based; path and position are omitted when unknown. A one-line summary goes to stdout, for example `validate models: 14 documents, 23 models, 0 warnings, 0 errors` or `generate: … created, updated, moved, deleted, unchanged, warnings, errors`. `generate` and `generate --dry-run` also list each changed file as `create`, `update`, `move a -> b` or `delete`. Generated code is never printed. There is no JSON output in 0.1.0.
+Positions are one-based; path and position are omitted when unknown. A one-line summary goes to stdout, for example `validate models: 14 documents, 23 models, 0 warnings, 0 errors` or `generate: 1 documents, 2 models, 2 artefacts (2 created, 0 updated, 0 moved, 0 unchanged), 1 schemas changed, manifest created, 0 stale deleted, 0 warnings, 0 errors`. The artefact count covers emitted outputs only; schemas, the manifest and every deletion (stale files and the old path of a move) are reported separately. `generate` and `generate --dry-run` also list each changed file as `create`, `update`, `move a -> b` or `delete`. Generated code is never printed. There is no JSON output in 0.1.0.
 
 | Exit code | Meaning |
 |---|---|

@@ -109,7 +109,7 @@ Register transformations with `AddTransformation` and formatters with `AddFormat
 
 Exit codes are 0 for success (warnings included), 1 for failure and 2 for a usage error. A one-line summary goes to stdout; diagnostics go to stderr as `path:line:column: severity CODE: message`, with 1-based positions. Machine-readable (JSON) output is deferred. Validators resolve scoped services from a DI scope that is created and disposed for each workspace build.
 
-Summaries are counts (documents, models, artefacts, created, updated, moved, deleted, unchanged, warnings, errors) plus one line per changed path for `generate` and `--dry-run`; generated content is never printed. `schema`, `generate` and `check` never overwrite an unowned file at a schema destination unless it is identical (`GEN008`), refuse protected inputs (`GEN011`), and treat an edited managed schema as an ownership error (`GEN001`). Fix those by restoring the schema or removing it and its manifest entry.
+Summaries are counts (documents, models, emitted artefacts with their created, updated, moved and unchanged counts, schemas changed, manifest state, stale files deleted, warnings, errors; schemas, the manifest and deletions are never counted as artefacts) plus one line per changed path for `generate` and `--dry-run`; generated content is never printed. `schema`, `generate` and `check` never overwrite an unowned file at a schema destination unless it is identical (`GEN008`), refuse protected inputs (`GEN011`), and treat an edited managed schema as an ownership error (`GEN001`). Fix those by restoring the schema or removing it and its manifest entry.
 
 ## Installing
 

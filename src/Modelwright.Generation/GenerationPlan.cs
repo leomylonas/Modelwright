@@ -22,6 +22,8 @@ public sealed record GenerationChange(string Path, GenerationChangeKind Kind)
 {
     /// <summary>The previous root-relative path of a moved output, otherwise absent.</summary>
     public string? PreviousPath { get; init; }
+    /// <summary>What the destination is: an emitted output, a schema, or the ownership manifest.</summary>
+    public GenerationDestinationKind Destination { get; init; }
 }
 
 /// <summary>A read-only plan for the complete workspace, including its manifest.</summary>
@@ -37,7 +39,7 @@ public sealed class GenerationPlan
         Diagnostics = Diagnostic.Sorted(diagnostics);
         IsValid = !Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
         Changes = Array.AsReadOnly(this.files.Where(file => file.Change.HasValue)
-            .Select(file => new GenerationChange(file.Path.RelativePath, file.Change.GetValueOrDefault()) { PreviousPath = file.PreviousPath })
+            .Select(file => new GenerationChange(file.Path.RelativePath, file.Change.GetValueOrDefault()) { PreviousPath = file.PreviousPath, Destination = file.Kind })
             .ToArray());
     }
 
