@@ -4,7 +4,7 @@ namespace Modelwright.Core;
 
 /// <summary>A named link to a model that is not contained by the link's owner.</summary>
 /// <param name="identifier">The model identifier to resolve.</param>
-public sealed class ModelReference<T>(string identifier) where T : class
+public sealed class ModelReference<T>(string identifier) : IModelReference where T : class
 {
     private T? target;
 
@@ -22,5 +22,13 @@ public sealed class ModelReference<T>(string identifier) where T : class
         return value is not null;
     }
 
-    internal void Bind(T value) => target = value;
+    Type IModelReference.TargetType => typeof(T);
+    void IModelReference.Bind(object? value) => target = (T?)value;
+}
+
+internal interface IModelReference
+{
+    string Identifier { get; }
+    Type TargetType { get; }
+    void Bind(object? value);
 }

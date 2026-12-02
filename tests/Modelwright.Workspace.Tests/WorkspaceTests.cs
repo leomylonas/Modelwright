@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Text.Json.Serialization;
 using Modelwright.Core;
 using Xunit;
@@ -75,11 +74,8 @@ public class WorkspaceTests
     [Fact]
     public void ReferencesIgnoredMembersAndComputedPropertiesAreNotContainment()
     {
-        var target = new Leaf("target");
+        var target = new ReferenceTarget("target");
         var link = new ModelReference<Model>("target");
-        // Arrange a resolved wrapper before the workspace has a reference resolver.
-        typeof(ModelReference<Model>).GetMethod("Bind", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(link, [target]);
         var source = new Linked("source", link, [link, new ModelReference<Model>("unresolved")]);
 
         var snapshot = new WorkspaceBuilder()
@@ -173,6 +169,7 @@ public class WorkspaceTests
     private abstract record Model(string Name);
     private sealed record Tree(string Name, IReadOnlyList<Model> Items) : Model(Name);
     private sealed record Leaf(string Name) : Model(Name);
+    private sealed record ReferenceTarget([property: ModelIdentifier] string Identifier) : Model(Identifier);
 
     private sealed record Mutable(string Name) : Model(Name)
     {
