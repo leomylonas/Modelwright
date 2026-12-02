@@ -23,7 +23,6 @@ public sealed class YamlWorkspaceBuilder
         if (!Enum.IsDefined(cardinality))
             throw new ArgumentOutOfRangeException(nameof(cardinality));
         registrations.Add(new(typeof(T), pattern, schemaPath, cardinality));
-        Workspace.RegisterModel<T>();
         return this;
     }
 

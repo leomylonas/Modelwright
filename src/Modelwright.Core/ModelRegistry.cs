@@ -51,7 +51,7 @@ public sealed class ModelRegistry
         var candidatesByTarget = new Dictionary<object, List<int>>(ReferenceEqualityComparer.Instance);
         var wrappers = new Dictionary<IModelReference, (int First, List<int>? Repeated)>(ReferenceEqualityComparer.Instance);
         foreach (var element in workspace.Elements)
-            foreach (var (reference, member, index, key) in MetamodelDescriptor.For(element.GetType()).GetReferences(element))
+            foreach (var (reference, member, item, nestedItemPath) in MetamodelDescriptor.For(element.GetType()).GetReferences(element))
             {
                 var query = new ReferenceQuery(reference.Identifier, reference.TargetType,
                     configuration.GetPolicy(element.GetType(), member), scopes[element]);
@@ -64,9 +64,9 @@ public sealed class ModelRegistry
                         wrappers[reference] = (first, repeated = []);
                     repeated.Add(references.Count);
                 }
-                // Source maps can locate occurrences by owner, CLR property and item index or key.
-                var location = workspace.SourceMap.GetReferenceLocation(element, member.Property, index, key);
-                references.Add(new(query, element, member.Property, index, target, location?.Range, key));
+                var location = workspace.SourceMap.GetReferenceLocation(element, member.Property, item, nestedItemPath);
+                references.Add(new(query, element, member.Property, item.Index, target, location?.Range, item.Key)
+                    { NestedItemPath = nestedItemPath });
                 if (match.Multiple is { } candidates)
                     foreach (var candidate in candidates)
                         AddCandidateReference(candidate.Target);

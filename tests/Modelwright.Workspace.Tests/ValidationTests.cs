@@ -10,7 +10,6 @@ public class ValidationTests
     public void ValidatesAssignableRootsAndContainedModelsAfterResolvingReferences()
     {
         var workspace = new WorkspaceBuilder()
-            .RegisterModel<Model>()
             .AddProgrammaticModel(() => new Group("group", [new Link("valid", new("target")), new Link("broken", new("missing"))]))
             .AddProgrammaticModel(() => new Target("target"))
             .AddValidator<Model, NameValidator>()
@@ -32,7 +31,6 @@ public class ValidationTests
     {
         var disposedCounts = new List<int>();
         var builder = new WorkspaceBuilder()
-            .RegisterModel<Model>()
             .AddProgrammaticModel(() => new Target("one"))
             .AddProgrammaticModel(() => new Target("two"))
             .AddValidator<Model, CountingValidator>()
@@ -54,7 +52,6 @@ public class ValidationTests
     public void ValidatorFailuresNameTheValidatorAndElementWithoutStoppingOtherValidation()
     {
         var workspace = new WorkspaceBuilder()
-            .RegisterModel<Model>()
             .AddProgrammaticModel(() => new Target("broken"))
             .AddProgrammaticModel(() => new Target("valid"))
             .AddValidator<Target, FailingValidator>()
@@ -82,7 +79,6 @@ public class ValidationTests
         using var cancellation = new CancellationTokenSource();
         var disposedCounts = new List<int>();
         var builder = new WorkspaceBuilder()
-            .RegisterModel<Model>()
             .AddProgrammaticModel(() => new Target("first"))
             .AddProgrammaticModel(() => new Target("second"))
             .AddValidator<Target, CancelingValidator>();
@@ -105,7 +101,6 @@ public class ValidationTests
     {
         using var cancellation = new CancellationTokenSource();
         var builder = new WorkspaceBuilder()
-            .RegisterModel<Model>()
             .AddProgrammaticModel(() =>
             {
                 cancellation.Cancel();

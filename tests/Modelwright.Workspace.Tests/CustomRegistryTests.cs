@@ -12,7 +12,7 @@ public class CustomRegistryTests
         var second = new Item("Second");
         var wrongType = new Other("Wrong");
         var owner = new Owner([first, second], wrongType, [new("First"), new("both"), new("Wrong"), new("missing")]);
-        var snapshot = new WorkspaceBuilder().RegisterModel<Owner>().AddProgrammaticModel(() => owner)
+        var snapshot = new WorkspaceBuilder().AddProgrammaticModel(() => owner)
             .SetReferencePolicy<Owner>(nameof(Owner.Links), ReferencePolicy.Custom)
             .SetCustomReferenceResolver((registry, query) => registry.Symbols.Where(symbol =>
                 ReferenceEquals(symbol.Scope, query.Scope) && (query.Identifier == "both" || symbol.Identifier == query.Identifier)))
@@ -48,7 +48,7 @@ public class CustomRegistryTests
         var item = new Item("Local");
         var owner = new Owner([item], new Other("Other"), []);
         var link = new ModelReference<Item>("PublicLocal");
-        var snapshot = new WorkspaceBuilder().RegisterModel<object>()
+        var snapshot = new WorkspaceBuilder()
             .AddProgrammaticModel(() => new GlobalLink(link))
             .AddProgrammaticModel(() => owner)
             .AddIndexStrategy<Item>((model, context) =>

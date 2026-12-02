@@ -2,7 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Modelwright.Core;
 
-/// <summary>A named link to a model that is not contained by the link's owner.</summary>
+/// <summary>A reference that names another model element by identifier without containing it.</summary>
 /// <param name="identifier">The model identifier to resolve.</param>
 public sealed class ModelReference<T>(string identifier) : IModelReference where T : class
 {

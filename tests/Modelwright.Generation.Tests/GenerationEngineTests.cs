@@ -148,7 +148,7 @@ public sealed class GenerationEngineTests : IDisposable
         var before = File.ReadAllBytes(Absolute(Manifest));
         var cycle = new Model();
         cycle.Child = cycle;
-        var invalid = new WorkspaceBuilder().RegisterModel<Model>().AddProgrammaticModel(() => cycle).Build();
+        var invalid = new WorkspaceBuilder().AddProgrammaticModel(() => cycle).Build();
         var engine = CreateEngine().RegisterTransformation("must not render", (_, _) => Assert.Fail("Invalid workspace reached a transformation."));
 
         AssertBlocked(engine.Plan(invalid), "MOD004", null);

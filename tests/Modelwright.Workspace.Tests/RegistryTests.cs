@@ -1,4 +1,5 @@
 using Modelwright.Core;
+using Modelwright.Yaml;
 using Xunit;
 
 namespace Modelwright.Workspace.Tests;
@@ -16,7 +17,7 @@ public class RegistryTests
         Assert.False(a.Link.TryGetValue(out _));
         Assert.Contains("'B' is unresolved", Assert.Throws<InvalidOperationException>(() => a.Link.Value).Message);
 
-        var builder = new WorkspaceBuilder().RegisterModel<Document>();
+        var builder = new WorkspaceBuilder();
         var first = new Document([a, c]);
         var second = new Document([b]);
         builder.AddProgrammaticModel(() => reverse ? second : first)
@@ -42,7 +43,7 @@ public class RegistryTests
         var inner = new InnerScope(new Other("Status"), references);
         var a = new Scope("A", aStatus, inner);
         var b = new Scope("B", bStatus, null);
-        var builder = new WorkspaceBuilder().RegisterModel<object>()
+        var builder = new WorkspaceBuilder()
             .AddProgrammaticModel(() => a).AddProgrammaticModel(() => b).AddProgrammaticModel(() => outer)
             .AddProgrammaticModel(() => new Other("Status"));
 
@@ -66,7 +67,7 @@ public class RegistryTests
         var collidingEnum = new Enumeration("Shared");
         var links = new TypeLinks([new("Text"), new("Choice"), new("text"), new("Shared"), new("Duplicate"),
             new("Status"), new(""), new("Bad.Dot")]);
-        var builder = new WorkspaceBuilder().RegisterModel<object>()
+        var builder = new WorkspaceBuilder()
             .AddProgrammaticModel(() => links).AddProgrammaticModel(() => primitive)
             .AddProgrammaticModel(() => modelled).AddProgrammaticModel(() => collidingPrimitive)
             .AddProgrammaticModel(() => collidingEnum).AddProgrammaticModel(() => new Field("Status"))
@@ -101,7 +102,7 @@ public class RegistryTests
     {
         var enclosing = new ConfiguredScope("attribute-name",
             new ConfiguredLinks(new("alias"), new("alias"), new("canonical")), new Field("canonical"));
-        var builder = new WorkspaceBuilder().RegisterModel<ConfiguredScope>()
+        var builder = new WorkspaceBuilder()
             .AddProgrammaticModel(() => enclosing)
             .SetIdentifier<ConfiguredScope>(scope => "custom-name")
             .SetScope<ConfiguredScope>(opensScope: true)
@@ -138,7 +139,7 @@ public class RegistryTests
             ["primary"] = required,
             ["secondary"] = missing,
         });
-        var snapshot = new WorkspaceBuilder().RegisterModel<object>()
+        var snapshot = new WorkspaceBuilder()
             .AddProgrammaticModel(() => map).AddProgrammaticModel(() => status).Build();
 
         Assert.Same(status, required.Value);
@@ -150,12 +151,53 @@ public class RegistryTests
     }
 
     [Fact]
+    public void ResolvesWrappersThroughNestedSequencesAndDictionaryValues()
+    {
+        var status = new Field("Status");
+        var resolved = new ModelReference<Field>("Status");
+        var missing = new ModelReference<Field>("Missing");
+        var model = new NestedFieldCollections(
+            [[], [null, resolved]],
+            new Dictionary<int, List<IReadOnlyDictionary<string, ModelReference<Field>>>>
+            {
+                [2] = [new Dictionary<string, ModelReference<Field>> { ["required"] = missing }]
+            });
+
+        var snapshot = new WorkspaceBuilder()
+            .AddProgrammaticModel(() => model).AddProgrammaticModel(() => status).Build();
+
+        Assert.Equal("MOD001", Assert.Single(snapshot.Diagnostics).Code);
+        Assert.Same(status, resolved.Value);
+        Assert.False(missing.IsResolved);
+        Assert.Empty(snapshot.GetChildren(model));
+        var incoming = Assert.Single(snapshot.Registry.GetIncomingReferences(status));
+        Assert.Equal([new(1, null), new(1, null)], incoming.NestedItemPath.AsEnumerable());
+        var unresolved = Assert.Single(snapshot.Registry.References, occurrence => occurrence.Target is null);
+        Assert.Equal([new(null, 2), new(0, null), new(null, "required")], unresolved.NestedItemPath.AsEnumerable());
+    }
+
+    [Fact]
+    public void NestedYamlOccurrencesAndDiagnosticsPointAtTheirScalarValues()
+    {
+        var snapshot = new YamlWorkspaceBuilder().RegisterModel<NestedYaml>("nested.yaml", "nested.json")
+            .Build("nested.yaml", "name: Found\nfields: [{group: [Found, Missing]}]\n");
+
+        var diagnostic = Assert.Single(snapshot.Diagnostics);
+        Assert.Equal("MOD001", diagnostic.Code);
+        Assert.Equal("nested.yaml", diagnostic.Path);
+        Assert.Equal(new SourceRange(new(1, 25), new(1, 32)), diagnostic.Range);
+        var missing = Assert.Single(snapshot.Registry.References, occurrence => occurrence.Query.Identifier == "Missing");
+        Assert.Equal(new SourceLocation("nested.yaml", new(new(1, 25), new(1, 32)), "$.fields[0].group[1]"),
+            snapshot.SourceMap.GetOccurrenceLocation(missing));
+    }
+
+    [Fact]
     public void AWrapperSharedByDifferentScopesCannotBindToAnArbitraryTarget()
     {
         var link = new ModelReference<Field>("Status");
         var a = new SharedOwner("A", new("Status"), link);
         var b = new SharedOwner("B", new("Status"), link);
-        var snapshot = new WorkspaceBuilder().RegisterModel<SharedOwner>()
+        var snapshot = new WorkspaceBuilder()
             .AddProgrammaticModel(() => a).AddProgrammaticModel(() => b).Build();
 
         Assert.False(link.IsResolved);
@@ -173,6 +215,12 @@ public class RegistryTests
         [property: ReferenceScope(ReferencePolicy.Local)] ModelReference<Field> Link);
 
     private sealed record FieldMap(IReadOnlyDictionary<string, ModelReference<Field>> Fields);
+
+    private sealed record NestedFieldCollections(List<ModelReference<Field>?>[] Sequences,
+        IReadOnlyDictionary<int, List<IReadOnlyDictionary<string, ModelReference<Field>>>> Maps);
+
+    public sealed record NestedYaml([property: ModelIdentifier] string Name,
+        List<Dictionary<string, List<ModelReference<NestedYaml>>>> Fields);
 
     private sealed record ConfiguredScope([property: ModelIdentifier] string Name, ConfiguredLinks Links, Field Field);
     private sealed record ConfiguredLinks(

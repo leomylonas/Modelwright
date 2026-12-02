@@ -29,14 +29,7 @@ public sealed class WorkspaceBuilder
         return this;
     }
 
-    /// <summary>Declares <typeparamref name="T"/> as a model root type.</summary>
-    /// <remarks>
-    /// Optional: <see cref="AddProgrammaticModel{T}"/> and YAML registrations declare their own root types, in any order.
-    /// </remarks>
-    public WorkspaceBuilder RegisterModel<T>() where T : class => this;
-
     /// <summary>Registers a factory that supplies a fresh root and its contained models on each build.</summary>
-    /// <remarks>The root type needs no prior <see cref="RegisterModel{T}"/> call.</remarks>
     public WorkspaceBuilder AddProgrammaticModel<T>(Func<T> factory) where T : class
     {
         ArgumentNullException.ThrowIfNull(factory);

@@ -10,7 +10,6 @@ public class WorkspaceTests
     public void NavigatesProgrammaticModelsThroughAssignableTypes()
     {
         var snapshot = new WorkspaceBuilder()
-            .RegisterModel<Model>()
             .AddProgrammaticModel(() => new Tree("root", [new Tree("branch", [new Leaf("leaf")]), new Leaf("sibling")]))
             .Build();
 
@@ -37,7 +36,6 @@ public class WorkspaceTests
         var nested = new Tree("nested", [new Leaf("leaf")]);
         var outer = new Tree("outer", [nested]);
         var snapshot = new WorkspaceBuilder()
-            .RegisterModel<Model>()
             .AddProgrammaticModel(() => outer)
             .AddProgrammaticModel(() => nested)
             .Build();
@@ -57,7 +55,6 @@ public class WorkspaceTests
         var left = new Tree("left", [new Leaf("same")]);
         var right = new Tree("right", [new Leaf("same")]);
         var snapshot = new WorkspaceBuilder()
-            .RegisterModel<Model>()
             .AddProgrammaticModel(() => left)
             .AddProgrammaticModel(() => right)
             .Build();
@@ -79,7 +76,6 @@ public class WorkspaceTests
         var source = new Linked("source", link, [link, new ModelReference<Model>("unresolved")]);
 
         var snapshot = new WorkspaceBuilder()
-            .RegisterModel<Model>()
             .AddProgrammaticModel(() => source)
             .AddProgrammaticModel(() => target)
             .Build();
@@ -100,7 +96,6 @@ public class WorkspaceTests
         ((Mutable)cyclic.Child).Child = cyclic;
 
         var snapshot = new WorkspaceBuilder()
-            .RegisterModel<Model>()
             .AddProgrammaticModel(() => left)
             .AddProgrammaticModel(() => right)
             .AddProgrammaticModel(() => cyclic)
@@ -128,7 +123,6 @@ public class WorkspaceTests
     {
         var cycle = true;
         var builder = new WorkspaceBuilder()
-            .RegisterModel<Model>()
             .AddProgrammaticModel(() =>
             {
                 var root = new Mutable("root");

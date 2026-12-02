@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Reflection;
 
 namespace Modelwright.Core;
@@ -43,23 +44,37 @@ public sealed class WorkspaceSourceMap
 
     /// <summary>Gets the location of a zero-based sequence item of a property, if known.</summary>
     public SourceLocation? GetItemLocation(object owner, string member, int index) =>
-        Find(owner, member)?.Sequence is { } items && (uint)index < (uint)items.Count ? items[index] : null;
+        Find(owner, member)?.Items?.Get(index)?.Location;
 
     /// <summary>Gets the location of a dictionary value of a property by its key, if known.</summary>
     public SourceLocation? GetItemLocation(object owner, string member, object key) =>
-        Find(owner, member)?.Map is { } items && items.TryGetValue(key, out var location) ? location : null;
+        Find(owner, member)?.Items?.Get(key)?.Location;
 
     /// <summary>Gets the location of the scalar that holds a reference occurrence's identifier, if known.</summary>
     public SourceLocation? GetOccurrenceLocation(ReferenceOccurrence occurrence)
     {
         ArgumentNullException.ThrowIfNull(occurrence);
-        return GetReferenceLocation(occurrence.Owner, occurrence.Member, occurrence.ItemIndex, occurrence.ItemKey);
+        return GetReferenceLocation(occurrence.Owner, occurrence.Member, new(occurrence.ItemIndex, occurrence.ItemKey),
+            occurrence.NestedItemPath);
     }
 
-    internal SourceLocation? GetReferenceLocation(object owner, PropertyInfo member, int? index, object? key) =>
-        index is { } position ? GetItemLocation(owner, member.Name, position)
-        : key is not null ? GetItemLocation(owner, member.Name, key)
-        : Find(owner, member.Name)?.Value;
+    internal SourceLocation? GetReferenceLocation(object owner, PropertyInfo member, ReferenceItem item,
+        ImmutableArray<ReferenceItem> nestedItemPath)
+    {
+        if (Find(owner, member.Name) is not { } entry)
+            return null;
+        if (nestedItemPath.IsDefaultOrEmpty)
+            return item.Index is null && item.Key is null ? entry.Value : entry.Items?.Get(item)?.Location;
+
+        var current = new SourceItemEntry(entry.Value, entry.Items);
+        foreach (var position in nestedItemPath)
+        {
+            if (current.Children?.Get(position) is not { } child)
+                return null;
+            current = child;
+        }
+        return current.Location;
+    }
 
     private SourceMemberEntry? Find(object owner, string member) =>
         members is not null && members.TryGetValue(owner, out var owned) && owned.TryGetValue(member, out var entry) ? entry : null;

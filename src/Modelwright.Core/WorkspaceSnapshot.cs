@@ -122,7 +122,7 @@ public sealed class WorkspaceSnapshot
 
     /// <summary>Gets the immediate parent, or null for a root or unknown element.</summary>
     public object? GetParent(object element) => nodes.TryGetValue(element, out var node) ? node.Parent : null;
-    /// <summary>Gets the owning root, or null for an unknown element.</summary>
+    /// <summary>Gets the root of the element's containment tree, or null for an unknown element.</summary>
     public object? GetRoot(object element) => nodes.TryGetValue(element, out var node) ? node.Root : null;
 
     /// <summary>Gets the immediate contained children, in containment order.</summary>
