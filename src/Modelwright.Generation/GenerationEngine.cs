@@ -1,10 +1,9 @@
-using System.Text;
 using System.Text.Json;
 using Modelwright.Core;
 
 namespace Modelwright.Generation;
 
-/// <summary>Runs registered transformations and plans their managed text outputs.</summary>
+/// <summary>Runs registered transformations and plans their text outputs.</summary>
 public sealed class GenerationEngine(GenerationPathOptions paths, string? defaultRoot = null)
 {
     private readonly List<(string Name, Action<WorkspaceSnapshot, GenerationEmissionContext> Run)> transformations = [];
@@ -84,36 +83,8 @@ public sealed class GenerationEngine(GenerationPathOptions paths, string? defaul
                 var existing = GenerationFiles.Read(path.FullPath);
                 var entry = manifest[index];
                 RegionOutput? regions = null;
-                if (existing is not null)
-                {
-                    string? hash;
-                    if (entry.Mode == GenerationManifest.PreserveRegionsMode)
-                    {
-                        string text;
-                        try
-                        {
-                            text = GenerationManifest.Utf8.GetString(existing);
-                        }
-                        catch (DecoderFallbackException)
-                        {
-                            return Failure(StructureModified(currentPath));
-                        }
-                        var parsed = ProtectedRegionParser.Parse(text, currentPath);
-                        if (parsed.Diagnostics.Count != 0)
-                            return Failure(parsed.Diagnostics[0]);
-                        regions = new(text, parsed.Regions);
-                        hash = regions.StructuralHash();
-                    }
-                    else
-                    {
-                        hash = OverwriteHash(existing);
-                    }
-                    if (hash != entry.StructuralHash)
-                        return Failure(StructureModified(currentPath));
-                    if (regions is not null && (regions.Regions.Count != entry.RegionBaselines!.Count ||
-                        regions.Regions.Any(region => !entry.RegionBaselines.ContainsKey(region.Id))))
-                        return Failure(ManifestError(manifestPath, $"Region baselines do not match the owned structure of '{currentPath}'."));
-                }
+                if (existing is not null && OwnedFileIntegrity.Check(entry, manifestPath, existing, out regions) is { } integrityError)
+                    return Failure(integrityError);
                 owned.Add(path.RelativePath, new(path, existing, entry, regions));
             }
 
@@ -157,13 +128,33 @@ public sealed class GenerationEngine(GenerationPathOptions paths, string? defaul
                 cancellationToken.ThrowIfCancellationRequested();
                 currentPath = path.RelativePath;
                 byte[]? existing;
-                if (owned.Remove(currentPath, out var previous))
+                owned.Remove(currentPath, out var previous);
+                if (previous is not null)
                     existing = previous.Content;
                 else if (GenerationFileSystem.GetAttributesIfPresent(path.FullPath) is not null)
+                {
+                    if (emission.Mode == GenerationMode.CreateOnly)
+                    {
+                        files.Add(PlannedFile.SkipUnowned(path));
+                        continue;
+                    }
                     return Failure(new("GEN008", DiagnosticSeverity.Error, "The destination exists and is not owned by the manifest.",
                         Path: currentPath, Transformation: emission.Transformation));
+                }
                 else
                     existing = null;
+
+                if (emission.Mode == GenerationMode.CreateOnly && existing is not null)
+                {
+                    if (previous?.Regions is { } released)
+                        foreach (var region in released.Regions)
+                            if (region.Enabled)
+                                diagnostics.Add(new("GEN005", DiagnosticSeverity.Warning,
+                                    $"Enabled region '{region.Id}' will no longer be managed; its contents will be preserved.",
+                                    Path: currentPath, Identifier: region.Id, Transformation: emission.Transformation));
+                    files.Add(new(path, GenerationDestinationKind.Output, existing, existing));
+                    continue;
+                }
 
                 string text;
                 try
@@ -175,6 +166,12 @@ public sealed class GenerationEngine(GenerationPathOptions paths, string? defaul
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
                     return Failure(RenderError(emission.Transformation, emission.Template, currentPath, exception));
+                }
+
+                if (emission.Mode == GenerationMode.CreateOnly)
+                {
+                    files.Add(new(path, GenerationDestinationKind.Output, null, GenerationManifest.Utf8.GetBytes(text)));
+                    continue;
                 }
 
                 var regions = ProtectedRegionParser.Parse(text, currentPath);
@@ -242,22 +239,6 @@ public sealed class GenerationEngine(GenerationPathOptions paths, string? defaul
 
         GenerationPlan Failure(Diagnostic diagnostic) => new(diagnostics.Append(diagnostic));
     }
-
-    private static string? OverwriteHash(byte[] content)
-    {
-        try
-        {
-            var text = GenerationManifest.Utf8.GetString(content);
-            return text.Contains('\r') ? GenerationManifest.HashText(text) : GenerationManifest.Hash(content);
-        }
-        catch (DecoderFallbackException)
-        {
-            return null;
-        }
-    }
-
-    private static Diagnostic StructureModified(string path) =>
-        new("GEN001", DiagnosticSeverity.Error, "The owned file differs from its generated structure.", Path: path);
 
     private sealed record OwnedOutput(ValidatedGenerationPath Path, byte[]? Content, ManifestEntry Entry, RegionOutput? Regions);
 

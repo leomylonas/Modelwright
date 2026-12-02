@@ -6,5 +6,6 @@
 
   <ItemGroup>
     <ProjectReference Include="../Modelwright.Core/Modelwright.Core.csproj" />
+    <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 </Project>
