@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Schema;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 
@@ -11,6 +13,8 @@ namespace Modelwright.Yaml;
 internal static class YamlModelContract
 {
     private static readonly ConcurrentDictionary<Type, Dictionary<string, Member>> Members = new();
+    private static readonly ConcurrentDictionary<Type, EnumNames> Enums = new();
+    private static readonly ConcurrentDictionary<Type, Func<string, object>> DictionaryKeys = new();
 
     internal static JsonSerializerOptions Options { get; } = CreateOptions();
 
@@ -39,6 +43,39 @@ internal static class YamlModelContract
                     : null), StringComparer.Ordinal);
         }).GetValueOrDefault(key);
 
+    internal static NullabilityInfo? GetItemNullability(NullabilityInfo? nullability) =>
+        nullability?.ElementType ?? (nullability?.GenericTypeArguments.Length > 0 ? nullability.GenericTypeArguments[^1] : null);
+
+    internal static bool MatchesEnumSpelling(Type type, string name) =>
+        Enums.GetOrAdd(type, static type =>
+        {
+            // Use the native string-enum converter's schema names, including explicit member names.
+            var schema = Options.GetJsonSchemaAsNode(type);
+            return new(schema is JsonObject obj && obj["enum"] is JsonArray names
+                ? names.Select(name => name!.GetValue<string>()).ToHashSet(StringComparer.Ordinal)
+                : null);
+        }).Names?.Contains(name) ?? true;
+
+    internal static Func<string, object> GetDictionaryKeyReader(Type type) =>
+        DictionaryKeys.GetOrAdd(type, static type => type == typeof(string) ? static key => key
+            : typeof(YamlModelContract).GetMethod(nameof(ReadDictionaryKey), BindingFlags.Static | BindingFlags.NonPublic)!
+                .MakeGenericMethod(type).CreateDelegate<Func<string, object>>());
+
+    private static object ReadDictionaryKey<TKey>(string name)
+    {
+        var encoded = JsonEncodedText.Encode(name).EncodedUtf8Bytes;
+        var length = encoded.Length + 6;
+        Span<byte> json = length <= 256 ? stackalloc byte[length] : new byte[length];
+        "{\""u8.CopyTo(json);
+        encoded.CopyTo(json[2..]);
+        "\":0}"u8.CopyTo(json[(encoded.Length + 2)..]);
+        var reader = new Utf8JsonReader(json);
+        reader.Read(); // StartObject
+        reader.Read(); // PropertyName
+        var converter = (JsonConverter<TKey>)Options.GetConverter(typeof(TKey));
+        return converter.ReadAsPropertyName(ref reader, typeof(TKey), Options)!;
+    }
+
     private static void RestrictModelProperties(JsonTypeInfo contract)
     {
         if (contract.Kind != JsonTypeInfoKind.Object)
@@ -57,6 +94,8 @@ internal static class YamlModelContract
     }
 
     internal readonly record struct Member(Type? Type, NullabilityInfo? Nullability);
+
+    private readonly record struct EnumNames(HashSet<string>? Names);
 
     private sealed class ModelReferenceConverterFactory : JsonConverterFactory
     {

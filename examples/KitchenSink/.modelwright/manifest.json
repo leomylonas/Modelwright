@@ -102,7 +102,7 @@
       "path": "schemas/entity.schema.json",
       "mode": "schema",
       "transformation": "schema",
-      "structuralHash": "sha256:936b5910b01178041f18b25b719ff4a8140d9a363d89fea840d76649e4c70428"
+      "structuralHash": "sha256:d39cc9d3c7b52391ea642843805d5ff69d6b39a5213bbbe125e4881778f9c215"
     },
     {
       "path": "schemas/enumeration.schema.json",

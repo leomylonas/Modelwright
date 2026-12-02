@@ -82,7 +82,7 @@ internal static partial class YamlJsonDocument
                     var member = contract?.Kind switch
                     {
                         JsonTypeInfoKind.Object => YamlModelContract.GetMember(contract, key.Value),
-                        JsonTypeInfoKind.Dictionary => new(contract.ElementType, CollectionItem(nullability)),
+                        JsonTypeInfoKind.Dictionary => new(contract.ElementType, YamlModelContract.GetItemNullability(nullability)),
                         _ => default
                     };
                     entries.Add(new(key.Value, lines.Range(key.Start, key.End),
@@ -98,7 +98,7 @@ internal static partial class YamlJsonDocument
                 writer.WriteStartArray();
                 Track(writer, locations, current.Start, current.End);
                 var elementType = contract?.Kind == JsonTypeInfoKind.Enumerable ? contract.ElementType : null;
-                var elementNullability = CollectionItem(nullability);
+                var elementNullability = YamlModelContract.GetItemNullability(nullability);
                 List<YamlNode> items = [];
                 while (!parser.Accept<SequenceEnd>(out _))
                     items.Add(WriteValue(parser, writer, locations, lines, elementType, elementNullability, depth + 1));
@@ -114,8 +114,9 @@ internal static partial class YamlJsonDocument
                     throw new DocumentContractException("A non-null value is required.", lines.Range(scalar.Start, scalar.End));
                 var enumType = type is null ? null : Nullable.GetUnderlyingType(type) ?? type;
                 if (enumType?.IsEnum == true && scalarKind != JsonTokenType.Null
-                    && (scalarKind != JsonTokenType.String || (!enumType.IsDefined(typeof(FlagsAttribute)) && scalar.Value.Contains(','))))
-                    throw new DocumentContractException("An enum value must be a string name.", lines.Range(scalar.Start, scalar.End));
+                    && (scalarKind != JsonTokenType.String || !YamlModelContract.MatchesEnumSpelling(enumType, scalar.Value)))
+                    throw new DocumentContractException("An enum value must use a valid string name with its exact casing.",
+                        lines.Range(scalar.Start, scalar.End));
                 switch (scalarKind)
                 {
                     case JsonTokenType.Null: writer.WriteNullValue(); break;
@@ -135,9 +136,6 @@ internal static partial class YamlJsonDocument
     // A flow collection ends after its single closing bracket.
     private static SourceRange Extent(YamlSourceLines lines, bool flow, Mark start, Mark closer, SourcePosition? lastChildEnd) =>
         new(lines.Position(start.Index), flow || lastChildEnd is null ? lines.Position(closer.Index + 1) : lastChildEnd.Value);
-
-    private static NullabilityInfo? CollectionItem(NullabilityInfo? nullability) =>
-        nullability?.ElementType ?? (nullability?.GenericTypeArguments.Length > 0 ? nullability.GenericTypeArguments[^1] : null);
 
     private static void Track(Utf8JsonWriter writer, List<TokenLocation> locations, Mark start, Mark end) =>
         locations.Add(new(writer.BytesCommitted + writer.BytesPending, start, end));

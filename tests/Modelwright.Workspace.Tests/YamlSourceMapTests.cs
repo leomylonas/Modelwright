@@ -69,6 +69,19 @@ public sealed class YamlSourceMapTests
     }
 
     [Fact]
+    public void Enum_dictionary_keys_use_the_loaded_key_for_reference_locations()
+    {
+        var snapshot = new YamlWorkspaceBuilder().RegisterModel<FeaturedBooks>("*.yaml", "featured.schema.json")
+            .Build("lib.yaml", "featured:\n  Main: Missing\n");
+
+        var library = Assert.Single(snapshot.GetRoots<FeaturedBooks>());
+        var diagnostic = Assert.Single(snapshot.Diagnostics, item => item.Code == "MOD001");
+        Assert.Equal(Range(1, 8, 15), diagnostic.Range);
+        Assert.Equal(new SourceLocation("lib.yaml", Range(1, 8, 15), "$.featured.Main"),
+            snapshot.SourceMap.GetItemLocation(library, nameof(FeaturedBooks.Featured), BookSlot.Main));
+    }
+
+    [Fact]
     public void Equal_valued_records_map_to_different_locations()
     {
         var snapshot = new YamlWorkspaceBuilder().RegisterModel<Tagged>("*.yaml", "tagged.schema.json")
@@ -113,6 +126,10 @@ public sealed class YamlSourceMapTests
 
     public sealed record Library(string Name, IReadOnlyList<Book> Books,
         IReadOnlyDictionary<string, ModelReference<Book>> Featured);
+
+    public enum BookSlot { Main }
+
+    public sealed record FeaturedBooks(IReadOnlyDictionary<BookSlot, ModelReference<Book>> Featured);
 
     public sealed record Book([property: ModelIdentifier] string Title, ModelReference<Book>? Sequel = null,
         IReadOnlyList<ModelReference<Book>>? Related = null);

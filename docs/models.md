@@ -47,7 +47,7 @@ Embedders can bypass files: `YamlWorkspaceBuilder.Build(sourceIdentity, text)` a
 
 ## YAML serialisation limits
 
-Each file holds one YAML document: mappings with string keys, sequences and scalars. Member names are camel case by default; enums and references are strings.
+Each file holds one YAML document: mappings with string keys, sequences and scalars. Member names are camel case by default; enums and references are strings. For a non-flags enum value, use the exact spelling shown in the schema (for example, `extraLarge`, not `ExtraLarge`).
 
 The loader rejects duplicate and unknown keys, missing required members, and values of the wrong type. It does not support anchors, aliases, merge keys, explicit tags, directives, complex mapping keys, several documents per file, or nesting deeper than 64 levels. Plain JSON-style numbers and booleans are typed values; quote them to mean text. An empty value, `null` and `~` are null.
 

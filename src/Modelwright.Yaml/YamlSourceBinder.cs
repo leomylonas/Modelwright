@@ -1,7 +1,5 @@
 using System.Collections;
-using System.Globalization;
 using System.Reflection;
-using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Modelwright.Core;
 
@@ -27,51 +25,47 @@ internal static class YamlSourceBinder
             if (property?.AttributeProvider is not PropertyInfo clr)
                 continue;
             var memberPath = Append(semanticPath, entry.Key);
-            map.AddMember(value, clr.Name, new(path, entry.KeyRange, memberPath), new(path, entry.Value.Range, memberPath));
-            BindMember(path, value, clr.Name, property.Get?.Invoke(value), entry.Value, memberPath, map);
+            var items = BindMember(path, property.Get?.Invoke(value), entry.Value, memberPath, map);
+            map.AddMember(value, clr.Name, new(path, entry.KeyRange, memberPath), new(path, entry.Value.Range, memberPath), items);
         }
     }
 
-    private static void BindMember(string path, object owner, string member, object? value, YamlNode node, string memberPath,
+    private static SourceCollectionItems? BindMember(string path, object? value, YamlNode node, string memberPath,
         WorkspaceSourceMapBuilder map)
     {
         switch (value)
         {
             case IDictionary dictionary when node is YamlMappingNode mapping:
-                var keys = dictionary.Keys.Cast<object>().ToDictionary(KeyText, key => key, StringComparer.Ordinal);
+                var keyType = YamlModelContract.Options.GetTypeInfo(value.GetType()).KeyType!;
+                var readKey = YamlModelContract.GetDictionaryKeyReader(keyType);
+                var mapItems = new Dictionary<object, SourceItemEntry>(mapping.Entries.Count);
                 foreach (var entry in mapping.Entries)
                 {
-                    if (!keys.TryGetValue(entry.Key, out var key))
+                    var key = readKey(entry.Key);
+                    if (!dictionary.Contains(key))
                         continue;
                     var itemPath = Append(memberPath, entry.Key);
-                    map.AddMapItem(owner, member, key, new(path, entry.Value.Range, itemPath));
-                    BindValue(path, dictionary[key], entry.Value, itemPath, map);
+                    mapItems[key] = new(new(path, entry.Value.Range, itemPath),
+                        BindMember(path, dictionary[key], entry.Value, itemPath, map));
                 }
-                break;
+                return new(mapItems);
             case IEnumerable items when value is not string && node is YamlSequenceNode sequence:
-                var index = 0;
+                var sequenceItems = new List<SourceItemEntry>(sequence.Items.Count);
                 foreach (var item in items)
                 {
+                    var index = sequenceItems.Count;
                     if (index == sequence.Items.Count)
                         break;
                     var itemNode = sequence.Items[index];
-                    var itemPath = $"{memberPath}[{index++}]";
-                    map.AddSequenceItem(owner, member, new(path, itemNode.Range, itemPath));
-                    BindValue(path, item, itemNode, itemPath, map);
+                    var itemPath = $"{memberPath}[{index}]";
+                    sequenceItems.Add(new(new(path, itemNode.Range, itemPath),
+                        BindMember(path, item, itemNode, itemPath, map)));
                 }
-                break;
+                return new(sequenceItems);
             default:
                 BindValue(path, value, node, memberPath, map);
-                break;
+                return null;
         }
-    }
-
-    private static string KeyText(object key)
-    {
-        if (key is string text)
-            return text;
-        var json = JsonSerializer.Serialize(key, key.GetType(), YamlModelContract.Options);
-        return json.StartsWith('"') ? JsonSerializer.Deserialize<string>(json)! : Convert.ToString(json, CultureInfo.InvariantCulture)!;
     }
 
     private static string Append(string parent, string key) =>

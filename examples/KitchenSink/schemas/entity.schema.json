@@ -21,7 +21,8 @@
           "type": {
             "type": "string",
             "minLength": 1,
-            "pattern": "\\S"
+            "pattern": "\\S",
+            "description": "The name of a built-in type, enumeration or entity."
           },
           "required": {
             "type": "boolean",
@@ -70,7 +71,8 @@
               "null"
             ],
             "minLength": 1,
-            "pattern": "\\S"
+            "pattern": "\\S",
+            "description": "The inverse relationship as Entity.relationship."
           }
         },
         "required": [

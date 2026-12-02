@@ -21,6 +21,9 @@ public sealed class JsonSchemaExportTests
     [InlineData("""{"name": null}""")]
     [InlineData("""{"name": "L", "kind": "large", "count": 3, "optional": null, "tags": ["a"], "notes": ["a", null]}""")]
     [InlineData("""{"name": "L", "kind": "extraLarge"}""")]
+    [InlineData("""{"name": "L", "kind": "Large"}""")]
+    [InlineData("""{"name": "L", "kind": "extralarge"}""")]
+    [InlineData("""{"name": "L", "kind": " large "}""")]
     [InlineData("""{"name": "L", "details": {"a": "b"}}""")]
     [InlineData("""{"name": "L", "main": null}""")]
     [InlineData("""{"name": "L", "main": {"label": "front"}}""")]
@@ -119,6 +122,7 @@ public sealed class JsonSchemaExportTests
         Assert.Equal("A library.", schema["description"]!.GetValue<string>());
         Assert.Equal("The library name.", schema["properties"]!["name"]!["description"]!.GetValue<string>());
         Assert.Equal("Books on the shelf.", schema["properties"]!["main"]!["properties"]!["books"]!["description"]!.GetValue<string>());
+        Assert.Equal("A related book.", (string?)Schema<Book>()["properties"]!["related"]!["description"]);
     }
 
     [Fact]
@@ -176,6 +180,28 @@ public sealed class JsonSchemaExportTests
         Assert.False(MiniSchemaValidator.IsValid(schema, JsonNode.Parse("""{"name": "a", "folders": [{"folders": []}]}""")));
     }
 
+    [Theory]
+    [InlineData("""{"folders": [{"name": "a", "folders": [null, {"name": "b"}]}]}""", true)]
+    [InlineData("""{"folders": [null]}""", false)]
+    [InlineData("""{"folders": [{"name": "a", "folders": [{}]}]}""", false)]
+    public void Recursive_collection_items_resolve_through_URI_escaped_pointers_and_respect_nullability(string text, bool accepted)
+    {
+        var schema = Schema<FolderTree>();
+
+        Assert.Equal(accepted, MiniSchemaValidator.IsValid(schema, JsonNode.Parse(text)));
+        Assert.Equal(accepted, new YamlWorkspaceBuilder().RegisterModel<FolderTree>("folders.yaml", "folders.schema.json")
+            .Build("folders.yaml", text).IsValid);
+    }
+
+    [Theory]
+    [InlineData("""{"optional": [null]}""", true)]
+    [InlineData("""{"optional": [{"name": "a", "folders": [null]}]}""", false)]
+    [InlineData("""{"required": [null]}""", false)]
+    public void A_shared_nullable_item_schema_does_not_allow_null_in_non_nullable_collections(string text, bool accepted)
+    {
+        Assert.Equal(accepted, MiniSchemaValidator.IsValid(Schema<NullableFirstTree>(), JsonNode.Parse(text)));
+    }
+
     [Description("A library.")]
     public sealed class Library
     {
@@ -204,7 +230,8 @@ public sealed class JsonSchemaExportTests
         public IReadOnlyList<ModelReference<Book>> References { get; init; } = [];
     }
 
-    public sealed record Book([property: ModelIdentifier] string Title, ModelReference<Book>? Related = null);
+    public sealed record Book([property: ModelIdentifier] string Title,
+        [property: Description("A related book.")] ModelReference<Book>? Related = null);
 
     public sealed class Annotated
     {
@@ -227,6 +254,25 @@ public sealed class JsonSchemaExportTests
     {
         public required string Name { get; init; }
         public IReadOnlyList<Folder> Folders { get; init; } = [];
+    }
+
+    public sealed class FolderTree
+    {
+        [System.Text.Json.Serialization.JsonPropertyName("percent%25/~ #")]
+        public List<RecursiveFolder> First { get; init; } = [];
+        public List<RecursiveFolder> Folders { get; init; } = [];
+    }
+
+    public sealed class RecursiveFolder
+    {
+        public required string Name { get; init; }
+        public List<RecursiveFolder?> Folders { get; init; } = [];
+    }
+
+    public sealed class NullableFirstTree
+    {
+        public IReadOnlyList<Folder?> Optional { get; init; } = [];
+        public IReadOnlyList<Folder> Required { get; init; } = [];
     }
 
     public enum Size { Small, Large, ExtraLarge }

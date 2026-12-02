@@ -33,6 +33,8 @@ internal static class MiniSchemaValidator
                 "minItems" => instance is not JsonArray array || array.Count >= value!.GetValue<int>(),
                 "maxItems" => instance is not JsonArray array || array.Count <= value!.GetValue<int>(),
                 "anyOf" => value!.AsArray().Any(branch => Check(root, branch!, instance)),
+                "allOf" => value!.AsArray().All(branch => Check(root, branch!, instance)),
+                "not" => !Check(root, value!, instance),
                 "pattern" => instance is not JsonValue text || !text.TryGetValue<string>(out var s) || Regex.IsMatch(s, value!.GetValue<string>()),
                 "minLength" => !IsString(instance, out var s) || s.Length >= value!.GetValue<int>(),
                 "maxLength" => !IsString(instance, out var s) || s.Length <= value!.GetValue<int>(),
@@ -93,7 +95,7 @@ internal static class MiniSchemaValidator
         if (reference == "#")
             return root;
         var node = root;
-        foreach (var segment in reference.TrimStart('#', '/').Split('/'))
+        foreach (var segment in Uri.UnescapeDataString(reference[2..]).Split('/'))
             node = node![segment.Replace("~1", "/").Replace("~0", "~")];
         return node!;
     }
