@@ -234,6 +234,50 @@ public sealed class StableOutputIdentityTests : IDisposable
         Assert.Equal("second", File.ReadAllText(Absolute(NewPath)));
     }
 
+    [Fact]
+    public void CreateOnlyIdsDoNotCompeteWithManagedIdsOrFollowTheirMoves()
+    {
+        Assert.Empty(Plan(output => output.Emit(OldPath, "before", stableId: StableId)).Apply());
+
+        var plan = Plan(output =>
+        {
+            output.Emit(NewPath, "after", stableId: StableId);
+            output.Emit("scaffold.txt", "independent", GenerationMode.CreateOnly, stableId: StableId);
+        });
+
+        Assert.Contains(new GenerationChange("scaffold.txt", GenerationChangeKind.Create), plan.Changes);
+        Assert.Empty(plan.Apply());
+        Assert.False(File.Exists(Absolute(OldPath)));
+        Assert.Equal("after", File.ReadAllText(Absolute(NewPath)));
+        Assert.Equal("independent", File.ReadAllText(Absolute("scaffold.txt")));
+        using var manifest = JsonDocument.Parse(File.ReadAllText(Absolute(Manifest)));
+        var entry = Assert.Single(manifest.RootElement.GetProperty("entries").EnumerateArray());
+        Assert.Equal(NewPath, entry.GetProperty("path").GetString());
+    }
+
+    [Fact]
+    public void CreateOnlyCanKeepTheMoveSourceAsAnIndependentFile()
+    {
+        Assert.Empty(Plan(output => EmitArticle(output, OldPath, StableId)).Apply());
+        var custom = Region("custom\n", enabled: true);
+        File.WriteAllText(Absolute(OldPath), custom);
+
+        var plan = Plan(output =>
+        {
+            output.Emit(OldPath, "scaffold", GenerationMode.CreateOnly);
+            EmitArticle(output, NewPath, StableId);
+        });
+
+        Assert.Contains(new GenerationChange(OldPath, GenerationChangeKind.Unchanged), plan.Changes);
+        var warning = Assert.Single(plan.Apply());
+        Assert.Equal(("GEN005", DiagnosticSeverity.Warning, OldPath), (warning.Code, warning.Severity, warning.Path));
+        Assert.Equal(custom, File.ReadAllText(Absolute(OldPath)));
+        Assert.Equal(custom, File.ReadAllText(Absolute(NewPath)));
+        Assert.Equal("GEN010", Assert.Single(Plan(_ => { }).Apply()).Code);
+        Assert.Equal(custom, File.ReadAllText(Absolute(OldPath)));
+        Assert.False(File.Exists(Absolute(NewPath)));
+    }
+
     private static Diagnostic AssertBlocked(GenerationPlan plan, string code, string path)
     {
         Assert.False(plan.IsValid);

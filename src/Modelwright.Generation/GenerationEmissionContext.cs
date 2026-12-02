@@ -25,7 +25,7 @@ public sealed class GenerationEmissionContext
     /// <param name="text">Generated text.</param>
     /// <param name="mode">How the output is owned and updated.</param>
     /// <param name="template">Optional template provenance.</param>
-    /// <param name="stableId">Optional case-sensitive identity used to track managed output moves.</param>
+    /// <param name="stableId">Optional case-sensitive identity used to track managed output moves. Ignored for create-only outputs.</param>
     public void Emit(string path, string text, GenerationMode mode = GenerationMode.Overwrite, string? template = null,
         string? stableId = null)
     {
@@ -38,7 +38,7 @@ public sealed class GenerationEmissionContext
     /// <param name="render">Delegate that returns the generated text.</param>
     /// <param name="mode">How the output is owned and updated.</param>
     /// <param name="template">Optional template provenance.</param>
-    /// <param name="stableId">Optional case-sensitive identity used to track managed output moves.</param>
+    /// <param name="stableId">Optional case-sensitive identity used to track managed output moves. Ignored for create-only outputs.</param>
     public void Emit(string path, Func<string> render, GenerationMode mode = GenerationMode.Overwrite, string? template = null,
         string? stableId = null)
     {
@@ -46,7 +46,7 @@ public sealed class GenerationEmissionContext
         if (mode is not (GenerationMode.Overwrite or GenerationMode.PreserveRegions or GenerationMode.CreateOnly))
             throw new ArgumentOutOfRangeException(nameof(mode));
 
-        emissions.Add(new(path, render, mode, transformation, template, stableId));
+        emissions.Add(new(path, render, mode, transformation, template, mode == GenerationMode.CreateOnly ? null : stableId));
     }
 }
 

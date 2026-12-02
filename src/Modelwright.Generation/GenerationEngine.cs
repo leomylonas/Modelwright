@@ -175,7 +175,7 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
 
                 if (emission.Mode == GenerationMode.CreateOnly && existing is not null)
                 {
-                    if (previous?.Regions is { } released)
+                    if (atDestination?.Regions is { } released)
                         foreach (var region in released.Regions)
                             if (region.Enabled)
                                 diagnostics.Add(new("GEN005", DiagnosticSeverity.Warning,
