@@ -1,4 +1,5 @@
 using KitchenSink.Generator;
+using KitchenSink.Generator.Formatting;
 using Xunit;
 
 namespace KitchenSink.Tests;
@@ -42,6 +43,8 @@ public sealed class CliTests
         using var copy = new ExampleCopy();
         var committed = copy.Snapshot();
         Directory.Delete(copy.Path_("app/KitchenSink.App/Generated"), recursive: true);
+        Directory.Delete(copy.Path_("web/src/generated"), recursive: true);
+        Directory.Delete(copy.Path_("web/src/pages"), recursive: true);
         Directory.Delete(copy.Path_("schemas"), recursive: true);
         Directory.Delete(copy.Path_(".modelwright"), recursive: true);
 
@@ -231,7 +234,7 @@ public sealed class CliTests
     public void Generator_inputs_models_and_schemas_are_protected_from_being_overwritten(string target)
     {
         using var copy = new ExampleCopy();
-        var builder = KitchenSinkGenerator.CreateBuilder()
+        var builder = KitchenSinkGenerator.CreateBuilder(FormattingOptions.None)
             .AddTransformation("rogue", (_, context) => context.Emit(target, "overwritten\n"));
         var before = copy.Snapshot();
 

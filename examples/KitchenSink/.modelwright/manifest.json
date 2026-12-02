@@ -102,13 +102,107 @@
       "path": "schemas/entity.schema.json",
       "mode": "schema",
       "transformation": "schema",
-      "structuralHash": "sha256:1532b6c10430f0f515496a7c6f92b54cee0daf76720a22c6d81859ca3845564a"
+      "structuralHash": "sha256:252c988b98e80fe1a9d6e0d95068634d12ab38c050beb080976870e4d09b74d7"
     },
     {
       "path": "schemas/enumeration.schema.json",
       "mode": "schema",
       "transformation": "schema",
       "structuralHash": "sha256:d6bcfd81725624461f862344981b9cc3ab1bcda97334f346dd46350caa966288"
+    },
+    {
+      "path": "web/src/generated/components/AddressForm.tsx",
+      "mode": "preserveRegions",
+      "transformation": "web",
+      "template": "FormTemplate.tt",
+      "structuralHash": "sha256:8b63adc30bfcc5813f331d7abc516252dbb08fb3cc75208bfbf4ac2e0f0bd7d0",
+      "regionBaselines": {
+        "extra-fields": "sha256:2a972fb8e5b68f6d596561ba197b24d84375638002898af58d08f807d9fcd32c",
+        "validate": "sha256:8eb84a0246e5b1fb3a0b6d464bb98fb3b0aea4f8b0bfaf9209a3a0fe5465ff01"
+      },
+      "stableId": "address.form"
+    },
+    {
+      "path": "web/src/generated/components/CustomerForm.tsx",
+      "mode": "preserveRegions",
+      "transformation": "web",
+      "template": "FormTemplate.tt",
+      "structuralHash": "sha256:caf0d1d0cdb1852a7991ece404ceccbabc11f883649526e787c4175eff2351b5",
+      "regionBaselines": {
+        "extra-fields": "sha256:2a972fb8e5b68f6d596561ba197b24d84375638002898af58d08f807d9fcd32c",
+        "validate": "sha256:fddc7037416eaea0850a886117275ee482f8b522442894d5c9ca893ee3bca910"
+      },
+      "stableId": "customer.form"
+    },
+    {
+      "path": "web/src/generated/components/OrderForm.tsx",
+      "mode": "preserveRegions",
+      "transformation": "web",
+      "template": "FormTemplate.tt",
+      "structuralHash": "sha256:64a1f4b0f4d3982060658a24ca191c970a0236d2513111084ee0b3c47662413a",
+      "regionBaselines": {
+        "extra-fields": "sha256:2a972fb8e5b68f6d596561ba197b24d84375638002898af58d08f807d9fcd32c",
+        "validate": "sha256:34498f02a67d5b94b5b2887b1fc212e3de51d7fae788e83c7fdf9b114a699e0a"
+      },
+      "stableId": "order.form"
+    },
+    {
+      "path": "web/src/generated/components/OrderLineForm.tsx",
+      "mode": "preserveRegions",
+      "transformation": "web",
+      "template": "FormTemplate.tt",
+      "structuralHash": "sha256:abbf582b2ee6391fabe9c58028f5f1ab6fa9ce1e03046c7e749cf836693eb08a",
+      "regionBaselines": {
+        "extra-fields": "sha256:2a972fb8e5b68f6d596561ba197b24d84375638002898af58d08f807d9fcd32c",
+        "validate": "sha256:3c7b49e1932601504c7fa612c5eb3af37b7c41cf650a52e3ea87a172df342b07"
+      },
+      "stableId": "order-line.form"
+    },
+    {
+      "path": "web/src/generated/types/Address.ts",
+      "mode": "overwrite",
+      "transformation": "web",
+      "template": "TsInterfaceTemplate.tt",
+      "structuralHash": "sha256:fa6d30f2bbb76958b859438f4613f846e290d8e31a3462ac1c92ad3fce594a86",
+      "stableId": "address.type"
+    },
+    {
+      "path": "web/src/generated/types/Customer.ts",
+      "mode": "overwrite",
+      "transformation": "web",
+      "template": "TsInterfaceTemplate.tt",
+      "structuralHash": "sha256:69523a904d163906dbd7606e62771c1987865321933eb2e4264253126da80ac8",
+      "stableId": "customer.type"
+    },
+    {
+      "path": "web/src/generated/types/CustomerStatus.ts",
+      "mode": "overwrite",
+      "transformation": "web",
+      "template": "TsEnumTemplate.tt",
+      "structuralHash": "sha256:f5799e962c89951c4e3117bca8b1f677ed5defc4bd1463728935f27da1f82e00"
+    },
+    {
+      "path": "web/src/generated/types/Order.ts",
+      "mode": "overwrite",
+      "transformation": "web",
+      "template": "TsInterfaceTemplate.tt",
+      "structuralHash": "sha256:a7b959b5e44b160f3a8caae4976004f917f4f4a3abaeb99ea84913cc7ccb51b7",
+      "stableId": "order.type"
+    },
+    {
+      "path": "web/src/generated/types/OrderLine.ts",
+      "mode": "overwrite",
+      "transformation": "web",
+      "template": "TsInterfaceTemplate.tt",
+      "structuralHash": "sha256:4f5c304c3990c8d3ced95407a3d19ffbeaf6e4e369bf7068a486597c623fe0c8",
+      "stableId": "order-line.type"
+    },
+    {
+      "path": "web/src/generated/types/OrderStatus.ts",
+      "mode": "overwrite",
+      "transformation": "web",
+      "template": "TsEnumTemplate.tt",
+      "structuralHash": "sha256:750e4d6b7fe72167c9bde6ba2d17fe5e937d67fee51f11451af50124e4243706"
     }
   ]
 }

@@ -8,7 +8,7 @@ namespace KitchenSink.Tests;
 public sealed class ModelTests
 {
     private static WorkspaceSnapshot Load(ExampleCopy copy) =>
-        KitchenSinkGenerator.CreateBuilder().Yaml.BuildFromDirectory(copy.Root);
+        KitchenSinkGenerator.CreateBuilder(KitchenSink.Generator.Formatting.FormattingOptions.None).Yaml.BuildFromDirectory(copy.Root);
 
     [Fact]
     public void Split_nested_documents_load_into_one_valid_workspace()
@@ -123,5 +123,18 @@ public sealed class ModelTests
         var workspace = Load(copy);
 
         Assert.Contains(workspace.Diagnostics, d => d.Code == "MOD006" && d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void Validators_reject_duplicate_and_malformed_entity_keys()
+    {
+        using var copy = new ExampleCopy();
+        copy.Write("models/entities/crm/Address.yaml", copy.Read("models/entities/crm/Address.yaml").Replace("key: address", "key: customer"));
+        copy.Write("models/entities/sales/Order.yaml", copy.Read("models/entities/sales/Order.yaml").Replace("key: order\n", "key: Order Key\n"));
+
+        var workspace = Load(copy);
+
+        Assert.Contains(workspace.Diagnostics, d => d.Code == "KSK003" && d.Message.Contains("'customer'") && d.Severity == DiagnosticSeverity.Error);
+        Assert.Contains(workspace.Diagnostics, d => d.Code == "KSK003" && d.Message.Contains("'Order Key'") && d.Severity == DiagnosticSeverity.Error);
     }
 }

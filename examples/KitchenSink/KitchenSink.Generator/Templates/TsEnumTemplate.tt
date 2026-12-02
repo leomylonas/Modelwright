@@ -1,0 +1,7 @@
+<#@ template language="C#" #>
+<# Write(new TsHeaderFragment("TsEnumTemplate.tt", "Changes are overwritten.").TransformText()); #>
+
+<# Write(new TsDocFragment(Enumeration.Description).TransformText()); #>
+export const <#= Enumeration.Name #>Values = [<#= string.Join(", ", Enumeration.Values.Select(value => "\"" + value.Name + "\"")) #>] as const;
+
+export type <#= Enumeration.Name #> = (typeof <#= Enumeration.Name #>Values)[number];

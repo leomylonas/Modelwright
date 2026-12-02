@@ -1,3 +1,4 @@
+using KitchenSink.Generator.Formatting;
 using KitchenSink.Generator.Metamodel;
 using KitchenSink.Generator.Shared;
 using KitchenSink.Generator.Transformations;
@@ -18,7 +19,17 @@ public static class KitchenSinkGenerator
     /// <summary>Where generated C# is written, relative to the repository root.</summary>
     public const string OutputDirectory = "app/KitchenSink.App/Generated";
 
-    public static CliBuilder CreateBuilder()
+    /// <summary>The web project, relative to the repository root: its sources and its Node tooling.</summary>
+    public const string WebDirectory = "web";
+
+    /// <summary>Where generated TypeScript and React code is written, relative to the repository root.</summary>
+    public const string WebOutputDirectory = $"{WebDirectory}/src/generated";
+
+    /// <summary>Where page scaffolds are created once, relative to the repository root. They are hand-owned after creation.</summary>
+    public const string WebPagesDirectory = $"{WebDirectory}/src/pages";
+
+    /// <param name="formatting">The formatters to run; null reads them from the environment, where unset means none.</param>
+    public static CliBuilder CreateBuilder(FormattingOptions? formatting = null)
     {
         var builder = new CliBuilder()
             .UseDefaultRoot(FindRoot())
@@ -29,28 +40,31 @@ public static class KitchenSinkGenerator
             .AddValidator<Entity, EntityValidator>()
             .AddValidator<Enumeration, EnumerationValidator>()
             .AddTransformation("csharp", CSharpTransformation.Emit)
+            .AddTransformation("web", WebTransformation.Emit)
             .UsePaths(new GenerationPathOptions(CliBuilder.DefaultManifestPath)
             {
                 // The generator's own sources, templates and project files are inputs: no output may overwrite them.
                 GeneratorSourceDirectories = [GeneratorDirectory],
                 ProtectedPaths = ["Directory.Build.props", "Directory.Packages.props"],
-                AllowedOutputs = [$"{OutputDirectory}/**"],
+                AllowedOutputs = [$"{OutputDirectory}/**", $"{WebOutputDirectory}/**", $"{WebPagesDirectory}/**"],
             });
 
         builder.Services.AddSingleton<CSharpNaming>();
         RegisterBuiltInTypes(builder.Yaml.Workspace);
-        return builder;
+        return builder.AddFormatters(formatting ?? FormattingOptions.FromEnvironment());
     }
 
     private static void RegisterBuiltInTypes(Modelwright.Core.WorkspaceBuilder workspace)
     {
         workspace.RegisterModel<PrimitiveType>();
-        foreach (var (name, csharp, isValueType) in new (string, string, bool)[]
+        foreach (var (name, csharp, isValueType, typeScript) in new (string, string, bool, string)[]
         {
-            ("string", "string", false), ("int", "int", true), ("long", "long", true), ("decimal", "decimal", true),
-            ("bool", "bool", true), ("datetime", "DateTime", true), ("guid", "Guid", true),
+            ("string", "string", false, "string"), ("int", "int", true, "number"), ("long", "long", true, "number"),
+            ("decimal", "decimal", true, "number"), ("bool", "bool", true, "boolean"),
+            ("datetime", "DateTime", true, "string"), ("guid", "Guid", true, "string"),
         })
-            workspace.AddProgrammaticModel(() => new PrimitiveType { Name = name, CSharpType = csharp, IsValueType = isValueType });
+            workspace.AddProgrammaticModel(() => new PrimitiveType
+                { Name = name, CSharpType = csharp, IsValueType = isValueType, TypeScriptType = typeScript });
     }
 
     /// <summary>The directory above the generator's build output that contains the generator project, if any.</summary>

@@ -1,0 +1,47 @@
+<#@ template language="C#" #>
+<#@ import namespace="System.Linq" #>
+<#@ import namespace="KitchenSink.Generator.Shared" #>
+<#@ import namespace="Modelwright.Generation" #>
+<# Write(new TsHeaderFragment("FormTemplate.tt", "Edit only inside protected regions; everything else is overwritten.").TransformText()); #>
+
+<# WriteLine($"import type {{ {Entity.Name} }} from \"../types/{Entity.Name}\";"); #>
+<# foreach (var enumeration in Enums) { #>
+<# WriteLine($"import {{ {enumeration}Values, type {enumeration} }} from \"../types/{enumeration}\";"); #>
+<# } #>
+
+export interface <#= Entity.Name #>FormProps {
+  value: <#= Entity.Name #>;
+  onChange: (value: <#= Entity.Name #>) => void;
+}
+
+export function empty<#= Entity.Name #>(): <#= Entity.Name #> {
+  return <#= Empty #> as <#= Entity.Name #>;
+}
+<# if (Validated.Count > 0) { #>
+
+<# WriteLine(Markers.Open("validate")); #>
+export function validate<#= Entity.Name #>(value: <#= Entity.Name #>): string[] {
+  let errors: string[] = [];
+<# foreach (var property in Validated) { #>
+<# WriteLine($"  if ({property.MissingCheck()}) errors.push(\"{property.Label()} is required\");"); #>
+<# } #>
+  return errors;
+}
+<# WriteLine(Markers.Close("validate")); #>
+<# } #>
+
+export function <#= Entity.Name #>Form({ value, onChange }: <#= Entity.Name #>FormProps) {
+  return (
+    <form>
+<# PushIndent("      "); #>
+<# foreach (var property in Fields) { #>
+<# Include(new FieldFragment(property).TransformText()); #>
+<# } #>
+<# WriteLine(Markers.Open("extra-fields", style: ProtectedRegionStyle.Jsx)); #>
+<# WriteLine("{/* Add custom fields here. */}"); #>
+<# WriteLine(Markers.Close("extra-fields", ProtectedRegionStyle.Jsx)); #>
+<# PopIndent(); #>
+    </form>
+  );
+}
+<#@ include file="Include.ttinclude" #>

@@ -5,12 +5,25 @@ using Modelwright.Core;
 namespace KitchenSink.Generator.Validation;
 
 /// <summary>Reports names that cannot become valid C# identifiers. Registered as an ordinary DI-resolved validator.</summary>
-public sealed class EntityValidator(CSharpNaming naming) : IModelValidator<Entity>
+public sealed partial class EntityValidator(CSharpNaming naming) : IModelValidator<Entity>
 {
+    [System.Text.RegularExpressions.GeneratedRegex("^[a-z][a-z0-9]*(-[a-z0-9]+)*$")]
+    private static partial System.Text.RegularExpressions.Regex StableKeyPattern();
+
+    private static readonly System.Text.RegularExpressions.Regex StableKey = StableKeyPattern();
+
     public void Validate(Entity entity, ValidationContext context)
     {
         if (!naming.IsPascal(entity.Name))
             context.Error(entity, "KSK001", $"Entity name '{entity.Name}' must be a PascalCase C# identifier.");
+
+        if (entity.Key is { } key)
+        {
+            if (!StableKey.IsMatch(key))
+                context.Error(entity, "KSK003", $"Entity key '{key}' must be lower-case words joined by hyphens.");
+            else if (context.Workspace.GetRoots<Entity>().Count(other => other.Key == key) > 1)
+                context.Error(entity, "KSK003", $"Entity key '{key}' is used by more than one entity; keys identify web outputs across renames and must be unique.");
+        }
 
         foreach (var property in entity.Properties.Where(property => !naming.IsCamel(property.Name)))
             context.Error(property, "KSK001", $"Property name '{property.Name}' must be a camelCase identifier.");

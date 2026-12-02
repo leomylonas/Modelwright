@@ -18,6 +18,14 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      # The kitchen-sink example's opt-in formatters and TypeScript checks need these; the tests skip, naming them, when absent.
+      - run: npm ci
+        working-directory: examples/KitchenSink/web
+      - run: dotnet tool restore
+        working-directory: examples/KitchenSink
       - run: dotnet restore
       - run: dotnet build --no-restore --configuration Release -warnaserror
       - run: dotnet test --no-build --configuration Release

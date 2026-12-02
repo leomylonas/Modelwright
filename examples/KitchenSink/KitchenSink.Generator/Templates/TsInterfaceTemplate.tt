@@ -1,0 +1,22 @@
+<#@ template language="C#" #>
+<#@ import namespace="System.Linq" #>
+<#@ import namespace="KitchenSink.Generator.Shared" #>
+<# Write(new TsHeaderFragment("TsInterfaceTemplate.tt", "Changes are overwritten.").TransformText()); #>
+
+<# foreach (var type in Entity.ImportedTypes()) { #>
+<# WriteLine($"import type {{ {type} }} from \"./{type}\";"); #>
+<# } #>
+<# if (Entity.ImportedTypes().Count > 0) { Write("\n"); } #>
+<# Write(new TsDocFragment(Entity.Description).TransformText()); #>
+export interface <#= Entity.Name #> {
+<# PushIndent("  "); #>
+<# foreach (var property in Entity.Properties) { #>
+<# Include(new TsDocFragment(property.Description).TransformText()); #>
+<# WriteLine(property.Member()); #>
+<# } #>
+<# foreach (var relationship in Entity.Relationships) { #>
+<# WriteLine($"{relationship.Name}?: {relationship.Target.Value.Name}{(relationship.Many ? "[]" : "")};"); #>
+<# } #>
+<# PopIndent(); #>
+}
+<#@ include file="Include.ttinclude" #>

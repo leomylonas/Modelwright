@@ -32,4 +32,7 @@ public sealed class PrimitiveType : DataType
 
     /// <summary>Whether the C# type is a value type and so needs a nullable annotation when optional.</summary>
     public bool IsValueType { get; init; }
+
+    /// <summary>The TypeScript type name emitted for this type.</summary>
+    public required string TypeScriptType { get; init; }
 }

@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../../schemas/entity.schema.json
 name: Customer
+key: customer
 description: |
   A person or company that places orders.
   Customers are never deleted, only suspended.

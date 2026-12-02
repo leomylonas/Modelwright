@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../../schemas/entity.schema.json
 name: Order
+key: order
 description: A customer's order.
 properties:
   - name: number

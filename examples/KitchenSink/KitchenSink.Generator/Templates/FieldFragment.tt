@@ -1,0 +1,24 @@
+<#@ template language="C#" #>
+<#@ import namespace="KitchenSink.Generator.Shared" #>
+<# var name = Property.Name; var required = Property.Required; var kind = Property.InputKind(); var type = Property.TsElementType(); #>
+<label>
+  <#= Property.Label() #>
+<# if (kind == "checkbox") { #>
+  <input type="checkbox" checked={value.<#= name #><#= required ? "" : " ?? false" #>} onChange={(event) => onChange({ ...value, <#= name #>: event.target.checked })} />
+<# } else if (kind == "number") { #>
+  <input type="number" value={value.<#= name #><#= required ? "" : " ?? \"\"" #>} onChange={(event) => onChange({ ...value, <#= name #>: Number(event.target.value) })} />
+<# } else if (kind == "select") { #>
+  <select value={value.<#= name #><#= required ? "" : " ?? \"\"" #>} onChange={(event) => onChange({ ...value, <#= name #>: <#= required ? "event.target.value as " + type : "event.target.value === \"\" ? undefined : (event.target.value as " + type + ")" #> })}>
+<# if (!required) { #>
+    <option value="" />
+<# } #>
+    {<#= type #>Values.map((option) => (
+      <option key={option} value={option}>
+        {option}
+      </option>
+    ))}
+  </select>
+<# } else { #>
+  <input type="text" value={value.<#= name #><#= required ? "" : " ?? \"\"" #>} onChange={(event) => onChange({ ...value, <#= name #>: event.target.value })} />
+<# } #>
+</label>
