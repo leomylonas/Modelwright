@@ -4,7 +4,9 @@ namespace Modelwright.Generation;
 public enum GenerationMode
 {
     /// <summary>Replaces the complete owned file after validating its integrity.</summary>
-    Overwrite
+    Overwrite,
+    /// <summary>Replaces generated structure and disabled bodies while retaining enabled region bodies.</summary>
+    PreserveRegions
 }
 
 /// <summary>Collects a transformation's text outputs without writing to disk.</summary>
@@ -27,7 +29,7 @@ public sealed class GenerationEmissionContext
     public void Emit(string path, Func<string> render, GenerationMode mode = GenerationMode.Overwrite, string? template = null)
     {
         ArgumentNullException.ThrowIfNull(render);
-        if (mode != GenerationMode.Overwrite)
+        if (mode is not (GenerationMode.Overwrite or GenerationMode.PreserveRegions))
             throw new ArgumentOutOfRangeException(nameof(mode));
 
         emissions.Add(new(path, render, mode, transformation, template));
