@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+
 namespace Modelwright.Core;
 
 /// <summary>Registers metamodel roots and builds workspace snapshots.</summary>
@@ -6,6 +8,27 @@ public sealed class WorkspaceBuilder
     private readonly HashSet<Type> rootTypes = [];
     private readonly List<Func<object>> programmaticFactories = [];
     private readonly ReferenceConfiguration references = new();
+    private readonly WorkspaceValidators validators = new();
+
+    /// <summary>Registers services for semantic validation.</summary>
+    /// <remarks>Validation creates and disposes a service provider and scope on each build.</remarks>
+    public IServiceCollection Services { get; } = new ServiceCollection();
+
+    /// <summary>Runs a DI-resolved validator on every element assignable to <typeparamref name="T"/>.</summary>
+    public WorkspaceBuilder AddValidator<T, TValidator>()
+        where T : class
+        where TValidator : class, IModelValidator<T>
+    {
+        validators.Add<T, TValidator>(Services);
+        return this;
+    }
+
+    /// <summary>Runs a DI-resolved validator once per workspace build.</summary>
+    public WorkspaceBuilder AddWorkspaceValidator<TValidator>() where TValidator : class, IWorkspaceValidator
+    {
+        validators.AddWorkspace<TValidator>(Services);
+        return this;
+    }
 
     /// <summary>Allows roots assignable to <typeparamref name="T"/>.</summary>
     public WorkspaceBuilder RegisterModel<T>() where T : class
@@ -63,13 +86,24 @@ public sealed class WorkspaceBuilder
     public WorkspaceBuilder AddIndexAliases<T>(Func<T, IEnumerable<string>> selector) where T : class
     {
         ArgumentNullException.ThrowIfNull(selector);
-        references.Aliases.Add((typeof(T), element => selector((T)element)));
+        return AddIndexStrategy<T>((element, _) => selector(element).Select(static alias => new ModelIndexEntry(alias)));
+    }
+
+    /// <summary>
+    /// Adds a deterministic strategy that contributes additional index entries for each assignable element.
+    /// The strategy receives the actual type's metamodel descriptor and the element's effective scopes.
+    /// </summary>
+    public WorkspaceBuilder AddIndexStrategy<T>(Func<T, ModelIndexContext, IEnumerable<ModelIndexEntry>> strategy) where T : class
+    {
+        ArgumentNullException.ThrowIfNull(strategy);
+        references.IndexStrategies.Add((typeof(T), (element, context) => strategy((T)element, context)));
         return this;
     }
 
     /// <summary>
-    /// Registers a deterministic strategy for Custom queries. Return indexed symbols, using the registry's scopes, symbols
-    /// or built-in lookup policies; reference occurrences are not yet available during resolution.
+    /// Registers a deterministic strategy for Custom queries. Return matching symbols from this workspace;
+    /// the registry filters incompatible types and diagnoses wrong-type or ambiguous matches.
+    /// Reference occurrences are not yet available during resolution.
     /// </summary>
     public WorkspaceBuilder SetCustomReferenceResolver(Func<ModelRegistry, ReferenceQuery, IEnumerable<ModelSymbol>> resolver)
     {
@@ -78,17 +112,32 @@ public sealed class WorkspaceBuilder
         return this;
     }
 
-    /// <summary>Creates a snapshot from fresh invocations of the registered factories.</summary>
-    public WorkspaceSnapshot Build() => new(CreateProgrammaticModels(), references);
+    /// <summary>Creates and validates a snapshot from fresh invocations of the registered factories.</summary>
+    public WorkspaceSnapshot Build() => Build(CancellationToken.None);
+
+    /// <summary>Creates and validates a snapshot from fresh invocations of the registered factories.</summary>
+    public WorkspaceSnapshot Build(CancellationToken cancellationToken) =>
+        BuildSnapshot(CreateProgrammaticModels(cancellationToken), cancellationToken);
 
     internal WorkspaceSnapshot BuildDocuments(List<WorkspaceDocument> documents, List<Diagnostic> diagnostics) =>
-        new(documents.Where(document => document.Root is not null).Select(document => document.Root!)
-            .Concat(CreateProgrammaticModels()), references, documents, diagnostics);
+        BuildSnapshot(documents.Where(document => document.Root is not null).Select(document => document.Root!)
+            .Concat(CreateProgrammaticModels(CancellationToken.None)), CancellationToken.None, documents, diagnostics);
 
-    private IEnumerable<object> CreateProgrammaticModels()
+    private WorkspaceSnapshot BuildSnapshot(IEnumerable<object> candidates, CancellationToken cancellationToken,
+        List<WorkspaceDocument>? documents = null, List<Diagnostic>? documentDiagnostics = null)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var workspace = new WorkspaceSnapshot(candidates, references, documents: documents, documentDiagnostics: documentDiagnostics);
+        validators.Run(workspace, Services, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        return workspace;
+    }
+
+    private IEnumerable<object> CreateProgrammaticModels(CancellationToken cancellationToken)
     {
         foreach (var factory in programmaticFactories)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var root = factory() ?? throw new InvalidOperationException("A programmatic model factory returned null.");
             if (!rootTypes.Any(type => type.IsInstanceOfType(root)))
                 throw new InvalidOperationException($"Programmatic model type '{root.GetType()}' has no registered root type.");

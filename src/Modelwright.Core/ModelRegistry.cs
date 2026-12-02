@@ -5,6 +5,7 @@ public sealed class ModelRegistry
 {
     private readonly Dictionary<object, ModelScope> scopes = new(ReferenceEqualityComparer.Instance);
     private readonly ILookup<object, ReferenceOccurrence>? incoming;
+    private readonly Dictionary<object, List<int>>? candidateReferences;
     private readonly Func<ModelRegistry, ReferenceQuery, IEnumerable<ModelSymbol>>? customResolver;
 
     internal ModelRegistry(WorkspaceSnapshot workspace, ReferenceConfiguration configuration, List<Diagnostic> diagnostics)
@@ -22,16 +23,6 @@ public sealed class ModelRegistry
             if (name is not null)
                 Index(name, element, enclosing, opensScope);
 
-            foreach (var (targetType, select) in configuration.Aliases)
-                if (targetType.IsAssignableFrom(type))
-                    foreach (var alias in select(element))
-                    {
-                        if (IsSegment(alias))
-                            Index(alias, element, enclosing);
-                        else
-                            ReportInvalidIdentifier(alias, $"index alias for '{type}'");
-                    }
-
             var scope = enclosing;
             if (opensScope)
             {
@@ -40,10 +31,24 @@ public sealed class ModelRegistry
                     AddToBucket(enclosing.Children, name, scope);
             }
             scopes.Add(element, scope);
+
+            foreach (var (targetType, select) in configuration.IndexStrategies)
+                if (targetType.IsAssignableFrom(type))
+                    foreach (var entry in select(element, new(descriptor, enclosing, scope)))
+                    {
+                        var indexScope = entry.Scope ?? enclosing;
+                        if (!ReferenceEquals(indexScope.Root, GlobalScope))
+                            throw new InvalidOperationException("A custom index strategy must use scopes from this workspace.");
+                        if (IsSegment(entry.Identifier))
+                            Index(entry.Identifier, element, indexScope);
+                        else
+                            ReportInvalidIdentifier(entry.Identifier, $"index alias for '{type}'");
+                    }
         }
         Symbols = symbols.AsReadOnly();
 
         var references = new List<ReferenceOccurrence>();
+        var candidatesByTarget = new Dictionary<object, List<int>>(ReferenceEqualityComparer.Instance);
         var wrappers = new Dictionary<IModelReference, (int First, List<int>? Repeated)>(ReferenceEqualityComparer.Instance);
         foreach (var element in workspace.Elements)
             foreach (var (reference, member, index, key) in MetamodelDescriptor.For(element.GetType()).GetReferences(element))
@@ -61,6 +66,11 @@ public sealed class ModelRegistry
                 }
                 // Source maps can locate occurrences by owner, CLR property and item index or key.
                 references.Add(new(query, element, member.Property, index, target, ItemKey: key));
+                if (match.Multiple is { } candidates)
+                    foreach (var candidate in candidates)
+                        AddCandidateReference(candidate.Target);
+                else if (match.First is { } single)
+                    AddCandidateReference(single.Target);
                 if (target is null)
                 {
                     var (code, reason) = match.Multiple is not null
@@ -71,6 +81,13 @@ public sealed class ModelRegistry
                     diagnostics.Add(new(code, DiagnosticSeverity.Error,
                         $"Could not resolve reference '{query.Identifier}' on '{member.Property.Name}' to '{query.TargetType}': {reason}.",
                         Identifier: query.Identifier));
+                }
+
+                void AddCandidateReference(object candidateTarget)
+                {
+                    if (!candidatesByTarget.TryGetValue(candidateTarget, out var offsets))
+                        candidatesByTarget.Add(candidateTarget, offsets = []);
+                    offsets.Add(references.Count - 1);
                 }
             }
 
@@ -89,6 +106,7 @@ public sealed class ModelRegistry
         }
 
         References = references.AsReadOnly();
+        candidateReferences = candidatesByTarget;
         incoming = references.Where(reference => reference.Target is not null)
             .ToLookup(reference => reference.Target!, ReferenceEqualityComparer.Instance);
 
@@ -172,6 +190,17 @@ public sealed class ModelRegistry
 
     /// <summary>Finds all resolved references to this exact target object.</summary>
     public IEnumerable<ReferenceOccurrence> GetIncomingReferences(object target) => incoming?[target] ?? [];
+
+    /// <summary>
+    /// Finds occurrences in workspace traversal order for which this exact object was a compatible candidate,
+    /// including unresolved occurrences.
+    /// </summary>
+    public IEnumerable<ReferenceOccurrence> GetCandidateReferences(object target)
+    {
+        if (candidateReferences is not null && candidateReferences.TryGetValue(target, out var offsets))
+            foreach (var offset in offsets)
+                yield return References[offset];
+    }
 
     private CandidateMatch Lookup(ReferenceQuery query)
     {
