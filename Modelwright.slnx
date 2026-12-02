@@ -5,7 +5,12 @@
     <Project Path="src/Modelwright.Generation/Modelwright.Generation.csproj" />
     <Project Path="src/Modelwright.Yaml/Modelwright.Yaml.csproj" />
   </Folder>
+  <Folder Name="/examples/KitchenSink/">
+    <Project Path="examples/KitchenSink/KitchenSink.Generator/KitchenSink.Generator.csproj" />
+    <Project Path="examples/KitchenSink/app/KitchenSink.App/KitchenSink.App.csproj" />
+  </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/KitchenSink.Tests/KitchenSink.Tests.csproj" />
     <Project Path="tests/Modelwright.Cli.Tests/Modelwright.Cli.Tests.csproj" />
     <Project Path="tests/Modelwright.Generation.Tests/Modelwright.Generation.Tests.csproj" />
     <Project Path="tests/Modelwright.Workspace.Tests/Modelwright.Workspace.Tests.csproj" />

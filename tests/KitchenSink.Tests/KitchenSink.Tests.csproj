@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../examples/KitchenSink/KitchenSink.Generator/KitchenSink.Generator.csproj" />
+  </ItemGroup>
+</Project>

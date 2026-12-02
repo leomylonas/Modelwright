@@ -1,0 +1,9 @@
+<Project>
+  <!-- The example is a standalone consumer: it does not inherit the framework repository's build settings. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+</Project>

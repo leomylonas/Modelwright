@@ -1,0 +1,10 @@
+# yaml-language-server: $schema=../../schemas/enumeration.schema.json
+name: OrderStatus
+description: |
+  Where an order is in its life cycle.
+  Orders only move forward through these states.
+values:
+  - name: Draft
+  - name: Placed
+  - name: Shipped
+  - name: Cancelled

@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>KitchenSink.Generator</RootNamespace>
+    <!-- Precompiled T4 classes get this namespace. -->
+    <T4DefaultNamespace>KitchenSink.Generator.Templates</T4DefaultNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- In a real consumer these are PackageReference items for the Modelwright.Cli package. -->
+    <ProjectReference Include="../../../src/Modelwright.Cli/Modelwright.Cli.csproj" />
+    <PackageReference Include="T4.BuildTools" PrivateAssets="all" />
+    <!-- Preprocessed templates reference System.CodeDom types, which .NET no longer ships in the shared framework. -->
+    <PackageReference Include="System.CodeDom" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Each template is preprocessed at build time into a partial class beside the typed companion in the same folder. -->
+    <T4Preprocess Include="Templates/**/*.tt" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <BeforeTransform>$(BeforeTransform);CreateT4OutputDirectories</BeforeTransform>
+  </PropertyGroup>
+
+  <!-- T4.BuildTools does not create the intermediate folder of templates kept in subfolders, so it is created first. -->
+  <Target Name="CreateT4OutputDirectories">
+    <MakeDir Directories="@(T4Preprocess->'$(IntermediateOutputPath)TextTransform/%(RelativeDir)')" />
+  </Target>
+</Project>

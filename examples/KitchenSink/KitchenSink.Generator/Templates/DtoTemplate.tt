@@ -1,0 +1,26 @@
+<#@ template language="C#" #>
+<#@ import namespace="System.Linq" #>
+<#@ import namespace="KitchenSink.Generator.Shared" #>
+<# Write(new FileHeaderFragment("DtoTemplate.tt").TransformText()); #>
+
+namespace <#= Namespace #>;
+
+/// <summary>Transfer object for <see cref="<#= Entity.Name #>"/>.</summary>
+public sealed record <#= Entity.Name #>Dto(
+<# PushIndent("    "); #>
+<# for (var i = 0; i < Entity.Properties.Count; i++) { var property = Entity.Properties[i]; #>
+<# WriteLine($"{property.DtoType()} {CSharpNaming.ToPascal(property.Name)}{(i < Entity.Properties.Count - 1 ? "," : ")")}"); #>
+<# } #>
+<# PopIndent(); #>
+{
+<# PushIndent("    "); #>
+<# WriteLine("/// <summary>Copies an entity into its transfer object.</summary>"); #>
+<# WriteLine($"public static {Entity.Name}Dto From({Entity.Name} entity) => new("); #>
+<# PushIndent("    "); #>
+<# for (var i = 0; i < Entity.Properties.Count; i++) { #>
+<# WriteLine(Entity.Properties[i].ToDtoExpression("entity") + (i < Entity.Properties.Count - 1 ? "," : ");")); #>
+<# } #>
+<# PopIndent(); #>
+<# PopIndent(); #>
+}
+<#@ include file="Include.ttinclude" #>
