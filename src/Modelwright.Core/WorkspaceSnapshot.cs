@@ -5,7 +5,8 @@ public sealed class WorkspaceSnapshot
 {
     private readonly Dictionary<object, Node> nodes = new(ReferenceEqualityComparer.Instance);
 
-    internal WorkspaceSnapshot(IEnumerable<object> candidates, ReferenceConfiguration configuration)
+    internal WorkspaceSnapshot(IEnumerable<object> candidates, ReferenceConfiguration configuration,
+        List<WorkspaceDocument>? documents = null, List<Diagnostic>? documentDiagnostics = null)
     {
         var roots = new List<object>();
         var elements = new List<object>();
@@ -43,7 +44,13 @@ public sealed class WorkspaceSnapshot
 
         Roots = roots.AsReadOnly();
         Elements = elements.AsReadOnly();
+        Documents = documents?.AsReadOnly() ?? (IReadOnlyList<WorkspaceDocument>)[];
         Registry = new ModelRegistry(this, configuration, diagnostics);
+        // Index and resolve what loaded, but missing/wrong-type targets may be in a failed document.
+        if (documents?.Exists(static document => document.Root is null) == true)
+            diagnostics.RemoveAll(diagnostic => diagnostic.Code is "MOD001" or "MOD003");
+        if (documentDiagnostics is not null)
+            diagnostics.AddRange(documentDiagnostics);
         Diagnostics = Diagnostic.Sorted(diagnostics);
         IsValid = !Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
 
@@ -80,6 +87,8 @@ public sealed class WorkspaceSnapshot
     public IReadOnlyList<object> Roots { get; }
     /// <summary>All models, including roots, in depth-first preorder.</summary>
     public IReadOnlyList<object> Elements { get; }
+    /// <summary>Discovered model documents, in ordinal identity order, including documents that failed to load.</summary>
+    public IReadOnlyList<WorkspaceDocument> Documents { get; }
     /// <summary>The scopes, indexed symbols and reference occurrences in this snapshot.</summary>
     public ModelRegistry Registry { get; }
     /// <summary>Workspace diagnostics in deterministic order.</summary>

@@ -81,6 +81,10 @@ public sealed class WorkspaceBuilder
     /// <summary>Creates a snapshot from fresh invocations of the registered factories.</summary>
     public WorkspaceSnapshot Build() => new(CreateProgrammaticModels(), references);
 
+    internal WorkspaceSnapshot BuildDocuments(List<WorkspaceDocument> documents, List<Diagnostic> diagnostics) =>
+        new(documents.Where(document => document.Root is not null).Select(document => document.Root!)
+            .Concat(CreateProgrammaticModels()), references, documents, diagnostics);
+
     private IEnumerable<object> CreateProgrammaticModels()
     {
         foreach (var factory in programmaticFactories)
