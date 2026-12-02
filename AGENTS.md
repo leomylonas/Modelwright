@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-Issues live in GitHub Issues (leomylonas/mde) via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+Issues live in GitHub Issues (leomylonas/Modelwright) via the `gh` CLI. See `docs/agents/issue-tracker.md`.
 
 ### Domain docs
 

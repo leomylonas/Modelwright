@@ -1,1 +1,87 @@
-# mde
+# Modelwright
+
+A lightweight, .NET-native framework for model-driven engineering (MDE), built for the age of AI coding agents.
+
+> **Status:** pre-release. Nothing is implemented yet; this document describes the intended project. Target first release: 0.1.0. Licence: MIT.
+
+## Why
+
+AI coding agents keep generating structurally similar application code. That burns tokens and produces inconsistent architectural decisions. Prompts and style guides describe the code you want but can't enforce it. Traditional MDE does enforce it, but its modelling frameworks and specialised languages are heavy to author, tool and maintain.
+
+Modelwright keeps the useful ideas from Eclipse Epsilon in a small .NET library:
+
+- model navigation
+- validation
+- scoped references
+- model-to-text transformation
+- orchestration
+- protected regions
+
+## What it is
+
+Modelwright is a set of NuGet packages. You reference them from your own generator executable. You own the following:
+
+- **Metamodels** are ordinary C# classes and records. No base class is required.
+- **Models** are concise YAML files that humans and agents can write cheaply.
+- **Validators** are typed C# rules over the live model graph.
+- **Transformations** are plain C# that emit text.
+- **Templates** can be anything that renders text. Precompiled T4 is the documented choice.
+
+The framework supplies the machinery around those pieces:
+
+- Loading and navigating models.
+- Resolving scoped, typed references across files.
+- Exporting JSON Schema from your C# metamodel, so editors and agents get early feedback on model files.
+- Planning generation deterministically.
+- Protecting hand-written code in regions that survive regeneration.
+- Tracking which generated files the generator owns, using a manifest. This makes renames and removals safe, and stale files get cleaned up.
+- Optional formatting.
+- Source-located diagnostics.
+- A standard CLI.
+
+Nothing in the framework is tied to a language or domain. The first consumers will generate C# and React/TypeScript apps, but the framework doesn't encode either.
+
+## Design principles
+
+- **Deterministic.** The same models produce the same output. No AI inference runs inside the framework. Agents author models and transformations, and the framework does the generating.
+- **Regenerable.** Generated code can be overwritten, merged with protected regions, or scaffolded once, depending on the mode you pick.
+- **Agent-friendly.** Models can be validated without generating code. Ownership checks don't need regeneration. Output is short summaries and stable diagnostic codes rather than large dumps of source.
+- **Safe.** Conflicts are checked before anything is written. Hand-written and input files are protected from overwrite.
+- **Simple.** Understandable public APIs, with no attempt to recreate EMF.
+
+## Planned packages
+
+| Package | Purpose |
+|---|---|
+| `Modelwright.Core` | Model registration, workspace, navigation, scoped references, diagnostics, validation |
+| `Modelwright.Yaml` | YAML loading and saving, source mapping, JSON Schema export |
+| `Modelwright.Generation` | Planning, protected regions, manifests, formatting, safe file writes |
+| `Modelwright.Cli` | Standard command-line host that composes the above |
+
+The shared modelling layer is designed so a language server can be added later. That server is not part of the initial scope.
+
+## Planned deliverables
+
+- The packages above, targeting .NET 10 and distributed via GitHub Packages and release assets.
+- A runnable "kitchen-sink" example consumer.
+- Human documentation.
+- Three agent skills covering setup, modelling and generation.
+- Automated tests and GitHub release automation.
+
+## Workflow, in brief
+
+Modelwright always plans the whole workspace before touching disk. It validates the models, runs every transformation, and checks all paths and ownership. Only then does it write, and only the files that changed. Errors stop generation and warnings don't. You can validate models on their own, preview a plan without writing, or check that committed output is current.
+
+## Non-goals
+
+- A heavyweight metamodel framework, a custom DSL, or a recreation of EMF.
+- Partial generation, or generating one model or transformation at a time.
+- A language server or editor extension. The modelling layer is designed to support one later.
+- Lossless YAML round-tripping. Comments and layout aren't preserved.
+- A sandbox for consumer code or formatters. Extensions are trusted, and the safeguards protect against accidental misuse.
+- A production-ready application framework. The example demonstrates the approach and doesn't prescribe an architecture.
+
+## Licence
+
+MIT
+
