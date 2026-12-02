@@ -60,6 +60,16 @@ Nothing in the framework is tied to a language or domain. The first consumers wi
 
 The shared modelling layer is designed so a language server can be added later. That server is not part of the initial scope.
 
+### YAML model documents
+
+Each source file holds one YAML document. Use mappings with string keys, sequences, and scalars. Plain JSON-style numbers and booleans are typed values; quote them when you mean text. An empty plain value, `null`, or `~` denotes null. Model members use camel case by default, and enums and model references use string names, not numeric enum values or embedded objects.
+
+The loader rejects duplicate and unknown keys, missing required members, and values that do not match the registered type. Anchors, aliases, merge keys, explicit tags, directives, complex mapping keys, multiple documents in one file, and nesting beyond 64 levels are not supported.
+
+Register each root type with a repository-relative discovery pattern and schema path. Patterns are case-sensitive: `*` and `?` match within a path segment and `**` matches directories recursively. A singleton registration requires exactly one document; a collection registration allows zero or more. A document provider can select a registered root type when patterns overlap. Its text is authoritative, so unsaved changes can be loaded without touching disk.
+
+An invalid workspace retains the documents that loaded successfully. Loading diagnostics distinguish invalid YAML (`YAML001`), incompatible model data (`YAML002`), registration or identity conflicts (`YAML003`), singleton cardinality (`YAML004`), and file access failures (`YAML005`).
+
 ## Planned deliverables
 
 - The packages above, targeting .NET 10 and distributed via GitHub Packages and release assets.
