@@ -119,10 +119,15 @@ public sealed class WorkspaceBuilder
     public WorkspaceSnapshot Build(CancellationToken cancellationToken) =>
         BuildSnapshot(CreateProgrammaticModels(cancellationToken), cancellationToken);
 
-    private WorkspaceSnapshot BuildSnapshot(IEnumerable<object> candidates, CancellationToken cancellationToken)
+    internal WorkspaceSnapshot BuildDocuments(List<WorkspaceDocument> documents, List<Diagnostic> diagnostics) =>
+        BuildSnapshot(documents.Where(document => document.Root is not null).Select(document => document.Root!)
+            .Concat(CreateProgrammaticModels(CancellationToken.None)), CancellationToken.None, documents, diagnostics);
+
+    private WorkspaceSnapshot BuildSnapshot(IEnumerable<object> candidates, CancellationToken cancellationToken,
+        List<WorkspaceDocument>? documents = null, List<Diagnostic>? documentDiagnostics = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var workspace = new WorkspaceSnapshot(candidates, references);
+        var workspace = new WorkspaceSnapshot(candidates, references, documents: documents, documentDiagnostics: documentDiagnostics);
         validators.Run(workspace, Services, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return workspace;
