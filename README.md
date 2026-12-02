@@ -2,7 +2,9 @@
 
 A lightweight, .NET-native framework for model-driven engineering (MDE), built for the age of AI coding agents.
 
-> **Status:** pre-release. Nothing is implemented yet; this document describes the intended project. Target first release: 0.1.0. Licence: MIT.
+> **Status:** pre-release. See the documentation below for what is implemented. Target first release: 0.1.0. Licence: MIT.
+
+Documentation: [docs/index.md](docs/index.md). The kitchen-sink consumer is in [examples/KitchenSink](examples/KitchenSink).
 
 ## Why
 
