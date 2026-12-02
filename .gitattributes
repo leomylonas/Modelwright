@@ -4,3 +4,4 @@ examples/KitchenSink/**/*.ttinclude text eol=lf
 examples/KitchenSink/**/*.yaml text eol=lf
 examples/KitchenSink/**/*.json text eol=lf
 examples/KitchenSink/**/*.g.cs text eol=lf
+*.sh text eol=lf
