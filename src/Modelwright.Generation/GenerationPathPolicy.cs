@@ -240,7 +240,11 @@ public sealed class GenerationPathPolicy
         }
     }
 
-    private string? CheckSelection(string path, GenerationDestinationKind kind)
+    // Temporary siblings need not match output selection, but may never touch protected or reserved paths.
+    internal Diagnostic? CheckTemporaryPath(string path) =>
+        CheckSelection(path, GenerationDestinationKind.Output, temporary: true) is { } violation ? Reject(path, violation) : null;
+
+    private string? CheckSelection(string path, GenerationDestinationKind kind, bool temporary = false)
     {
         foreach (var input in _protectedPaths)
         {
@@ -263,7 +267,7 @@ public sealed class GenerationPathPolicy
                         return "The destination conflicts with a reserved schema path.";
                 }
 
-                if (_allowedOutputs.Count == 0)
+                if (temporary || _allowedOutputs.Count == 0)
                     return null;
                 foreach (var allowed in _allowedOutputs)
                 {

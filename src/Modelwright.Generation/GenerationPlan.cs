@@ -1,0 +1,102 @@
+using Modelwright.Core;
+
+namespace Modelwright.Generation;
+
+/// <summary>The planned filesystem effect at a destination.</summary>
+public enum GenerationChangeKind
+{
+    /// <summary>Create a new file.</summary>
+    Create,
+    /// <summary>Replace an existing file.</summary>
+    Update,
+    /// <summary>Remove a stale owned file.</summary>
+    Delete,
+    /// <summary>Leave an existing file as is.</summary>
+    Unchanged
+}
+
+/// <summary>A planned file operation and its root-relative path.</summary>
+public sealed record GenerationChange(string Path, GenerationChangeKind Kind);
+
+/// <summary>A read-only plan for the complete workspace, including its manifest.</summary>
+public sealed class GenerationPlan
+{
+    private readonly GenerationPathPolicy? policy;
+    private readonly IReadOnlyList<PlannedFile> files;
+
+    internal GenerationPlan(IEnumerable<Diagnostic> diagnostics, GenerationPathPolicy? policy = null, IReadOnlyList<PlannedFile>? files = null)
+    {
+        this.policy = policy;
+        this.files = files ?? [];
+        Diagnostics = Diagnostic.Sorted(diagnostics);
+        IsValid = !Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        Changes = Array.AsReadOnly(this.files.Where(file => file.Change.HasValue)
+            .Select(file => new GenerationChange(file.Path.RelativePath, file.Change.GetValueOrDefault())).ToArray());
+    }
+
+    /// <summary>Planned changes, with the manifest last.</summary>
+    public IReadOnlyList<GenerationChange> Changes { get; }
+    /// <summary>Model and generation diagnostics collected during planning.</summary>
+    public IReadOnlyList<Diagnostic> Diagnostics { get; }
+    /// <summary>Whether planning succeeded without a blocking diagnostic.</summary>
+    public bool IsValid { get; }
+
+    /// <summary>Applies a valid plan and returns diagnostics. I/O failure can leave partial changes.</summary>
+    public IReadOnlyList<Diagnostic> Apply(CancellationToken cancellationToken = default)
+    {
+        if (!IsValid)
+            return Diagnostics;
+
+        // Preflight the complete snapshot before making any writes, including the manifest and unchanged files.
+        foreach (var file in files)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!policy!.TryValidate(file.Path.RelativePath, file.Kind, out var path, out var diagnostic))
+                return Failure(diagnostic);
+
+            try
+            {
+                if (!GenerationFiles.Matches(path.FullPath, file.Existing))
+                    return Failure(new("GEN015", DiagnosticSeverity.Error, "The file changed after planning; generate a new plan.",
+                        Path: path.RelativePath));
+            }
+            catch (Exception exception) when (GenerationFiles.IsIoFailure(exception))
+            {
+                return Failure(GenerationFiles.IoError(path.RelativePath, exception));
+            }
+        }
+
+        foreach (var file in files)
+        {
+            if (file.Change is null or GenerationChangeKind.Unchanged)
+                continue;
+
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!policy!.TryValidate(file.Path.RelativePath, file.Kind, out var path, out var diagnostic))
+                return Failure(diagnostic);
+
+            try
+            {
+                if (file.Change == GenerationChangeKind.Delete)
+                    File.Delete(path.FullPath);
+                else if (GenerationFiles.Replace(policy, path, file.Desired!, overwrite: file.Existing is not null) is { } blocked)
+                    return Failure(blocked);
+            }
+            catch (Exception exception) when (GenerationFiles.IsIoFailure(exception))
+            {
+                return Failure(GenerationFiles.IoError(path.RelativePath, exception));
+            }
+        }
+
+        return Diagnostics;
+    }
+    private IReadOnlyList<Diagnostic> Failure(Diagnostic diagnostic) => Diagnostic.Sorted(Diagnostics.Append(diagnostic));
+}
+
+internal sealed record PlannedFile(ValidatedGenerationPath Path, GenerationDestinationKind Kind, byte[]? Existing, byte[]? Desired)
+{
+    internal GenerationChangeKind? Change { get; } = Desired is null
+        ? Existing is null ? null : GenerationChangeKind.Delete
+        : Existing is null ? GenerationChangeKind.Create
+        : Existing.AsSpan().SequenceEqual(Desired) ? GenerationChangeKind.Unchanged : GenerationChangeKind.Update;
+}
