@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../../src/Modelwright.Generation/Modelwright.Generation.csproj" />
+    <ProjectReference Include="../../src/Modelwright.Yaml/Modelwright.Yaml.csproj" />
   </ItemGroup>
 </Project>

@@ -48,7 +48,7 @@ public sealed class GenerationOwnershipValidator(GenerationPathOptions paths, st
         {
             cancellationToken.ThrowIfCancellationRequested();
             var path = manifest[index].Path;
-            if (!policy.TryDescribeOwnershipPath(path, out var destination, out var error))
+            if (!policy.TryDescribeOwnershipPath(manifest[index], out var destination, out var error))
                 return new([OwnedFileIntegrity.ManifestError(manifestPath, $"Invalid owned path '{path}': {error.Message}")]);
             if (destination.RelativePath != path)
                 return new([OwnedFileIntegrity.ManifestError(manifestPath, $"Owned path '{path}' is not canonical.")]);
