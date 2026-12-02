@@ -280,7 +280,7 @@ public sealed class GenerationEngineTests : IDisposable
         public Model? Child { get; set; }
     }
 
-    private GenerationEngine CreateEngine() => new(new GenerationPathOptions(Manifest), defaultRoot: root);
+    private GenerationEngine CreateEngine() => new(new GenerationPathOptions(Manifest), defaultRoot: root) { LineEnding = GenerationLineEnding.Lf };
 
     private string Absolute(string path) => Path.Combine(root, path);
 

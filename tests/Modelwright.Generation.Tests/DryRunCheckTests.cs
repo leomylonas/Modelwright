@@ -344,7 +344,7 @@ public sealed class DryRunCheckTests : IDisposable
     private GenerationEngine SchemaEngine(Func<string> schema) =>
         CreateEngine(new GenerationPathOptions(Manifest) { SchemaPaths = [Schema] }).RegisterSchema(Schema, schema);
 
-    private GenerationEngine CreateEngine(GenerationPathOptions options) => new(options, root);
+    private GenerationEngine CreateEngine(GenerationPathOptions options) => new(options, root) { LineEnding = GenerationLineEnding.Lf };
 
     private static string Region(string body) => $"// <protected id=\"body\" enabled=\"false\">\n// {body}\n// </protected id=\"body\">\n";
 

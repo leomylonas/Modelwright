@@ -34,7 +34,7 @@ public sealed class GenerationFormatterTests : IDisposable
         Assert.Equal(edited, Read(Output));
         Assert.Equal(oldManifest, Read(Manifest));
         Assert.Empty(plan.Apply());
-        Assert.Equal(Region("body", "  user\r\n", enabled: true) + Region("disabled", "after-2\n"), Read(Output));
+        Assert.Equal(Region("body", "  user\n", enabled: true) + Region("disabled", "after-2\n"), Read(Output));
     }
 
     [Fact]
@@ -128,7 +128,7 @@ public sealed class GenerationFormatterTests : IDisposable
     {
         const string scaffold = "// <protected id=\"ordinary-text\">\n";
         var skipExisting = false;
-        var engine = new GenerationEngine(new(Manifest), defaultRoot: root)
+        var engine = new GenerationEngine(new(Manifest), defaultRoot: root) { LineEnding = GenerationLineEnding.Lf }
             .RegisterTransformation("test", (_, output) => output.Emit(Output, scaffold, GenerationMode.CreateOnly))
             .RegisterFormatter(Replace("ordinary-text", "before"), FormatterStage.BeforeMerge)
             .RegisterFormatter(
@@ -255,7 +255,7 @@ public sealed class GenerationFormatterTests : IDisposable
     }
 
     private GenerationEngine CreateEngine(Func<string> render) =>
-        new GenerationEngine(new(Manifest), defaultRoot: root).RegisterTransformation("test", (_, output) =>
+        new GenerationEngine(new(Manifest), defaultRoot: root) { LineEnding = GenerationLineEnding.Lf }.RegisterTransformation("test", (_, output) =>
             output.Emit(Output, render, GenerationMode.PreserveRegions)
         );
 

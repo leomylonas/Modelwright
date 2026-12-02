@@ -14,7 +14,10 @@ public static class KitchenSinkFormatters
                 new ExternalProcessFormatter(
                     "dotnet",
                     [
+                        "tool",
+                        "run",
                         "csharpier",
+                        "--",
                         "format",
                         "--no-cache",
                         "--include-generated",

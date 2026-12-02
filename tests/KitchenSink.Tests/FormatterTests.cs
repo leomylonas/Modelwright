@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using KitchenSink.Generator;
 using KitchenSink.Generator.Formatting;
 using Modelwright.Generation;
@@ -32,6 +31,15 @@ public sealed class FormatterTests
 
     private static (int Code, string Out, string Err) Run(ExampleCopy copy, FormattingOptions options, params string[] args) =>
         copy.Run(KitchenSinkGenerator.CreateBuilder(options), args);
+
+    private static void AssertSuccess((int Code, string Out, string Err) result) =>
+        Assert.True(result.Code == 0, $"Command exited with code {result.Code}.\n{result.Out}{result.Err}");
+
+    private static void UseRepositorySdk(ExampleCopy copy)
+    {
+        // The isolated copy is outside global.json's scope but uses the tool restored by the repository SDK.
+        File.Copy(Path.GetFullPath("../../global.json", ExampleCopy.Source), copy.Path_("global.json"));
+    }
 
     /// <summary>Enables the JSX region of the order form with a deliberately badly formatted custom body.</summary>
     private static void CustomiseOrderForm(ExampleCopy copy) =>
@@ -75,10 +83,10 @@ public sealed class FormatterTests
 
         var generate = Run(copy, options, "generate");
 
-        Assert.Equal(0, generate.Code);
+        AssertSuccess(generate);
         Assert.Equal("", generate.Err);
         Assert.Contains("<input type=\"text\" value={value.number} onChange=", copy.Read(OrderForm));
-        Assert.Equal(0, Run(copy, options, "check").Code);
+        AssertSuccess(Run(copy, options, "check"));
     }
 
     [ToolFact(Tool.Npm)]
@@ -92,7 +100,7 @@ public sealed class FormatterTests
         var generate = Run(copy, options, "generate");
 
         Assert.Equal(1, generate.Code);
-        Assert.NotEqual("", generate.Err);
+        Assert.Contains("GEN017", generate.Err);
         Assert.Equal(before, copy.Snapshot());
     }
 
@@ -105,12 +113,12 @@ public sealed class FormatterTests
 
         var generate = Run(copy, options, "generate");
 
-        Assert.Equal(0, generate.Code);
+        AssertSuccess(generate);
         var form = copy.Read(OrderForm);
         Assert.Contains($"      {UglyBody}\n", form);
         Assert.Contains("        <input\n          type=\"text\"\n          value={value.number}\n", form);
         Assert.Empty(ProtectedRegionParser.Parse(form, OrderForm).Diagnostics);
-        Assert.Equal(0, Run(copy, options, "check").Code);
+        AssertSuccess(Run(copy, options, "check"));
     }
 
     [ToolFact(Tool.Npm)]
@@ -122,12 +130,12 @@ public sealed class FormatterTests
 
         var generate = Run(copy, options, "generate");
 
-        Assert.Equal(0, generate.Code);
+        AssertSuccess(generate);
         var form = copy.Read(OrderForm);
         Assert.Contains("      <span className=\"x\">custom</span>\n", form);
         Assert.DoesNotContain(UglyBody, form);
         Assert.Empty(ProtectedRegionParser.Parse(form, OrderForm).Diagnostics);
-        Assert.Equal(0, Run(copy, options, "check").Code);
+        AssertSuccess(Run(copy, options, "check"));
     }
 
     [ToolFact(Tool.Npm)]
@@ -137,9 +145,9 @@ public sealed class FormatterTests
         using var both = new ExampleCopy();
         using var prettierOnly = new ExampleCopy();
 
-        Assert.Equal(0, Run(eslintOnly, Options(eslint: true), "generate").Code);
-        Assert.Equal(0, Run(both, Options(prettier: true, eslint: true), "generate").Code);
-        Assert.Equal(0, Run(prettierOnly, Options(prettier: true), "generate").Code);
+        AssertSuccess(Run(eslintOnly, Options(eslint: true), "generate"));
+        AssertSuccess(Run(both, Options(prettier: true, eslint: true), "generate"));
+        AssertSuccess(Run(prettierOnly, Options(prettier: true), "generate"));
 
         Assert.Contains("  let errors: string[] = [];", prettierOnly.Read(OrderForm));
         Assert.Contains("  const errors: string[] = [];", eslintOnly.Read(OrderForm));
@@ -147,7 +155,7 @@ public sealed class FormatterTests
         var combined = both.Read(OrderForm);
         Assert.Contains("  const errors: string[] = [];", combined);
         Assert.Contains("        <input\n          type=\"text\"\n", combined);
-        Assert.Equal(0, Run(both, Options(prettier: true, eslint: true), "check").Code);
+        AssertSuccess(Run(both, Options(prettier: true, eslint: true), "check"));
     }
 
     [ToolFact(Tool.Npm)]
@@ -161,23 +169,25 @@ public sealed class FormatterTests
         File.Delete(copy.Path_(customerPage));
 
         var first = Run(copy, options, "generate");
-        var second = Run(copy, options, "generate");
 
-        Assert.Equal(0, first.Code);
+        AssertSuccess(first);
         Assert.Contains("update web/src/generated/components/CustomerForm.tsx", first.Out);
         Assert.Contains($"create {customerPage}", first.Out);
         Assert.DoesNotContain(orderPage, first.Out);
         Assert.Equal(edited, copy.Read(orderPage));
+        var second = Run(copy, options, "generate");
+        AssertSuccess(second);
         Assert.Contains("27 outputs (0 created, 0 updated, 0 moved, 27 unchanged), 0 schemas changed, manifest unchanged, 0 deleted", second.Out);
         Assert.Contains("      <h1>Customer</h1>\n", copy.Read(customerPage));
-        Assert.Equal(0, Run(copy, options, "check").Code);
-        Assert.Equal(0, copy.Run("validate", "files").Code);
+        AssertSuccess(Run(copy, options, "check"));
+        AssertSuccess(copy.Run("validate", "files"));
     }
 
     [ToolFact(Tool.CSharpier)]
     public void CSharpier_formats_generated_csharp_including_files_with_an_auto_generated_header()
     {
         using var copy = new ExampleCopy();
+        UseRepositorySdk(copy);
         var options = Options(csharpier: true);
         var builder = KitchenSinkGenerator
             .CreateBuilder(options)
@@ -185,7 +195,7 @@ public sealed class FormatterTests
 
         var generate = copy.Run(builder, "generate");
 
-        Assert.Equal(0, generate.Code);
+        AssertSuccess(generate);
         Assert.Equal("// <auto-generated>\nclass Messy\n{\n    int x;\n}\n", copy.Read("app/KitchenSink.App/Generated/Messy.g.cs"));
         Assert.Contains("update app/KitchenSink.App/Generated/Dtos/CustomerDto.g.cs", generate.Out);
     }
@@ -194,16 +204,15 @@ public sealed class FormatterTests
     public void All_three_formatters_produce_stable_output_that_check_accepts_and_that_still_compiles_and_type_checks()
     {
         using var copy = new ExampleCopy();
+        UseRepositorySdk(copy);
         var options = Options(csharpier: true, prettier: true, eslint: true);
 
-        var generate = Run(copy, options, "generate");
+        AssertSuccess(Run(copy, options, "generate"));
         var again = Run(copy, options, "generate");
-
-        Assert.Equal(0, generate.Code);
-        Assert.Equal(0, again.Code);
+        AssertSuccess(again);
         Assert.Contains("27 outputs (0 created, 0 updated, 0 moved, 27 unchanged), 0 schemas changed, manifest unchanged, 0 deleted", again.Out);
-        Assert.Equal(0, Run(copy, options, "check").Code);
-        Assert.Equal(0, Run(copy, options, "validate", "files").Code);
+        AssertSuccess(Run(copy, options, "check"));
+        AssertSuccess(Run(copy, options, "validate", "files"));
         TypeScriptCheck.AssertPasses(copy);
     }
 }

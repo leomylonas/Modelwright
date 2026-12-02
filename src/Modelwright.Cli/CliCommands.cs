@@ -9,6 +9,7 @@ internal sealed record CliContext(
     GenerationRegistrations Generation,
     GenerationPathOptions Options,
     string Root,
+    GenerationLineEnding LineEnding,
     ParsedCommand Command,
     TextWriter Output,
     TextWriter Error,
@@ -16,7 +17,7 @@ internal sealed record CliContext(
 );
 
 /// <summary>A runnable command. <paramref name="MaxArguments"/> counts the positional words after its name.</summary>
-internal sealed record CliCommand(string Name, Func<CliContext, int> Run, int MaxArguments = 0, bool AcceptsDryRun = false);
+internal sealed record CliCommand(string Name, Func<CliContext, int> Run, int MaxArguments = 0, bool AcceptsDryRun = false, bool AcceptsLineEnding = false);
 
 /// <summary>
 /// The commands of the CLI, used both to validate a command line and to dispatch it. A future command
@@ -26,12 +27,17 @@ internal static class CliCommands
 {
     internal static IReadOnlyList<CliCommand> All { get; } =
     [
-        new("schema", SchemaCommand.Run),
+        new("schema", SchemaCommand.Run, AcceptsLineEnding: true),
         new("validate models", ValidateModelsCommand.Run),
         new("validate files", ValidateFilesCommand.Run, MaxArguments: 1),
         new("validate", context => Math.Max(ValidateModelsCommand.Run(context), ValidateFilesCommand.Run(context))),
-        new("check", context => GenerateCommand.Run(GenerateMode.Check, context)),
-        new("generate", context => GenerateCommand.Run(context.Command.DryRun ? GenerateMode.DryRun : GenerateMode.Apply, context), AcceptsDryRun: true),
+        new("check", context => GenerateCommand.Run(GenerateMode.Check, context), AcceptsLineEnding: true),
+        new(
+            "generate",
+            context => GenerateCommand.Run(context.Command.DryRun ? GenerateMode.DryRun : GenerateMode.Apply, context),
+            AcceptsDryRun: true,
+            AcceptsLineEnding: true
+        ),
     ];
 
     /// <summary>Finds the command named by the longest prefix of <paramref name="words"/>, with the remaining words as its arguments.</summary>

@@ -10,6 +10,10 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
     private readonly List<(string Path, Func<string> Render)> schemas = [];
     private readonly GenerationFormatting formatting = new();
 
+    /// <summary>The line endings written to new or updated outputs and schemas. The default is <see cref="GenerationLineEnding.Auto"/>.</summary>
+    /// <remarks>The ownership manifest always uses LF.</remarks>
+    public GenerationLineEnding LineEnding { get; set; } = GenerationLineEnding.Auto;
+
     /// <summary>Registers a transformation to run in registration order on each valid workspace.</summary>
     public GenerationEngine RegisterTransformation(string name, Action<WorkspaceSnapshot, GenerationEmissionContext> transformation)
     {
@@ -20,7 +24,7 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
     }
 
     /// <summary>Registers a schema candidate as a managed derived output at a destination listed in <see cref="GenerationPathOptions.SchemaPaths"/>.</summary>
-    /// <remarks>On first use an existing file is adopted only if it is identical; otherwise planning fails with GEN008.</remarks>
+    /// <remarks>On first use an existing file is adopted only if its LF-normalized content is identical; otherwise planning fails with GEN008.</remarks>
     public GenerationEngine RegisterSchema(string path, string text)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -96,6 +100,13 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
     {
         cancellationToken.ThrowIfCancellationRequested();
         var schemaOnly = workspace is null;
+        var useCrLf = LineEnding switch
+        {
+            GenerationLineEnding.Auto => OperatingSystem.IsWindows(),
+            GenerationLineEnding.Lf => false,
+            GenerationLineEnding.CrLf => true,
+            _ => throw new ArgumentOutOfRangeException(nameof(LineEnding)),
+        };
         var diagnostics = new List<Diagnostic>(workspace?.Diagnostics ?? []);
         if (workspace is { IsValid: false })
             return new(diagnostics);
@@ -282,7 +293,8 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
                         .ConfigureAwait(false);
                     if (scaffoldAfterError is not null)
                         return Failure(scaffoldAfterError);
-                    files.Add(new(path, GenerationDestinationKind.Output, null, GenerationManifest.Utf8.GetBytes(GenerationManifest.Normalize(after.Text))));
+                    var canonicalScaffold = GenerationManifest.Utf8.GetBytes(after.Text);
+                    files.Add(new(path, GenerationDestinationKind.Output, null, WithOutputLineEndings(canonicalScaffold, useCrLf)));
                     continue;
                 }
 
@@ -327,28 +339,29 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
                 if (afterError is not null)
                     return Failure(afterError);
 
+                var canonical = GenerationManifest.Utf8.GetBytes(final.Text);
+                var content = WithOutputLineEndings(canonical, useCrLf);
+                ManifestEntry entry;
+
                 if (emission.Mode == GenerationMode.Overwrite)
                 {
-                    var content = GenerationManifest.Utf8.GetBytes(GenerationManifest.Normalize(final.Text));
-                    var entry = GenerationManifest.Overwrite(currentPath, emission, content);
+                    entry = GenerationManifest.Overwrite(currentPath, emission, canonical);
                     if (previous?.Regions is { } replaced)
                         RegionOutput.WarnOfRemovedRegions(replaced.Regions, currentPath, emission.Transformation, diagnostics);
-                    writes.Add(new(path, GenerationDestinationKind.Output, existing, content, moveFrom));
-                    entries.Add(entry);
                 }
                 else
                 {
-                    var entry = GenerationManifest.PreserveRegions(currentPath, emission, final.StructuralHash(), final.Baselines(candidate));
+                    entry = GenerationManifest.PreserveRegions(currentPath, emission, final.StructuralHash(), final.Baselines(candidate));
                     previous?.Regions?.WarnOfResetRegions(previous.Entry, entry, diagnostics);
-                    writes.Add(new(path, GenerationDestinationKind.Output, existing, GenerationManifest.Utf8.GetBytes(final.Text), moveFrom));
-                    entries.Add(entry);
                 }
+                writes.Add(new(path, GenerationDestinationKind.Output, existing, content, moveFrom));
+                entries.Add(entry);
             }
 
             if (reuseAfterMoves is not null)
                 files.AddRange(reuseAfterMoves);
 
-            var schemaFiles = PlanSchemas(policy, owned, identities, entries, diagnostics, out var schemaFailure, ref currentPath, cancellationToken);
+            var schemaFiles = PlanSchemas(policy, owned, identities, entries, useCrLf, out var schemaFailure, ref currentPath, cancellationToken);
             if (schemaFailure is not null)
                 return Failure(schemaFailure);
             files.AddRange(schemaFiles);
@@ -385,7 +398,7 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
         Dictionary<string, OwnedOutput> owned,
         OutputIdentities identities,
         List<ManifestEntry> entries,
-        List<Diagnostic> diagnostics,
+        bool useCrLf,
         out Diagnostic? failure,
         ref string? currentPath,
         CancellationToken cancellationToken
@@ -417,10 +430,10 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
                 return planned;
             }
 
-            byte[] desired;
+            byte[] canonical;
             try
             {
-                desired = GenerationManifest.Utf8.GetBytes(
+                canonical = GenerationManifest.Utf8.GetBytes(
                     GenerationManifest.Normalize(render() ?? throw new InvalidOperationException("Rendering returned null instead of text."))
                 );
             }
@@ -443,7 +456,7 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
             else
             {
                 existing = GenerationFiles.Read(path.FullPath);
-                if (existing is null ? GenerationFileSystem.GetAttributesIfPresent(path.FullPath) is not null : !existing.AsSpan().SequenceEqual(desired))
+                if (existing is null ? GenerationFileSystem.GetAttributesIfPresent(path.FullPath) is not null : !MatchesCanonical(existing, canonical))
                 {
                     failure = new(
                         "GEN008",
@@ -456,11 +469,49 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
             }
 
             identities.AddFinalPath(currentPath);
-            entries.Add(GenerationManifest.Schema(currentPath, desired));
-            planned.Add(new(path, GenerationDestinationKind.Schema, existing, desired));
+            entries.Add(GenerationManifest.Schema(currentPath, canonical));
+            planned.Add(new(path, GenerationDestinationKind.Schema, existing, WithOutputLineEndings(canonical, useCrLf)));
         }
 
         return planned;
+    }
+
+    private static bool MatchesCanonical(ReadOnlySpan<byte> existing, ReadOnlySpan<byte> canonical)
+    {
+        int carriageReturn;
+        while ((carriageReturn = existing.IndexOf((byte)'\r')) >= 0)
+        {
+            if (
+                canonical.Length <= carriageReturn
+                || canonical[carriageReturn] != '\n'
+                || !existing[..carriageReturn].SequenceEqual(canonical[..carriageReturn])
+            )
+                return false;
+
+            existing = existing[(carriageReturn + 1)..];
+            if (!existing.IsEmpty && existing[0] == '\n')
+                existing = existing[1..];
+            canonical = canonical[(carriageReturn + 1)..];
+        }
+        return existing.SequenceEqual(canonical);
+    }
+
+    private static byte[] WithOutputLineEndings(byte[] canonical, bool useCrLf)
+    {
+        ReadOnlySpan<byte> bytes = canonical;
+        var lineEndings = useCrLf ? bytes.Count((byte)'\n') : 0;
+        if (lineEndings == 0)
+            return canonical;
+
+        var output = new byte[canonical.Length + lineEndings];
+        var offset = 0;
+        foreach (var value in bytes)
+        {
+            if (value == '\n')
+                output[offset++] = (byte)'\r';
+            output[offset++] = value;
+        }
+        return output;
     }
 
     private static GenerationPathOptions WithLoadedDocuments(GenerationPathOptions options, WorkspaceSnapshot workspace)

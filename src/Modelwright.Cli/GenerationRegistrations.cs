@@ -16,13 +16,14 @@ internal sealed class GenerationRegistrations
         {
             ModelPatterns = [.. options.ModelPatterns, .. yaml.Registrations.Select(registration => registration.Pattern)],
             SchemaPaths = [.. options.SchemaPaths, .. schemas.Select(schema => schema.Path)],
+            ProtectedPaths = [.. options.ProtectedPaths, RootConfiguration.FileName],
         };
 
     /// <summary>Creates an engine whose schema candidates are the registered models' exported schemas.</summary>
-    internal GenerationEngine CreateEngine(YamlWorkspaceBuilder yaml, GenerationPathOptions options, string root)
+    internal GenerationEngine CreateEngine(YamlWorkspaceBuilder yaml, GenerationPathOptions options, string root, GenerationLineEnding lineEnding)
     {
         var schemas = ModelSchemaExporter.Export(yaml);
-        var engine = new GenerationEngine(Expand(options, yaml, schemas), root);
+        var engine = new GenerationEngine(Expand(options, yaml, schemas), root) { LineEnding = lineEnding };
         foreach (var schema in schemas)
             engine.RegisterSchema(schema.Path, schema.Text);
         foreach (var (name, run) in Transformations)

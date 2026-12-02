@@ -1,5 +1,20 @@
 # Generation
 
+## Line endings
+
+By default, generated files use CRLF on Windows and LF elsewhere. To pin one style on every platform, add `.modelwright.json` to the [repository root](getting-started.md#root-configuration). The kitchen sink pins LF for its committed outputs:
+
+<!-- example: examples/KitchenSink/.modelwright.json -->
+```json
+{
+  "lineEnding": "lf"
+}
+```
+
+The `lineEnding` property accepts `lf`, `crlf`, or `auto`. A missing file or omitted property means `auto`. For `generate` (including `--dry-run`), `check`, and `schema`, pass `--line-ending <value>` or `--line-ending=<value>` to override the root setting. These commands reject invalid configuration even when an override is given. Validation commands do not read the file or accept the option.
+
+Modelwright uses LF internally and applies the selected style after merging and formatting. This applies to managed outputs, schemas, and newly created `CreateOnly` files. Changing only the line endings makes a managed file stale in `check` and rewrites it on generation without changing ownership hashes. Enabled regions remain preserved subject to [formatter behaviour](#formatting); their line endings follow the selected style. Existing `CreateOnly` files are not rewritten. The [ownership manifest](#manifest-ownership) itself always uses LF.
+
 ## T4 setup and composition
 
 T4 is recommended, not required: a transformation is any C# that calls `Emit`. The kitchen sink uses precompiled (build-time) T4 templates, so no template engine runs at generation time. The project references `T4.BuildTools` and `System.CodeDom` (preprocessed templates use its types) and preprocesses every template:
@@ -66,6 +81,8 @@ When the CLI runs a transformation, `context.Services` exposes the same scoped s
 Outside the CLI, use `GenerationEngine(paths, defaultRoot)`: `RegisterTransformation`, `RegisterSchema`, `RegisterFormatter`, then `Plan(snapshot, root)` (or `PlanAsync`) which returns a `GenerationPlan` without touching disk. `plan.Changes` lists creates, updates, moves and deletes (the manifest is last); `plan.Diagnostics` and `plan.IsValid` report problems; `plan.Check()` returns diagnostics for anything stale; `plan.Apply()` writes only changed files and fails with `GEN015` if a file changed after planning. `GenerationEngine.PlanSchemas` plans schemas alone. `GenerationOwnershipValidator` validates the manifest against files without loading models.
 
 When calling `Plan` or `PlanAsync` directly, pass `services:` to supply a service provider. Otherwise `GenerationEmissionContext.Services` is `null`.
+
+For direct API calls, set `GenerationEngine.LineEnding` to `GenerationLineEnding.Lf`, `GenerationLineEnding.CrLf`, or `GenerationLineEnding.Auto` (the default) before planning. The engine does not read `.modelwright.json` itself.
 
 ## Protected marker syntax
 
@@ -184,6 +201,7 @@ Consequences:
 All paths are relative to the [root](getting-started.md#root-configuration). Generation refuses to write or delete a path that is protected input or unsafe (`GEN011`):
 
 - Inputs are protected automatically: discovered model documents, registered model patterns (even with no matches yet) and the generator source directories you list. `GenerationPathOptions.GeneratorSourceDirectories` and `ProtectedPaths` add more.
+- The CLI protects the root `.modelwright.json` even when it does not exist yet.
 - Outputs must be relative, with no `..`, absolute path, invalid or ambiguous segments, case-insensitive collisions, or symlink/reparse-point components. `AllowedOutputs`, when set, restricts outputs to those locations.
 - The manifest and schema destinations are the only exceptions to the output rules, never to input protection.
 
@@ -200,7 +218,7 @@ This is an accident guard, not a sandbox: a trusted extension can still write an
 
 Nothing is formatted unless you register formatters. Implement `IGenerationFormatter` (`AppliesTo(path)`, `FormatAsync`) or use `ExternalProcessFormatter(executable, arguments, pathPattern, workingDirectory, timeout)`. External formatters run on an isolated temporary copy of the candidate; one argument must contain `{candidate}`; arguments are passed as discrete values, never through a shell; the default timeout is 30 seconds. A failure, timeout or marker corruption is `GEN017`.
 
-Each formatter has a stage. `BeforeMerge` formats only template output and default bodies, leaving enabled bodies byte for byte. `AfterMerge` (the default) formats the whole merged file, including enabled bodies, and exact preservation is then not guaranteed. Markers must survive formatting unchanged in identity, state, count and order. Formatters run during `check` and `generate --dry-run` too, so use identical formatter configuration for `check` and `generate`, with the same tool versions.
+Each formatter has a stage. `BeforeMerge` formats only template output and default bodies, leaving the text in enabled bodies intact apart from [line-ending conversion](#line-endings). `AfterMerge` (the default) formats the whole merged file, including enabled bodies, and exact preservation is then not guaranteed. Markers must survive formatting unchanged in identity, state, count and order. Formatters run during `check` and `generate --dry-run` too, so use identical formatter configuration for `check` and `generate`, with the same tool versions.
 
 The kitchen sink is unformatted by default and opts in with `KITCHENSINK_FORMATTERS=csharpier,prettier,eslint` (or `all`), plus `KITCHENSINK_PRETTIER_STAGE=before-merge|after-merge`. It pins CSharpier 1.4.2 (`dotnet tool restore`; `--include-generated` is needed), Prettier 3.10.1 and ESLint 9.39.5 (`npm ci` in `web`). ESLint runs after the merge and applies fixes only.
 

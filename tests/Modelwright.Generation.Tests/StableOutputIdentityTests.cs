@@ -35,7 +35,7 @@ public sealed class StableOutputIdentityTests : IDisposable
         Assert.Equal(manifestBefore, File.ReadAllText(Absolute(Manifest)));
         Assert.Empty(plan.Apply());
         Assert.False(File.Exists(Absolute(OldPath)));
-        Assert.Equal("new header\n" + custom, File.ReadAllText(Absolute(NewPath)));
+        Assert.Equal("new header\n" + Region("  user content\n", enabled: true), File.ReadAllText(Absolute(NewPath)));
         using var manifest = JsonDocument.Parse(File.ReadAllText(Absolute(Manifest)));
         var entry = Assert.Single(manifest.RootElement.GetProperty("entries").EnumerateArray());
         Assert.Equal(NewPath, entry.GetProperty("path").GetString());
@@ -306,7 +306,9 @@ public sealed class StableOutputIdentityTests : IDisposable
     public void Dispose() => Directory.Delete(root, recursive: true);
 
     private GenerationPlan Plan(Action<GenerationEmissionContext> emit) =>
-        new GenerationEngine(new(Manifest), root).RegisterTransformation("models", (_, output) => emit(output)).Plan(workspace);
+        new GenerationEngine(new(Manifest), root) { LineEnding = GenerationLineEnding.Lf }
+            .RegisterTransformation("models", (_, output) => emit(output))
+            .Plan(workspace);
 
     private static void EmitArticle(GenerationEmissionContext output, string path, string? id, string header = "") =>
         output.Emit(path, () => header + Region("default\n"), GenerationMode.PreserveRegions, stableId: id);

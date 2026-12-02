@@ -25,7 +25,9 @@ internal static class GenerateCommand
         {
             var services = scope.ServiceProvider;
             workspace = context.Yaml.BuildFromDirectory(context.Root, cancellationToken, services);
-            plan = context.Generation.CreateEngine(context.Yaml, context.Options, context.Root).Plan(workspace, context.Root, cancellationToken, services);
+            plan = context
+                .Generation.CreateEngine(context.Yaml, context.Options, context.Root, context.LineEnding)
+                .Plan(workspace, context.Root, cancellationToken, services);
         }
 
         var diagnostics = mode switch

@@ -46,7 +46,9 @@ internal sealed class ToolFactAttribute : FactAttribute
     }
 
     private static string? ProbeCSharpier() =>
-        Run("dotnet", ["csharpier", "--version"], ExampleCopy.Source) ? null : "CSharpier is not restored: run `dotnet tool restore` in examples/KitchenSink.";
+        Run("dotnet", ["tool", "run", "csharpier", "--", "--version"], ExampleCopy.Source)
+            ? null
+            : "CSharpier is not restored: run `dotnet tool restore` in examples/KitchenSink.";
 
     private static bool Run(string executable, string[] arguments, string directory)
     {

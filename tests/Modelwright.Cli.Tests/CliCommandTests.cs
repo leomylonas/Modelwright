@@ -10,6 +10,7 @@ public sealed class CliCommandTests : IDisposable
 {
     private const string Manifest = ".modelwright/manifest.json";
     private const string Secret = "SECRET-GENERATED-BODY";
+    private const string RootConfig = ".modelwright.json";
     private readonly string temp = Directory.CreateTempSubdirectory("modelwright-cli-cmd-").FullName;
     private int renders;
     private int validations;
@@ -57,6 +58,112 @@ public sealed class CliCommandTests : IDisposable
         Directory
             .EnumerateFiles(root, "*", SearchOption.AllDirectories)
             .ToDictionary(path => Path.GetRelativePath(root, path), path => (File.ReadAllText(path), File.GetLastWriteTimeUtc(path)));
+
+    [Fact]
+    public void Check_and_generate_take_the_cli_line_ending_over_the_resolved_roots_config()
+    {
+        var defaultRoot = Repo();
+        File.WriteAllText(Path.Combine(defaultRoot, RootConfig), "invalid");
+        var root = Repo();
+        File.WriteAllText(Path.Combine(root, RootConfig), """{"lineEnding":"crlf"}""");
+        var output = Path.Combine(root, "out/Hobbit.txt");
+        var builder = Builder().UseDefaultRoot(defaultRoot);
+
+        Assert.Equal(0, Run(builder, "generate", "--root", root).Code);
+        Assert.Equal($"{Secret} Hobbit\r\n", File.ReadAllText(output));
+        Assert.Equal(0, Run(builder, "check", "--root", root).Code);
+
+        var stale = Run(builder, "check", "--root", root, "--line-ending=lf");
+        Assert.Equal(1, stale.Code);
+        Assert.Contains("out/Hobbit.txt: error GEN009", stale.Err);
+        var dryRun = Run(builder, "generate", "--dry-run", "--root", root, "--line-ending=lf");
+        Assert.Equal(0, dryRun.Code);
+        Assert.Contains("update out/Hobbit.txt", dryRun.Out);
+        Assert.Equal($"{Secret} Hobbit\r\n", File.ReadAllText(output));
+
+        Assert.Equal(0, Run(builder, "generate", "--root", root, "--line-ending", "lf").Code);
+        Assert.Equal($"{Secret} Hobbit\n", File.ReadAllText(output));
+        Assert.Equal(0, Run(builder, "check", "--root", root, "--line-ending=lf").Code);
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("{}", false)]
+    [InlineData("""{"lineEnding":"auto"}""", false)]
+    [InlineData(null, true)]
+    public void Auto_uses_the_platform_line_ending(string? config, bool explicitAuto)
+    {
+        var root = Repo();
+        if (explicitAuto)
+            config = OperatingSystem.IsWindows() ? """{"lineEnding":"lf"}""" : """{"lineEnding":"crlf"}""";
+        if (config is not null)
+            File.WriteAllText(Path.Combine(root, RootConfig), config);
+        var result = Run(Builder(), explicitAuto ? ["generate", "--root", root, "--line-ending=auto"] : ["generate", "--root", root]);
+
+        Assert.Equal(0, result.Code);
+        Assert.Equal($"{Secret} Hobbit{Environment.NewLine}", File.ReadAllText(Path.Combine(root, "out/Hobbit.txt")));
+    }
+
+    [Fact]
+    public void Schema_uses_the_configured_line_endings_but_writes_the_manifest_in_lf()
+    {
+        var root = Repo();
+        File.WriteAllText(Path.Combine(root, RootConfig), """{"lineEnding":"crlf"}""");
+        var builder = Builder();
+        var schemaPath = Path.Combine(root, "schemas/shelf.schema.json");
+
+        Assert.Equal(0, Run(builder, "schema", "--root", root).Code);
+        var schema = File.ReadAllText(schemaPath);
+        Assert.Contains("\r\n", schema);
+        Assert.DoesNotContain("\n", schema.Replace("\r\n", "", StringComparison.Ordinal));
+        var manifestPath = Path.Combine(root, Manifest);
+        var manifest = File.ReadAllText(manifestPath);
+        Assert.Contains("\n", manifest);
+        Assert.DoesNotContain("\r", manifest);
+
+        Assert.Equal(0, Run(builder, "schema", "--root", root, "--line-ending=lf").Code);
+        Assert.Equal(schema.Replace("\r\n", "\n", StringComparison.Ordinal), File.ReadAllText(schemaPath));
+        Assert.Equal(manifest, File.ReadAllText(manifestPath));
+    }
+
+    [Theory]
+    [InlineData("{", "Invalid JSON")]
+    [InlineData("[]", "JSON object")]
+    [InlineData("""{"line-ending":"lf"}""", "line-ending")]
+    [InlineData("""{"lineEnding":null}""", "lf, crlf, or auto")]
+    [InlineData("""{"lineEnding":"native"}""", "lf, crlf, or auto")]
+    [InlineData("""{"lineEnding":"lf","lineEnding":"crlf"}""", "more than once")]
+    public void Invalid_root_config_fails_before_writing_even_with_a_cli_override(string config, string message)
+    {
+        var root = Repo();
+        File.WriteAllText(Path.Combine(root, RootConfig), config);
+        var before = Snapshot(root);
+
+        var result = Run(Builder(), "generate", "--root", root, "--line-ending=lf");
+
+        Assert.Equal(1, result.Code);
+        Assert.Contains(RootConfig, result.Err);
+        Assert.Contains(message, result.Err);
+        Assert.Equal(before, Snapshot(root));
+    }
+
+    [Theory]
+    [InlineData("generate")]
+    [InlineData("schema")]
+    public void Root_config_path_is_protected_even_if_it_does_not_exist(string command)
+    {
+        var root = Repo();
+        var builder = new CliBuilder()
+            .RegisterModel<Shelf>("models/*.yaml", command == "schema" ? RootConfig : "schemas/shelf.schema.json")
+            .AddTransformation("config", (_, output) => output.Emit(RootConfig, "{}"));
+
+        var result = Run(builder, command, "--root", root);
+
+        Assert.Equal(1, result.Code);
+        Assert.Contains("GEN011", result.Err);
+        Assert.Contains("protected input", result.Err);
+        Assert.False(File.Exists(Path.Combine(root, RootConfig)));
+    }
 
     [Fact]
     public void Generate_applies_changed_outputs_only_and_summarises_without_generated_code()

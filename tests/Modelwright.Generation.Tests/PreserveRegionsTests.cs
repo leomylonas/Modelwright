@@ -33,9 +33,9 @@ public sealed class PreserveRegionsTests : IDisposable
         Write(Output, customised);
         var plan = engine.Plan(workspace);
 
-        Assert.Equal([new(Output, GenerationChangeKind.Unchanged), new(Manifest, GenerationChangeKind.Unchanged)], plan.Changes);
+        Assert.Equal([new(Output, GenerationChangeKind.Update), new(Manifest, GenerationChangeKind.Unchanged)], plan.Changes);
         Assert.Empty(plan.Apply());
-        Assert.Equal(customised, Read(Output));
+        Assert.Equal("before\n" + Region("body", "  user content\n\t\n", enabled: true) + "after\n", Read(Output));
         Assert.Equal(manifest, Read(Manifest));
     }
 
@@ -213,10 +213,12 @@ public sealed class PreserveRegionsTests : IDisposable
         Write(Output, custom.Replace("\n", newline, StringComparison.Ordinal));
         generated = generated.Replace("\n", newline, StringComparison.Ordinal);
 
-        Assert.Empty(engine.Plan(workspace).Apply());
+        var plan = engine.Plan(workspace);
+        Assert.Equal([new(Output, GenerationChangeKind.Update), new(Manifest, GenerationChangeKind.Unchanged)], plan.Changes);
+        Assert.Empty(plan.Apply());
 
         Assert.Equal(manifest, Read(Manifest));
-        Assert.Equal(Region("enabled", $"first{newline}second{newline}", enabled: true) + Region("disabled", "default\n"), Read(Output));
+        Assert.Equal(custom, Read(Output));
     }
 
     [Theory]
@@ -252,8 +254,9 @@ public sealed class PreserveRegionsTests : IDisposable
         Assert.Empty(preserve.Plan(workspace).Apply());
         var edited = Region("body", "custom\n", enabled: true);
         Write(Output, edited);
-        var overwrite = new GenerationEngine(new(Manifest), defaultRoot: root).RegisterTransformation("models", (_, output) =>
-            output.Emit(Output, "replacement\n")
+        var overwrite = new GenerationEngine(new(Manifest), defaultRoot: root) { LineEnding = GenerationLineEnding.Lf }.RegisterTransformation(
+            "models",
+            (_, output) => output.Emit(Output, "replacement\n")
         );
 
         var plan = overwrite.Plan(workspace);
@@ -287,7 +290,7 @@ public sealed class PreserveRegionsTests : IDisposable
     }
 
     private GenerationEngine CreateEngine(Func<string?> render) =>
-        new GenerationEngine(new(Manifest), defaultRoot: root).RegisterTransformation("models", (_, output) =>
+        new GenerationEngine(new(Manifest), defaultRoot: root) { LineEnding = GenerationLineEnding.Lf }.RegisterTransformation("models", (_, output) =>
         {
             if (render() is { } text)
                 output.Emit(Output, text, GenerationMode.PreserveRegions);

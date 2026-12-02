@@ -21,7 +21,7 @@ public sealed class CliHost
     public const int UsageError = 2;
 
     internal const string Help = """
-        Usage: <executable> <command> [--root <path>]
+        Usage: <executable> <command> [options]
 
         Commands:
           schema                 Write registered JSON schemas whose content changed.
@@ -33,8 +33,9 @@ public sealed class CliHost
           generate --dry-run     Plan generation and list the operations and warnings. Writes nothing.
 
         Options:
-          --root <path>     Repository root. Defaults to the configured root, then the working directory.
-          -h, --help        Show this help.
+          --root <path>          Repository root. Defaults to the configured root, then the working directory.
+          --line-ending <value>  auto, lf, or crlf. Overrides .modelwright.json for generate, check and schema.
+          -h, --help             Show this help.
 
         Exit codes: 0 success, 1 failure, 2 usage error.
         Summaries go to stdout; diagnostics go to stderr.
@@ -74,17 +75,21 @@ public sealed class CliHost
 
         try
         {
+            var handler = command.Command!;
+            var root = GenerationRoot.Resolve(command.Root, defaultRoot);
+            var configuredLineEnding = handler.AcceptsLineEnding ? RootConfiguration.ReadLineEnding(root) : GenerationLineEnding.Auto;
             var context = new CliContext(
                 yaml,
                 generation,
                 paths(),
-                GenerationRoot.Resolve(command.Root, defaultRoot),
+                root,
+                command.LineEnding ?? configuredLineEnding,
                 command,
                 output,
                 error,
                 cancellationToken
             );
-            return command.Command!.Run(context);
+            return handler.Run(context);
         }
         catch (OperationCanceledException)
         {
@@ -99,7 +104,14 @@ public sealed class CliHost
     }
 }
 
-internal sealed record ParsedCommand(CliCommand? Command, string? Root, bool ShowHelp, bool DryRun = false, string? File = null);
+internal sealed record ParsedCommand(
+    CliCommand? Command,
+    string? Root,
+    bool ShowHelp,
+    bool DryRun = false,
+    string? File = null,
+    GenerationLineEnding? LineEnding = null
+);
 
 internal static class CommandLine
 {
@@ -108,6 +120,7 @@ internal static class CommandLine
         command = new(null, null, false);
         error = null;
         string? root = null;
+        GenerationLineEnding? lineEnding = null;
         var help = false;
         var dryRun = false;
         List<string> words = [];
@@ -137,6 +150,32 @@ internal static class CommandLine
                 }
                 root = value;
             }
+            else if (argument == "--line-ending" || argument.StartsWith("--line-ending=", StringComparison.Ordinal))
+            {
+                if (lineEnding is not null)
+                {
+                    error = "Option --line-ending was given more than once.";
+                    return false;
+                }
+
+                var value =
+                    argument == "--line-ending"
+                        ? i + 1 < args.Length && !args[i + 1].StartsWith('-')
+                            ? args[++i]
+                            : null
+                        : argument["--line-ending=".Length..];
+                if (string.IsNullOrEmpty(value))
+                {
+                    error = $"Option --line-ending requires a value: {RootConfiguration.LineEndingValues}.";
+                    return false;
+                }
+                lineEnding = RootConfiguration.ParseLineEnding(value);
+                if (lineEnding is null)
+                {
+                    error = $"Invalid value '{value}' for --line-ending. Expected {RootConfiguration.LineEndingValues}.";
+                    return false;
+                }
+            }
             else if (argument.StartsWith('-'))
             {
                 error = $"Unknown option '{argument}'.";
@@ -162,8 +201,13 @@ internal static class CommandLine
                 $"Option --dry-run applies only to the {string.Join(" and ", CliCommands.All.Where(command => command.AcceptsDryRun).Select(command => command.Name))} command.";
             return false;
         }
+        if (lineEnding is not null && !match.AcceptsLineEnding)
+        {
+            error = "Option --line-ending applies only to generate, check and schema.";
+            return false;
+        }
         var file = arguments.Count == 1 ? arguments[0] : null;
-        command = new(match, root, false, dryRun, file);
+        command = new(match, root, false, dryRun, file, lineEnding);
         return true;
     }
 }

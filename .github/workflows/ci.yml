@@ -29,6 +29,8 @@ jobs:
         working-directory: examples/KitchenSink/web
       - run: dotnet tool restore
         working-directory: examples/KitchenSink
+      - run: dotnet tool run csharpier -- --version
+        working-directory: examples/KitchenSink
       - run: dotnet restore
       - run: dotnet build --no-restore --configuration Release -warnaserror
       - run: dotnet test --no-build --configuration Release

@@ -15,6 +15,7 @@ internal sealed record GenerationManifest([property: JsonRequired] int Version, 
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         AllowDuplicateProperties = false,
         WriteIndented = true,
+        NewLine = "\n",
         Converters = { new ManifestModeConverter() },
     };
     private const int CurrentVersion = 1;
@@ -61,10 +62,10 @@ internal sealed record GenerationManifest([property: JsonRequired] int Version, 
     internal static byte[] Write(IEnumerable<ManifestEntry> entries) =>
         Utf8.GetBytes(JsonSerializer.Serialize(new GenerationManifest(CurrentVersion, entries.ToArray()), Json) + "\n");
 
-    internal static ManifestEntry Overwrite(string path, GenerationEmission emission, byte[] content) =>
-        new(path, ManifestMode.Overwrite, emission.Transformation, emission.Template, Hash(content), StableId: emission.StableId);
+    internal static ManifestEntry Overwrite(string path, GenerationEmission emission, ReadOnlySpan<byte> canonical) =>
+        new(path, ManifestMode.Overwrite, emission.Transformation, emission.Template, Hash(canonical), StableId: emission.StableId);
 
-    internal static ManifestEntry Schema(string path, byte[] content) => new(path, ManifestMode.Schema, "schema", null, Hash(content));
+    internal static ManifestEntry Schema(string path, ReadOnlySpan<byte> canonical) => new(path, ManifestMode.Schema, "schema", null, Hash(canonical));
 
     internal static ManifestEntry PreserveRegions(
         string path,

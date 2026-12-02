@@ -21,6 +21,7 @@ internal static class OwnedFileIntegrity
         string hash;
         if (entry.Mode == ManifestMode.PreserveRegions)
         {
+            text = GenerationManifest.Normalize(text);
             var parsed = ProtectedRegionParser.Parse(text, entry.Path);
             if (parsed.Diagnostics.Count != 0)
                 return parsed.Diagnostics[0] with { Transformation = entry.Transformation };
@@ -33,7 +34,7 @@ internal static class OwnedFileIntegrity
             if (
                 hash != entry.StructuralHash
                 && entry.Mode != ManifestMode.Schema
-                && ProtectedRegionParser.Parse(text, entry.Path).Diagnostics is [var error, ..]
+                && ProtectedRegionParser.Parse(GenerationManifest.Normalize(text), entry.Path).Diagnostics is [var error, ..]
             )
                 return error with { Transformation = entry.Transformation };
         }

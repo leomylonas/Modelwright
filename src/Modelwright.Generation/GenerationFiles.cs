@@ -1,3 +1,7 @@
+using System.Buffers.Binary;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 using Modelwright.Core;
 
 namespace Modelwright.Generation;
@@ -59,7 +63,7 @@ internal static class GenerationFiles
         {
             using (stream)
                 stream.Write(bytes);
-            File.Move(temporary, path.FullPath, overwrite);
+            MoveIntoPlace(temporary, path.FullPath, overwrite);
         }
         catch
         {
@@ -69,6 +73,96 @@ internal static class GenerationFiles
 
         return null;
     }
+
+    private static void MoveIntoPlace(string source, string destination, bool overwrite)
+    {
+        try
+        {
+            File.Move(source, destination, overwrite);
+        }
+        catch (UnauthorizedAccessException) when (overwrite && OperatingSystem.IsWindows())
+        {
+            // MoveFileEx refuses an open destination even when readers share delete access.
+            // A POSIX rename swaps the directory entry without changing what those readers see.
+            if (!TryReplaceWindowsFile(source, destination))
+                throw;
+        }
+    }
+
+    private static bool TryReplaceWindowsFile(string source, string destination)
+    {
+        const uint deleteAccess = 0x00010000;
+        const uint openReparsePoint = 0x00200000;
+        const int fileRenameInfoEx = 22;
+        const int replaceIfExists = 0x1;
+        const int posixSemantics = 0x2;
+        const int errorInvalidParameter = 87;
+
+        using var handle = CreateFile(
+            WindowsLongPath(source),
+            deleteAccess,
+            FileShare.ReadWrite | FileShare.Delete,
+            IntPtr.Zero,
+            FileMode.Open,
+            openReparsePoint,
+            IntPtr.Zero
+        );
+        if (handle.IsInvalid)
+            throw WindowsIoError(Marshal.GetLastPInvokeError());
+
+        // FILE_RENAME_INFO: DWORD flags, aligned null HANDLE, DWORD byte count, inline UTF-16 name.
+        var nameLengthOffset = 2 * IntPtr.Size;
+        var nameOffset = nameLengthOffset + sizeof(int);
+        var name = MemoryMarshal.AsBytes(WindowsLongPath(destination).AsSpan());
+        var info = new byte[nameOffset + name.Length + sizeof(int)];
+        BinaryPrimitives.WriteInt32LittleEndian(info, replaceIfExists | posixSemantics);
+        BinaryPrimitives.WriteInt32LittleEndian(info.AsSpan(nameLengthOffset), name.Length);
+        name.CopyTo(info.AsSpan(nameOffset));
+
+        if (SetFileInformationByHandle(handle, fileRenameInfoEx, info, info.Length))
+            return true;
+
+        var error = Marshal.GetLastPInvokeError();
+        // Filesystems without FileRenameInfoEx support can reject it with ERROR_INVALID_PARAMETER.
+        if (error == errorInvalidParameter)
+            return false;
+
+        throw WindowsIoError(error);
+    }
+
+    private static string WindowsLongPath(string path)
+    {
+        if (
+            path.Length < 260
+            || path.StartsWith(@"\\?\", StringComparison.Ordinal)
+            || path.StartsWith(@"\\.\", StringComparison.Ordinal)
+            || path.StartsWith(@"\??\", StringComparison.Ordinal)
+        )
+            return path;
+
+        return path.StartsWith(@"\\", StringComparison.Ordinal) ? string.Concat(@"\\?\UNC\", path.AsSpan(2)) : @"\\?\" + path;
+    }
+
+    private static IOException WindowsIoError(int errorCode)
+    {
+        var error = new Win32Exception(errorCode);
+        return new IOException(error.Message, error);
+    }
+
+    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    private static extern SafeFileHandle CreateFile(
+        string path,
+        uint desiredAccess,
+        FileShare shareMode,
+        IntPtr securityAttributes,
+        FileMode creationDisposition,
+        uint flagsAndAttributes,
+        IntPtr templateFile
+    );
+
+    [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetFileInformationByHandle(SafeFileHandle handle, int informationClass, byte[] information, int bufferSize);
 
     internal static bool IsIoFailure(Exception exception) => exception is IOException or UnauthorizedAccessException;
 

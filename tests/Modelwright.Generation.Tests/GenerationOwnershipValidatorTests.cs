@@ -183,14 +183,16 @@ public sealed class GenerationOwnershipValidatorTests : IDisposable
 
     private void Generate(GenerationPathOptions options, Action<GenerationEmissionContext> emit)
     {
-        var engine = new GenerationEngine(options, defaultRoot: root).RegisterTransformation("models", (_, output) => emit(output));
+        var engine = new GenerationEngine(options, defaultRoot: root) { LineEnding = GenerationLineEnding.Lf }.RegisterTransformation("models", (_, output) =>
+            emit(output)
+        );
         Assert.Empty(engine.Plan(new WorkspaceBuilder().Build()).Apply());
     }
 
     private static string Region(string body, bool enabled = false) =>
         $"// <protected id=\"body\" enabled=\"{(enabled ? "true" : "false")}\">\n{body}// </protected id=\"body\">\n";
 
-    private string Absolute(string relativePath) => Path.Combine(root, relativePath);
+    private string Absolute(string relativePath) => Path.GetFullPath(relativePath, root);
 
     public void Dispose() => Directory.Delete(root, recursive: true);
 }

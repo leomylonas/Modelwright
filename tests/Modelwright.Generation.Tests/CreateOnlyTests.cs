@@ -155,7 +155,7 @@ public sealed class CreateOnlyTests : IDisposable
         Assert.DoesNotContain(manifest.RootElement.GetProperty("entries").EnumerateArray(), entry => entry.GetProperty("path").GetString() == Output);
     }
 
-    private GenerationEngine CreateEngine() => new(new GenerationPathOptions(Manifest), defaultRoot: root);
+    private GenerationEngine CreateEngine() => new(new GenerationPathOptions(Manifest), defaultRoot: root) { LineEnding = GenerationLineEnding.Lf };
 
     private string Absolute(string path) => Path.Combine(root, path);
 

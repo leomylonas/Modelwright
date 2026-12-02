@@ -52,6 +52,37 @@ public sealed class CliHostTests : IDisposable
         Assert.Equal(2, Run(host, "validate", "models", "--dry-run").Code);
     }
 
+    [Theory]
+    [InlineData("requires a value: lf, crlf, or auto", "--line-ending")]
+    [InlineData("requires a value: lf, crlf, or auto", "--line-ending=")]
+    [InlineData("requires a value: lf, crlf, or auto", "--line-ending", "--dry-run")]
+    [InlineData("native", "--line-ending", "native")]
+    [InlineData("LF", "--line-ending=LF")]
+    [InlineData("more than once", "--line-ending", "lf", "--line-ending=crlf")]
+    public void Bad_line_ending_options_report_usage_errors(string message, params string[] options)
+    {
+        var result = Run(Builder().Build(), ["generate", .. options, "--root", Repo()]);
+
+        Assert.Equal(2, result.Code);
+        Assert.Contains("--line-ending", result.Err);
+        Assert.Contains(message, result.Err);
+        Assert.Empty(result.Out);
+    }
+
+    [Fact]
+    public void Validation_does_not_accept_line_ending_options_or_read_the_root_config()
+    {
+        var root = Repo();
+        File.WriteAllText(Path.Combine(root, ".modelwright.json"), "invalid");
+        var host = Builder().UseDefaultRoot(root).Build();
+
+        Assert.Equal(0, Run(host, "validate").Code);
+        var result = Run(host, "validate", "--line-ending=lf");
+        Assert.Equal(2, result.Code);
+        Assert.Contains("applies only", result.Err);
+        Assert.Contains("--line-ending", result.Err);
+    }
+
     [Fact]
     public void Help_succeeds_without_prompting_and_usage_errors_exit_two()
     {

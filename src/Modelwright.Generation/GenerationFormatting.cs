@@ -38,6 +38,7 @@ internal sealed class GenerationFormatting
                 var text = await formatter.FormatAsync(candidate.Text, context, cancellationToken).ConfigureAwait(false)
                     ?? throw new InvalidOperationException("Formatting returned null instead of text.");
                 cancellationToken.ThrowIfCancellationRequested();
+                text = GenerationManifest.Normalize(text);
                 if (text == candidate.Text)
                     continue;
 
