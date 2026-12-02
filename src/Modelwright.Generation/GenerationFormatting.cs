@@ -17,7 +17,7 @@ internal sealed class GenerationFormatting
     }
 
     internal async ValueTask<(RegionOutput Candidate, Diagnostic? Error)> ApplyAsync(RegionOutput candidate, FormatterStage stage,
-        GenerationFormattingContext context, string transformation, CancellationToken cancellationToken)
+        GenerationFormattingContext context, string transformation, CancellationToken cancellationToken, bool markersAreOperative = true)
     {
         foreach (var (formatter, registeredStage) in formatters)
         {
@@ -36,6 +36,11 @@ internal sealed class GenerationFormatting
                     continue;
 
                 GenerationManifest.Utf8.GetByteCount(text);
+                if (!markersAreOperative)
+                {
+                    candidate = new(text, []);
+                    continue;
+                }
                 var parsed = ProtectedRegionParser.Parse(text, context.DestinationPath);
                 if (parsed.Diagnostics.Count != 0)
                     return Failure(formatter, parsed.Diagnostics[0].Message);

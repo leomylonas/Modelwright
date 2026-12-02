@@ -170,7 +170,16 @@ public sealed class GenerationEngine(GenerationPathOptions paths, string? defaul
 
                 if (emission.Mode == GenerationMode.CreateOnly)
                 {
-                    files.Add(new(path, GenerationDestinationKind.Output, null, GenerationManifest.Utf8.GetBytes(text)));
+                    var scaffoldContext = new GenerationFormattingContext(currentPath, canonicalRoot);
+                    var (before, scaffoldBeforeError) = await formatting.ApplyAsync(new(text, []), FormatterStage.BeforeMerge,
+                        scaffoldContext, emission.Transformation, cancellationToken, markersAreOperative: false).ConfigureAwait(false);
+                    if (scaffoldBeforeError is not null)
+                        return Failure(scaffoldBeforeError);
+                    var (after, scaffoldAfterError) = await formatting.ApplyAsync(before, FormatterStage.AfterMerge,
+                        scaffoldContext, emission.Transformation, cancellationToken, markersAreOperative: false).ConfigureAwait(false);
+                    if (scaffoldAfterError is not null)
+                        return Failure(scaffoldAfterError);
+                    files.Add(new(path, GenerationDestinationKind.Output, null, GenerationManifest.Utf8.GetBytes(GenerationManifest.Normalize(after.Text))));
                     continue;
                 }
 

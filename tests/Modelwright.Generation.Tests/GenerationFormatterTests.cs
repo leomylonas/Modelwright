@@ -52,6 +52,7 @@ public sealed class GenerationFormatterTests : IDisposable
         Assert.Empty((await engine.PlanAsync(workspace)).Apply());
 
         Assert.Equal("header custom\n" + Region("enabled", "user directive\n", enabled: true) + Region("disabled", "custom\n"), Read(Output));
+        Assert.Empty(new GenerationOwnershipValidator(new(Manifest), defaultRoot: root).ValidateOwnership().Diagnostics);
         using var manifest = JsonDocument.Parse(Read(Manifest));
         var entry = manifest.RootElement.GetProperty("entries")[0];
         Assert.Equal("sha256:e6f0de860a8930194986b6a9fccde313f672cd4a4e5a2de3d9634ddbf590c57b", entry.GetProperty("structuralHash").GetString());
@@ -110,6 +111,32 @@ public sealed class GenerationFormatterTests : IDisposable
 
         Assert.Contains("canceled", diagnostic.Message);
         Assert.Empty(Directory.EnumerateFileSystemEntries(root));
+    }
+
+    [Fact]
+    public async Task CreateOnlyFilesAreFormattedOnInitialCreationWithoutInterpretingMarkerText()
+    {
+        const string scaffold = "// <protected id=\"ordinary-text\">\n";
+        var skipExisting = false;
+        var engine = new GenerationEngine(new(Manifest), defaultRoot: root)
+            .RegisterTransformation("test", (_, output) => output.Emit(Output, scaffold, GenerationMode.CreateOnly))
+            .RegisterFormatter(Replace("ordinary-text", "before"), FormatterStage.BeforeMerge)
+            .RegisterFormatter(new TestFormatter(text => skipExisting
+                ? throw new InvalidOperationException("Existing files must not be formatted.")
+                : text.Replace("before", "after", StringComparison.Ordinal), ".txt"));
+
+        Assert.Empty((await engine.PlanAsync(workspace)).Apply());
+        Assert.Equal("// <protected id=\"after\">\n", Read(Output));
+        var manifest = Read(Manifest);
+        File.WriteAllText(Path.Combine(root, Output), "user-owned content\n");
+        skipExisting = true;
+
+        var plan = await engine.PlanAsync(workspace);
+
+        Assert.Empty(plan.Apply());
+        Assert.Equal([new(Output, GenerationChangeKind.Unchanged), new(Manifest, GenerationChangeKind.Unchanged)], plan.Changes);
+        Assert.Equal("user-owned content\n", Read(Output));
+        Assert.Equal(manifest, Read(Manifest));
     }
 
     [Fact]
