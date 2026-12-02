@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Description>Model registration, workspace navigation, scoped references, diagnostics, and validation for Modelwright.</Description>
+  </PropertyGroup>
+</Project>

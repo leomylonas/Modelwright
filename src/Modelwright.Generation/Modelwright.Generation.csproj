@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Description>Generation planning, protected regions, manifests, and filesystem application for Modelwright.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Modelwright.Core/Modelwright.Core.csproj" />
+  </ItemGroup>
+</Project>
