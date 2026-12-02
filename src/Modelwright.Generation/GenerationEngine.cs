@@ -52,16 +52,32 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
     /// <summary>Plans the whole workspace, including asynchronous formatting, without modifying the repository.</summary>
     public async Task<GenerationPlan> PlanAsync(WorkspaceSnapshot workspace, string? root = null, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(workspace);
+        return await PlanCoreAsync(workspace, root, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Plans only the registered schemas without loading models or running transformations or formatters.</summary>
+    /// <remarks>
+    /// Every other manifest entry, including previously managed schemas that are no longer registered, is preserved as is
+    /// and its file is neither read nor changed. Only the schemas and the manifest can appear in the plan.
+    /// </remarks>
+    public GenerationPlan PlanSchemas(string? root = null, CancellationToken cancellationToken = default) =>
+        PlanCoreAsync(null, root, cancellationToken).GetAwaiter().GetResult();
+
+    // A null workspace plans the registered schemas alone, preserving every other manifest entry.
+    private async Task<GenerationPlan> PlanCoreAsync(WorkspaceSnapshot? workspace, string? root, CancellationToken cancellationToken)
+    {
         cancellationToken.ThrowIfCancellationRequested();
-        var diagnostics = new List<Diagnostic>(workspace.Diagnostics);
-        if (!workspace.IsValid)
+        var schemaOnly = workspace is null;
+        var diagnostics = new List<Diagnostic>(workspace?.Diagnostics ?? []);
+        if (workspace is { IsValid: false })
             return new(diagnostics);
 
         string? currentPath = root ?? defaultRoot;
         try
         {
             var canonicalRoot = GenerationRoot.Resolve(root, defaultRoot);
-            if (!GenerationPathPolicy.TryCreate(canonicalRoot, WithLoadedDocuments(paths, workspace), out var policy, out var error))
+            if (!GenerationPathPolicy.TryCreate(canonicalRoot, workspace is null ? paths : WithLoadedDocuments(paths, workspace), out var policy, out var error))
                 return Failure(error);
             currentPath = paths.ManifestPath;
             if (!policy.TryValidate(currentPath, GenerationDestinationKind.Manifest, out var manifestPath, out error))
@@ -102,8 +118,14 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
                 cancellationToken.ThrowIfCancellationRequested();
                 var path = ownedPaths[index];
                 currentPath = path.RelativePath;
-                var existing = GenerationFiles.Read(path.FullPath);
                 var entry = manifest[index];
+                if (schemaOnly && entry.Mode != GenerationManifest.SchemaMode)
+                {
+                    owned.Add(path.RelativePath, new(path, null, entry, null));
+                    continue;
+                }
+
+                var existing = GenerationFiles.Read(path.FullPath);
                 RegionOutput? regions = null;
                 if (existing is not null && OwnedFileIntegrity.Check(entry, manifestPath, existing, out regions) is { } integrityError)
                     return Failure(integrityError);
@@ -111,12 +133,12 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
             }
 
             var emissions = new List<GenerationEmission>();
-            foreach (var (name, run) in transformations)
+            foreach (var (name, run) in schemaOnly ? [] : transformations)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
-                    run(workspace, new GenerationEmissionContext(emissions, name));
+                    run(workspace!, new GenerationEmissionContext(emissions, name));
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
@@ -276,6 +298,12 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
             {
                 if (identities.IsFinalPath(stale.Path.RelativePath))
                     continue;
+                if (schemaOnly)
+                {
+                    entries.Add(stale.Entry);
+                    continue;
+                }
+
                 if (!identities.IsContinuing(stale.Entry))
                     stale.Regions?.WarnOfStaleDeletion(stale.Entry, diagnostics);
                 files.Add(new(stale.Path, policy.OwnedKind(stale.Entry), stale.Content, null));

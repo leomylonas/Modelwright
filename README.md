@@ -91,16 +91,23 @@ return new CliBuilder()
     .Run(args);
 ```
 
-| Command | Behaviour |
-|---|---|
-| `schema` | Writes registered schemas whose content changed. Loads no models and runs no validators or transformations. |
-| `validate models` | Loads, resolves and validates the models. Writes and renders nothing. |
+| Command | Behaviour | Writes |
+|---|---|---|
+| `schema` | Writes registered schemas whose content changed and records only their ownership in the manifest. Loads no models and runs no validators or transformations. | Schemas, manifest |
+| `validate models` | Loads, resolves and validates the models. Ignores ownership problems. | No |
+| `validate files [path]` | Validates manifest ownership of all managed files, or of one file. Never parses models, renders or formats. A selected file absent from the manifest is reported as not owned, which is not an error. | No |
+| `validate` | `validate models` followed by `validate files`. | No |
+| `check` | Plans full generation and exits 1 if any output, schema or the manifest is stale (`GEN009`) or planning fails. | No |
+| `generate --dry-run` | Plans full generation and lists the create, update, move and delete operations and warnings. | No |
+| `generate` | Plans, then applies the changed artefacts only. | Changed artefacts |
+
+Register transformations with `AddTransformation` and formatters with `AddFormatter` on the builder. Schemas are candidates in the generation plan, so `generate`, `generate --dry-run` and `check` cover them and the manifest tracks them as derived outputs.
 
 `--root <path>` is the repository root. If it is absent the builder's `UseDefaultRoot` applies, then the working directory. The root is resolved once and every configured relative path is read from it, so the invocation directory does not matter. Nothing prompts, so the commands suit CI and agents.
 
 Exit codes are 0 for success (warnings included), 1 for failure and 2 for a usage error. A one-line summary goes to stdout; diagnostics go to stderr as `path:line:column: severity CODE: message`, with 1-based positions. Machine-readable (JSON) output is deferred. Validators resolve scoped services from a DI scope that is created and disposed for each workspace build.
 
-`schema` refuses to overwrite a file at a schema destination unless it is identical or declares the draft-07 dialect that Modelwright schemas use (`GEN008`), and refuses protected inputs (`GEN011`). It checks every schema before writing any. Recording schema ownership in the generation manifest, and the `validate files`, `check` and `generate` commands, are separate work.
+Summaries are counts (documents, models, artefacts, created, updated, moved, deleted, unchanged, warnings, errors) plus one line per changed path for `generate` and `--dry-run`; generated content is never printed. `schema`, `generate` and `check` never overwrite an unowned file at a schema destination unless it is identical (`GEN008`), refuse protected inputs (`GEN011`), and treat an edited managed schema as an ownership error (`GEN001`). Fix those by restoring the schema or removing it and its manifest entry.
 
 ## Planned deliverables
 

@@ -21,6 +21,7 @@ public sealed class CliBuilder
     public const string DefaultManifestPath = ".modelwright/manifest.json";
 
     private string? defaultRoot;
+    private readonly GenerationRegistrations generation = new();
     private GenerationPathOptions paths = new(DefaultManifestPath);
 
     /// <summary>Configures YAML model registration, programmatic models and workspace behaviour.</summary>
@@ -51,6 +52,23 @@ public sealed class CliBuilder
         return this;
     }
 
+    /// <summary>Registers a transformation that emits text outputs from the validated workspace, run in registration order.</summary>
+    public CliBuilder AddTransformation(string name, Action<WorkspaceSnapshot, GenerationEmissionContext> transformation)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(transformation);
+        generation.Transformations.Add((name, transformation));
+        return this;
+    }
+
+    /// <summary>Registers a formatter applied while planning, in registration order within its stage.</summary>
+    public CliBuilder AddFormatter(IGenerationFormatter formatter, FormatterStage stage = FormatterStage.AfterMerge)
+    {
+        ArgumentNullException.ThrowIfNull(formatter);
+        generation.Formatters.Add((formatter, stage));
+        return this;
+    }
+
     /// <summary>Sets the root used when <c>--root</c> is not given. Without either, the working directory is the root.</summary>
     public CliBuilder UseDefaultRoot(string root)
     {
@@ -71,5 +89,5 @@ public sealed class CliBuilder
     }
 
     /// <summary>Creates the host. Registrations made afterwards are still visible to it.</summary>
-    public CliHost Build() => new(Yaml, defaultRoot, () => paths);
+    public CliHost Build() => new(Yaml, defaultRoot, () => paths, generation);
 }

@@ -6,7 +6,7 @@ namespace Modelwright.Cli;
 
 /// <summary>
 /// Parses a command line and runs it without prompting. Exit codes: 0 success (warnings included),
-/// 1 failure (invalid models, unsafe or failed schema writes, unexpected errors), 2 usage error.
+/// 1 failure (invalid models, ownership or planning errors, stale <c>check</c>, failed writes, unexpected errors), 2 usage error.
 /// Summaries go to the output writer; help and diagnostics go to the error writer for failures.
 /// </summary>
 public sealed class CliHost
@@ -22,8 +22,13 @@ public sealed class CliHost
         Usage: <executable> <command> [--root <path>]
 
         Commands:
-          schema            Write registered JSON schemas whose content changed.
-          validate models   Load, resolve and validate models. Writes nothing.
+          schema                 Write registered JSON schemas whose content changed.
+          validate               Validate models, then file ownership. Writes nothing.
+          validate models        Load, resolve and validate models. Writes nothing.
+          validate files [path]  Validate manifest ownership of all managed files, or one file. Writes nothing.
+          check                  Plan generation and fail if outputs, schemas or the manifest are stale. Writes nothing.
+          generate               Plan and apply generation, writing changed artefacts only.
+          generate --dry-run     Plan generation and list the operations and warnings. Writes nothing.
 
         Options:
           --root <path>     Repository root. Defaults to the configured root, then the working directory.
@@ -37,8 +42,10 @@ public sealed class CliHost
     private readonly string? defaultRoot;
     private readonly Func<GenerationPathOptions> paths;
 
-    internal CliHost(YamlWorkspaceBuilder yaml, string? defaultRoot, Func<GenerationPathOptions> paths) =>
-        (this.yaml, this.defaultRoot, this.paths) = (yaml, defaultRoot, paths);
+    private readonly GenerationRegistrations generation;
+
+    internal CliHost(YamlWorkspaceBuilder yaml, string? defaultRoot, Func<GenerationPathOptions> paths, GenerationRegistrations generation) =>
+        (this.yaml, this.defaultRoot, this.paths, this.generation) = (yaml, defaultRoot, paths, generation);
 
     /// <summary>Runs the command using the process console.</summary>
     public int Run(string[] args) => Run(args, Console.Out, Console.Error);
@@ -66,10 +73,18 @@ public sealed class CliHost
         try
         {
             var root = GenerationRoot.Resolve(command.Root, defaultRoot);
+            var options = paths();
+            int Generate(GenerateMode mode) => GenerateCommand.Run(mode, yaml, generation, options, root, output, error, cancellationToken);
+            int ValidateFiles() => ValidateFilesCommand.Run(yaml, options, root, command.File, output, error, cancellationToken);
             return command.Name switch
             {
-                "schema" => new SchemaCommand(yaml, paths()).Run(root, output, error),
-                _ => ValidateModelsCommand.Run(yaml, root, output, error, cancellationToken),
+                "schema" => SchemaCommand.Run(yaml, generation, options, root, output, error, cancellationToken),
+                "validate models" => ValidateModelsCommand.Run(yaml, root, output, error, cancellationToken),
+                "validate files" => ValidateFiles(),
+                "validate" => Math.Max(ValidateModelsCommand.Run(yaml, root, output, error, cancellationToken), ValidateFiles()),
+                "check" => Generate(GenerateMode.Check),
+                "generate" => Generate(command.DryRun ? GenerateMode.DryRun : GenerateMode.Apply),
+                _ => throw new InvalidOperationException($"Unhandled command '{command.Name}'."),
             };
         }
         catch (OperationCanceledException)
@@ -85,7 +100,7 @@ public sealed class CliHost
     }
 }
 
-internal sealed record ParsedCommand(string Name, string? Root, bool ShowHelp);
+internal sealed record ParsedCommand(string Name, string? Root, bool ShowHelp, bool DryRun = false, string? File = null);
 
 internal static class CommandLine
 {
@@ -95,12 +110,15 @@ internal static class CommandLine
         error = null;
         string? root = null;
         var help = false;
+        var dryRun = false;
         List<string> words = [];
         for (var i = 0; i < args.Length; i++)
         {
             var argument = args[i];
             if (argument is "-h" or "--help" || argument == "help" && words.Count == 0)
                 help = true;
+            else if (argument == "--dry-run")
+                dryRun = true;
             else if (argument == "--root" || argument.StartsWith("--root=", StringComparison.Ordinal))
             {
                 string? value;
@@ -134,13 +152,19 @@ internal static class CommandLine
             command = new("", null, true);
             return true;
         }
-        var name = string.Join(' ', words);
-        if (name is not ("schema" or "validate models"))
+        var file = words is ["validate", "files", var selected] ? selected : null;
+        var name = file is null ? string.Join(' ', words) : "validate files";
+        if (name is not ("schema" or "validate" or "validate models" or "validate files" or "check" or "generate"))
         {
-            error = words.Count == 0 ? "No command was given." : $"Unknown command '{name}'.";
+            error = words.Count == 0 ? "No command was given." : $"Unknown command '{string.Join(' ', words)}'.";
             return false;
         }
-        command = new(name, root, false);
+        if (dryRun && name != "generate")
+        {
+            error = "Option --dry-run applies only to the generate command.";
+            return false;
+        }
+        command = new(name, root, false, dryRun, file);
         return true;
     }
 }

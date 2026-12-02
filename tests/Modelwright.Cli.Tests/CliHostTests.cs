@@ -38,7 +38,7 @@ public sealed class CliHostTests : IDisposable
         Assert.Contains("validate models", help.Out);
         Assert.Contains("--root", help.Out);
 
-        foreach (var args in new[] { Array.Empty<string>(), ["frobnicate"], ["schema", "--bogus"], ["schema", "--root"], ["validate"] })
+        foreach (var args in new[] { Array.Empty<string>(), ["frobnicate"], ["schema", "--bogus"], ["schema", "--root"] })
         {
             var result = Run(host, args);
             Assert.Equal(2, result.Code);
@@ -135,9 +135,12 @@ public sealed class CliHostTests : IDisposable
         Assert.Contains("0 written, 1 unchanged", second.Out);
         Assert.Equal(new(2001, 1, 1), File.GetLastWriteTimeUtc(schema));
 
-        File.WriteAllText(schema, "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"stale\":true}");
-        Assert.Equal(0, Run(host, "schema", "--root", root).Code);
-        Assert.DoesNotContain("stale", File.ReadAllText(schema));
+        var edited = "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"edited\":true}";
+        File.WriteAllText(schema, edited);
+        var rejected = Run(host, "schema", "--root", root);
+        Assert.Equal(1, rejected.Code);
+        Assert.Contains("GEN001", rejected.Err);
+        Assert.Equal(edited, File.ReadAllText(schema));
         Assert.Empty(events);
         Assert.Empty(Directory.GetFiles(Path.Combine(root, "schemas"), ".modelwright-*"));
     }

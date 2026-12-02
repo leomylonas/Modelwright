@@ -328,6 +328,30 @@ public sealed class DryRunCheckTests : IDisposable
         File.WriteAllText(Absolute(path), text);
     }
 
+    [Fact]
+    public void SchemaOnlyPlanChangesOnlySchemasAndPreservesOtherManifestEntries()
+    {
+        var engine = SchemaEngine(() => "{ \"v\": 1 }\n").RegisterTransformation("models", (_, output) => output.Emit("out.txt", "x"));
+        Assert.Empty(engine.Plan(workspace).Apply());
+        File.WriteAllText(Absolute("out.txt"), "edited structure");
+        File.Delete(Absolute(Schema));
+        var manifest = File.ReadAllText(Absolute(Manifest));
+
+        var plan = engine.PlanSchemas();
+
+        Assert.True(plan.IsValid);
+        Assert.Equal([new(Schema, GenerationChangeKind.Create), new GenerationChange(Manifest, GenerationChangeKind.Unchanged)], plan.Changes);
+        Assert.Empty(plan.Apply());
+        Assert.Equal("edited structure", File.ReadAllText(Absolute("out.txt")));
+        Assert.Equal(manifest, File.ReadAllText(Absolute(Manifest)));
+        Assert.Equal("{ \"v\": 1 }\n", File.ReadAllText(Absolute(Schema)));
+
+        File.Delete(Absolute(Manifest));
+        Assert.Empty(engine.PlanSchemas().Apply());
+        using var json = JsonDocument.Parse(File.ReadAllText(Absolute(Manifest)));
+        Assert.Equal([Schema], json.RootElement.GetProperty("entries").EnumerateArray().Select(entry => entry.GetProperty("path").GetString()));
+    }
+
     private void AssertStale(GenerationEngine engine, params string[] paths)
     {
         var plan = engine.Plan(workspace);
