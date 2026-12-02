@@ -19,6 +19,7 @@ internal sealed record GenerationManifest([property: JsonRequired] int Version, 
     private const int CurrentVersion = 1;
     private const string HashPrefix = "sha256:";
     private const string OverwriteMode = "overwrite";
+    internal const string SchemaMode = "schema";
     internal const string PreserveRegionsMode = "preserveRegions";
 
     internal static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
@@ -40,7 +41,7 @@ internal sealed record GenerationManifest([property: JsonRequired] int Version, 
             if (entry is null || entry.Path is null || string.IsNullOrWhiteSpace(entry.Transformation) ||
                 !IsHash(entry.StructuralHash) || (entry.Mode switch
                 {
-                    OverwriteMode => entry.RegionBaselines is not null,
+                    OverwriteMode or SchemaMode => entry.RegionBaselines is not null,
                     PreserveRegionsMode => entry.RegionBaselines is null ||
                         entry.RegionBaselines.Any(pair => !ProtectedRegionMarkers.IsValidId(pair.Key) || !IsHash(pair.Value)),
                     _ => true
@@ -58,6 +59,9 @@ internal sealed record GenerationManifest([property: JsonRequired] int Version, 
 
     internal static ManifestEntry Overwrite(string path, GenerationEmission emission, byte[] content) =>
         new(path, OverwriteMode, emission.Transformation, emission.Template, Hash(content), StableId: emission.StableId);
+
+    internal static ManifestEntry Schema(string path, byte[] content) =>
+        new(path, SchemaMode, SchemaMode, null, Hash(content));
 
     internal static ManifestEntry PreserveRegions(string path, GenerationEmission emission, string structuralHash,
         SortedDictionary<string, string> regionBaselines) =>

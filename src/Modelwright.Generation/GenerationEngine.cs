@@ -7,6 +7,7 @@ namespace Modelwright.Generation;
 public sealed partial class GenerationEngine(GenerationPathOptions paths, string? defaultRoot = null)
 {
     private readonly List<(string Name, Action<WorkspaceSnapshot, GenerationEmissionContext> Run)> transformations = [];
+    private readonly List<(string Path, Func<string> Render)> schemas = [];
     private readonly GenerationFormatting formatting = new();
 
     /// <summary>Registers a transformation to run in registration order on each valid workspace.</summary>
@@ -15,6 +16,23 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(transformation);
         transformations.Add((name, transformation));
+        return this;
+    }
+
+    /// <summary>Registers a schema candidate as a managed derived output at a destination listed in <see cref="GenerationPathOptions.SchemaPaths"/>.</summary>
+    /// <remarks>On first use an existing file is adopted only if it is identical; otherwise planning fails with GEN008.</remarks>
+    public GenerationEngine RegisterSchema(string path, string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return RegisterSchema(path, () => text);
+    }
+
+    /// <summary>Registers a schema candidate rendered during planning; see <see cref="RegisterSchema(string, string)"/>.</summary>
+    public GenerationEngine RegisterSchema(string path, Func<string> render)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ArgumentNullException.ThrowIfNull(render);
+        schemas.Add((path, render));
         return this;
     }
 
@@ -43,7 +61,7 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
         try
         {
             var canonicalRoot = GenerationRoot.Resolve(root, defaultRoot);
-            if (!GenerationPathPolicy.TryCreate(canonicalRoot, paths, out var policy, out var error))
+            if (!GenerationPathPolicy.TryCreate(canonicalRoot, WithLoadedDocuments(paths, workspace), out var policy, out var error))
                 return Failure(error);
             currentPath = paths.ManifestPath;
             if (!policy.TryValidate(currentPath, GenerationDestinationKind.Manifest, out var manifestPath, out error))
@@ -69,7 +87,7 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
             foreach (var entry in manifest)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!policy.TryValidate(entry.Path, GenerationDestinationKind.Output, out var path, out error))
+                if (!policy.TryValidate(entry.Path, policy.OwnedKind(entry), out var path, out error))
                     return Failure(error);
                 if (path.RelativePath != entry.Path)
                     return Failure(ManifestError(manifestPath, $"Owned path '{entry.Path}' is not canonical."));
@@ -249,15 +267,21 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
             if (reuseAfterMoves is not null)
                 files.AddRange(reuseAfterMoves);
 
+            var schemaFiles = PlanSchemas(policy, owned, identities, entries, diagnostics, out var schemaFailure, ref currentPath, cancellationToken);
+            if (schemaFailure is not null)
+                return Failure(schemaFailure);
+            files.AddRange(schemaFiles);
+
             foreach (var stale in owned.OrderBy(item => item.Key, StringComparer.Ordinal).Select(item => item.Value))
             {
                 if (identities.IsFinalPath(stale.Path.RelativePath))
                     continue;
                 if (!identities.IsContinuing(stale.Entry))
                     stale.Regions?.WarnOfStaleDeletion(stale.Entry, diagnostics);
-                files.Add(new(stale.Path, GenerationDestinationKind.Output, stale.Content, null));
+                files.Add(new(stale.Path, policy.OwnedKind(stale.Entry), stale.Content, null));
             }
 
+            entries.Sort((left, right) => StringComparer.Ordinal.Compare(left.Path, right.Path));
             files.Add(new(manifestPath, GenerationDestinationKind.Manifest, manifestBytes, GenerationManifest.Write(entries)));
             return new(diagnostics, policy, files);
         }
@@ -267,6 +291,88 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
         }
 
         GenerationPlan Failure(Diagnostic diagnostic) => new(diagnostics.Append(diagnostic));
+    }
+
+    private List<PlannedFile> PlanSchemas(GenerationPathPolicy policy, Dictionary<string, OwnedOutput> owned, OutputIdentities identities,
+        List<ManifestEntry> entries, List<Diagnostic> diagnostics, out Diagnostic? failure, ref string? currentPath,
+        CancellationToken cancellationToken)
+    {
+        failure = null;
+        var planned = new List<PlannedFile>(schemas.Count);
+        var candidates = new List<(ValidatedGenerationPath Path, Func<string> Render)>(schemas.Count);
+        foreach (var (schemaPath, render) in schemas)
+        {
+            currentPath = schemaPath;
+            if (!policy.TryValidate(schemaPath, GenerationDestinationKind.Schema, out var path, out var error))
+            {
+                failure = error;
+                return planned;
+            }
+            candidates.Add((path, render));
+        }
+
+        candidates.Sort((left, right) => StringComparer.Ordinal.Compare(left.Path.RelativePath, right.Path.RelativePath));
+        for (var index = 0; index < candidates.Count; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var (path, render) = candidates[index];
+            currentPath = path.RelativePath;
+            if (index > 0 && candidates[index - 1].Path.RelativePath == currentPath)
+            {
+                failure = new("GEN007", DiagnosticSeverity.Error, "The schema destination was registered more than once.", Path: currentPath);
+                return planned;
+            }
+
+            byte[] desired;
+            try
+            {
+                desired = GenerationManifest.Utf8.GetBytes(GenerationManifest.Normalize(render() ?? throw new InvalidOperationException("Rendering returned null instead of text.")));
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                failure = RenderError(GenerationManifest.SchemaMode, null, currentPath, exception);
+                return planned;
+            }
+
+            byte[]? existing;
+            if (owned.TryGetValue(currentPath, out var prior))
+            {
+                if (prior.Entry.Mode != GenerationManifest.SchemaMode)
+                {
+                    failure = new("GEN007", DiagnosticSeverity.Error, "The schema destination is owned by a generated output.", Path: currentPath);
+                    return planned;
+                }
+                existing = prior.Content;
+            }
+            else
+            {
+                existing = GenerationFiles.Read(path.FullPath);
+                if (existing is null ? GenerationFileSystem.GetAttributesIfPresent(path.FullPath) is not null : !existing.AsSpan().SequenceEqual(desired))
+                {
+                    failure = new("GEN008", DiagnosticSeverity.Error, "The schema destination exists, is not owned by the manifest and differs from the schema.",
+                        Path: currentPath);
+                    return planned;
+                }
+            }
+
+            identities.AddFinalPath(currentPath);
+            entries.Add(GenerationManifest.Schema(currentPath, desired));
+            planned.Add(new(path, GenerationDestinationKind.Schema, existing, desired));
+        }
+
+        return planned;
+    }
+
+    private static GenerationPathOptions WithLoadedDocuments(GenerationPathOptions options, WorkspaceSnapshot workspace)
+    {
+        // Identities that are not file paths cannot name an output destination either, so they need no protection.
+        var documents = workspace.Documents
+            .Select(document => GenerationPathPolicy.TryNormalizeFilePath(document.Identity, out var path) ? path : null)
+            .OfType<string>()
+            .Concat(options.ModelDocuments)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        return options with { ModelDocuments = documents };
     }
 
     private sealed record OwnedOutput(ValidatedGenerationPath Path, byte[]? Content, ManifestEntry Entry, RegionOutput? Regions);

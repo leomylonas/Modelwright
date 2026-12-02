@@ -11,7 +11,9 @@ public enum GenerationDestinationKind
     /// <summary>A registered schema destination.</summary>
     Schema,
     /// <summary>The configured ownership manifest destination.</summary>
-    Manifest
+    Manifest,
+    /// <summary>A previously managed schema destination that is no longer registered and is only being removed.</summary>
+    RetiredSchema
 }
 
 /// <summary>Root-relative configuration for generation paths.</summary>
@@ -166,11 +168,16 @@ public sealed class GenerationPathPolicy
         return false;
     }
 
-    internal bool TryDescribeOwnershipPath(string canonicalPath,
+    internal bool TryDescribeOwnershipPath(ManifestEntry entry,
         [NotNullWhen(true)] out ValidatedGenerationPath? destination,
         [NotNullWhen(false)] out Diagnostic? diagnostic) =>
-        TryDescribe(canonicalPath, _schemaPaths.Contains(canonicalPath) ? GenerationDestinationKind.Schema : GenerationDestinationKind.Output,
-            out destination, out diagnostic);
+        TryDescribe(entry.Path, OwnedKind(entry), out destination, out diagnostic);
+
+    /// <summary>The role under which an owned manifest entry is mutated.</summary>
+    internal GenerationDestinationKind OwnedKind(ManifestEntry entry) =>
+        entry.Mode != GenerationManifest.SchemaMode ? GenerationDestinationKind.Output
+        : _schemaPaths.Contains(entry.Path) ? GenerationDestinationKind.Schema
+        : GenerationDestinationKind.RetiredSchema;
 
     private bool TryDescribe(string? path, GenerationDestinationKind kind,
         [NotNullWhen(true)] out ValidatedGenerationPath? destination,
@@ -277,6 +284,10 @@ public sealed class GenerationPathPolicy
                 return path == _manifestPath ? null : "The destination is not the configured manifest path.";
             case GenerationDestinationKind.Schema:
                 return _schemaPaths.Contains(path) ? null : "The destination is not a registered schema path.";
+            case GenerationDestinationKind.RetiredSchema:
+                if (_schemaPaths.Contains(path))
+                    return "The destination is a registered schema path.";
+                return GenerationPathPattern.Overlaps(_manifestPath, path) ? "The destination conflicts with the reserved manifest path." : null;
             case GenerationDestinationKind.Output:
                 if (GenerationPathPattern.Overlaps(_manifestPath, path))
                     return "The destination conflicts with the reserved manifest path.";

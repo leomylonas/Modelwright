@@ -12,6 +12,8 @@ public sealed partial class GenerationEngine
 
         internal bool IsFinalPath(string path) => finalPaths.Contains(path);
 
+        internal void AddFinalPath(string path) => finalPaths.Add(path);
+
         internal bool IsContinuing(ManifestEntry entry) => entry.StableId is { } id && finalIds.Contains(id);
 
         internal Diagnostic? AddDestination(ValidatedGenerationPath path, GenerationEmission emission)
@@ -31,6 +33,8 @@ public sealed partial class GenerationEngine
             if (atDestination is null)
                 return null;
 
+            if (atDestination.Entry.Mode == GenerationManifest.SchemaMode)
+                return Conflict("The destination is owned as a derived schema.");
             if (atDestination.Path.RelativePath != path)
                 return Conflict($"The destination aliases prior owned path '{atDestination.Path.RelativePath}'.");
             if (ReferenceEquals(previous, atDestination))

@@ -48,6 +48,31 @@ public sealed class GenerationPlan
     /// <summary>Whether planning succeeded without a blocking diagnostic.</summary>
     public bool IsValid { get; }
 
+    /// <summary>Tests freshness without writing: the plan's diagnostics plus a GEN009 error for every file the plan would write, move or delete.</summary>
+    /// <remarks>The check succeeds only if the result contains no error. An invalid plan returns its own diagnostics.</remarks>
+    public IReadOnlyList<Diagnostic> Check()
+    {
+        if (!IsValid)
+            return Diagnostics;
+
+        var result = new List<Diagnostic>(Diagnostics);
+        foreach (var file in files)
+        {
+            var message = file.Change switch
+            {
+                GenerationChangeKind.Create => file.Kind == GenerationDestinationKind.Manifest ? "The ownership manifest is missing." : "The expected file is missing.",
+                GenerationChangeKind.Update => file.Kind == GenerationDestinationKind.Manifest ? "The ownership manifest is out of date." : "The file is out of date.",
+                GenerationChangeKind.Move => $"The file has moved from '{file.PreviousPath}' and is out of date.",
+                GenerationChangeKind.Delete => "The file is stale and would be deleted.",
+                _ => null
+            };
+            if (message is not null)
+                result.Add(new("GEN009", DiagnosticSeverity.Error, message, Path: file.Path.RelativePath));
+        }
+
+        return Diagnostic.Sorted(result);
+    }
+
     /// <summary>Applies a valid plan and returns diagnostics. I/O failure can leave partial changes.</summary>
     public IReadOnlyList<Diagnostic> Apply(CancellationToken cancellationToken = default)
     {
