@@ -1,13 +1,13 @@
-using System.Text;
 using System.Text.Json;
 using Modelwright.Core;
 
 namespace Modelwright.Generation;
 
 /// <summary>Runs registered transformations and plans their text outputs.</summary>
-public sealed class GenerationEngine(GenerationPathOptions paths, string? defaultRoot = null)
+public sealed partial class GenerationEngine(GenerationPathOptions paths, string? defaultRoot = null)
 {
     private readonly List<(string Name, Action<WorkspaceSnapshot, GenerationEmissionContext> Run)> transformations = [];
+    private readonly GenerationFormatting formatting = new();
 
     /// <summary>Registers a transformation to run in registration order on each valid workspace.</summary>
     public GenerationEngine RegisterTransformation(string name, Action<WorkspaceSnapshot, GenerationEmissionContext> transformation)
@@ -18,8 +18,21 @@ public sealed class GenerationEngine(GenerationPathOptions paths, string? defaul
         return this;
     }
 
+    /// <summary>Registers a formatter in the given stage, in registration order.</summary>
+    public GenerationEngine RegisterFormatter(IGenerationFormatter formatter, FormatterStage stage = FormatterStage.AfterMerge)
+    {
+        formatting.Register(formatter, stage);
+        return this;
+    }
+
     /// <summary>Plans the whole workspace without modifying the repository.</summary>
-    public GenerationPlan Plan(WorkspaceSnapshot workspace, string? root = null, CancellationToken cancellationToken = default)
+    public GenerationPlan Plan(WorkspaceSnapshot workspace, string? root = null, CancellationToken cancellationToken = default) =>
+        (formatting.IsConfigured
+            ? Task.Run(() => PlanAsync(workspace, root, cancellationToken))
+            : PlanAsync(workspace, root, cancellationToken)).GetAwaiter().GetResult();
+
+    /// <summary>Plans the whole workspace, including asynchronous formatting, without modifying the repository.</summary>
+    public async Task<GenerationPlan> PlanAsync(WorkspaceSnapshot workspace, string? root = null, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var diagnostics = new List<Diagnostic>(workspace.Diagnostics);
@@ -42,12 +55,16 @@ public sealed class GenerationEngine(GenerationPathOptions paths, string? defaul
             {
                 manifest = GenerationManifest.Read(manifestBytes);
             }
+            catch (DuplicateStableOutputIdException exception)
+            {
+                return Failure(exception.ToDiagnostic(manifestPath.RelativePath));
+            }
             catch (JsonException exception)
             {
                 return Failure(ManifestError(manifestPath, exception.Message));
             }
 
-            var owned = new Dictionary<string, OwnedOutput>(StringComparer.Ordinal);
+            var owned = new Dictionary<string, OwnedOutput>(StringComparer.OrdinalIgnoreCase);
             var ownedPaths = new List<ValidatedGenerationPath>();
             foreach (var entry in manifest)
             {
@@ -70,36 +87,8 @@ public sealed class GenerationEngine(GenerationPathOptions paths, string? defaul
                 var existing = GenerationFiles.Read(path.FullPath);
                 var entry = manifest[index];
                 RegionOutput? regions = null;
-                if (existing is not null)
-                {
-                    string? hash;
-                    if (entry.Mode == GenerationManifest.PreserveRegionsMode)
-                    {
-                        string text;
-                        try
-                        {
-                            text = GenerationManifest.Utf8.GetString(existing);
-                        }
-                        catch (DecoderFallbackException)
-                        {
-                            return Failure(StructureModified(currentPath));
-                        }
-                        var parsed = ProtectedRegionParser.Parse(text, currentPath);
-                        if (parsed.Diagnostics.Count != 0)
-                            return Failure(parsed.Diagnostics[0]);
-                        regions = new(text, parsed.Regions);
-                        hash = regions.StructuralHash();
-                    }
-                    else
-                    {
-                        hash = OverwriteHash(existing);
-                    }
-                    if (hash != entry.StructuralHash)
-                        return Failure(StructureModified(currentPath));
-                    if (regions is not null && (regions.Regions.Count != entry.RegionBaselines!.Count ||
-                        regions.Regions.Any(region => !entry.RegionBaselines.ContainsKey(region.Id))))
-                        return Failure(ManifestError(manifestPath, $"Region baselines do not match the owned structure of '{currentPath}'."));
-                }
+                if (existing is not null && OwnedFileIntegrity.Check(entry, manifestPath, existing, out regions) is { } integrityError)
+                    return Failure(integrityError);
                 owned.Add(path.RelativePath, new(path, existing, entry, regions));
             }
 
@@ -136,17 +125,24 @@ public sealed class GenerationEngine(GenerationPathOptions paths, string? defaul
             if (GenerationPathPolicy.ValidateDistinct(destinations.Select(destination => destination.Path)) is { } duplicate)
                 return Failure(duplicate);
 
+            var identities = new OutputIdentities(owned);
+            foreach (var (path, emission) in destinations)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (identities.AddDestination(path, emission) is { } duplicateId)
+                    return Failure(duplicateId);
+            }
+
             var files = new List<PlannedFile>();
+            List<PlannedFile>? reuseAfterMoves = null;
             var entries = new List<ManifestEntry>(destinations.Count);
             foreach (var (path, emission) in destinations)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 currentPath = path.RelativePath;
-                byte[]? existing;
-                owned.Remove(currentPath, out var previous);
-                if (previous is not null)
-                    existing = previous.Content;
-                else if (GenerationFileSystem.GetAttributesIfPresent(path.FullPath) is not null)
+                if (identities.Match(currentPath, emission, out var previous, out var atDestination) is { } conflict)
+                    return Failure(conflict);
+                if (atDestination is null && GenerationFileSystem.GetAttributesIfPresent(path.FullPath) is not null)
                 {
                     if (emission.Mode == GenerationMode.CreateOnly)
                     {
@@ -156,12 +152,15 @@ public sealed class GenerationEngine(GenerationPathOptions paths, string? defaul
                     return Failure(new("GEN008", DiagnosticSeverity.Error, "The destination exists and is not owned by the manifest.",
                         Path: currentPath, Transformation: emission.Transformation));
                 }
-                else
-                    existing = null;
+
+                var existing = atDestination?.Content;
+                var moveFrom = previous is not null && previous.Path.RelativePath != currentPath ? previous.Path.RelativePath : null;
+                // Keep the move's source intact until its new destination has been written.
+                var writes = previous is null && atDestination is not null ? reuseAfterMoves ??= [] : files;
 
                 if (emission.Mode == GenerationMode.CreateOnly && existing is not null)
                 {
-                    if (previous?.Regions is { } released)
+                    if (atDestination?.Regions is { } released)
                         foreach (var region in released.Regions)
                             if (region.Enabled)
                                 diagnostics.Add(new("GEN005", DiagnosticSeverity.Warning,
@@ -185,41 +184,77 @@ public sealed class GenerationEngine(GenerationPathOptions paths, string? defaul
 
                 if (emission.Mode == GenerationMode.CreateOnly)
                 {
-                    files.Add(new(path, GenerationDestinationKind.Output, null, GenerationManifest.Utf8.GetBytes(text)));
+                    var scaffoldContext = new GenerationFormattingContext(currentPath, canonicalRoot);
+                    var (before, scaffoldBeforeError) = await formatting.ApplyAsync(new(text, []), FormatterStage.BeforeMerge,
+                        scaffoldContext, emission.Transformation, cancellationToken, markersAreOperative: false).ConfigureAwait(false);
+                    if (scaffoldBeforeError is not null)
+                        return Failure(scaffoldBeforeError);
+                    var (after, scaffoldAfterError) = await formatting.ApplyAsync(before, FormatterStage.AfterMerge,
+                        scaffoldContext, emission.Transformation, cancellationToken, markersAreOperative: false).ConfigureAwait(false);
+                    if (scaffoldAfterError is not null)
+                        return Failure(scaffoldAfterError);
+                    files.Add(new(path, GenerationDestinationKind.Output, null, GenerationManifest.Utf8.GetBytes(GenerationManifest.Normalize(after.Text))));
                     continue;
                 }
 
                 var regions = ProtectedRegionParser.Parse(text, currentPath);
                 if (regions.Diagnostics.Count != 0)
                     return Failure(regions.Diagnostics[0] with { Transformation = emission.Transformation });
+                if (emission.Mode == GenerationMode.Overwrite && regions.Regions.Count != 0)
+                    return Failure(new("GEN003", DiagnosticSeverity.Error, "Overwrite outputs cannot contain protected-region markers.",
+                        Path: currentPath, Identifier: regions.Regions[0].Id, Transformation: emission.Transformation));
+
+                var context = new GenerationFormattingContext(currentPath, canonicalRoot);
+                var (candidate, beforeError) = await formatting.ApplyAsync(new(text, regions.Regions), FormatterStage.BeforeMerge,
+                    context, emission.Transformation, cancellationToken).ConfigureAwait(false);
+                if (beforeError is not null)
+                    return Failure(beforeError);
+
+                var merged = candidate;
+                if (emission.Mode == GenerationMode.PreserveRegions && previous?.Regions is { } oldRegions)
+                {
+                    var mergedText = candidate.Merge(oldRegions, currentPath, emission.Transformation, diagnostics);
+                    if (mergedText != candidate.Text)
+                    {
+                        var parsed = ProtectedRegionParser.Parse(mergedText, currentPath);
+                        if (parsed.Diagnostics.Count != 0)
+                            return Failure(parsed.Diagnostics[0] with { Transformation = emission.Transformation });
+                        merged = new(mergedText, parsed.Regions);
+                    }
+                }
+
+                var (final, afterError) = await formatting.ApplyAsync(merged, FormatterStage.AfterMerge,
+                    context, emission.Transformation, cancellationToken).ConfigureAwait(false);
+                if (afterError is not null)
+                    return Failure(afterError);
+
                 if (emission.Mode == GenerationMode.Overwrite)
                 {
-                    if (regions.Regions.Count != 0)
-                        return Failure(new("GEN003", DiagnosticSeverity.Error, "Overwrite outputs cannot contain protected-region markers.",
-                            Path: currentPath, Identifier: regions.Regions[0].Id, Transformation: emission.Transformation));
-                    var content = GenerationManifest.Utf8.GetBytes(text);
+                    var content = GenerationManifest.Utf8.GetBytes(GenerationManifest.Normalize(final.Text));
                     var entry = GenerationManifest.Overwrite(currentPath, emission, content);
-                    if (previous?.Regions is { } oldRegions)
-                        RegionOutput.WarnOfRemovedRegions(oldRegions.Regions, entry, diagnostics);
-                    files.Add(new(path, GenerationDestinationKind.Output, existing, content));
+                    if (previous?.Regions is { } replaced)
+                        RegionOutput.WarnOfRemovedRegions(replaced.Regions, currentPath, emission.Transformation, diagnostics);
+                    writes.Add(new(path, GenerationDestinationKind.Output, existing, content, moveFrom));
                     entries.Add(entry);
                 }
                 else
                 {
-                    var candidate = new RegionOutput(text, regions.Regions);
-                    // Merging changes only the state tokens and bodies; neither affects the structural hash.
-                    var entry = GenerationManifest.PreserveRegions(currentPath, emission, candidate.StructuralHash(), candidate.Baselines());
-                    var merged = previous?.Regions is { } oldRegions
-                        ? candidate.Merge(oldRegions, previous.Entry, entry, diagnostics)
-                        : text;
-                    files.Add(new(path, GenerationDestinationKind.Output, existing, GenerationManifest.Utf8.GetBytes(merged)));
+                    var entry = GenerationManifest.PreserveRegions(currentPath, emission, final.StructuralHash(), final.Baselines(candidate));
+                    previous?.Regions?.WarnOfResetRegions(previous.Entry, entry, diagnostics);
+                    writes.Add(new(path, GenerationDestinationKind.Output, existing, GenerationManifest.Utf8.GetBytes(final.Text), moveFrom));
                     entries.Add(entry);
                 }
             }
 
+            if (reuseAfterMoves is not null)
+                files.AddRange(reuseAfterMoves);
+
             foreach (var stale in owned.OrderBy(item => item.Key, StringComparer.Ordinal).Select(item => item.Value))
             {
-                stale.Regions?.WarnOfStaleDeletion(stale.Entry, diagnostics);
+                if (identities.IsFinalPath(stale.Path.RelativePath))
+                    continue;
+                if (!identities.IsContinuing(stale.Entry))
+                    stale.Regions?.WarnOfStaleDeletion(stale.Entry, diagnostics);
                 files.Add(new(stale.Path, GenerationDestinationKind.Output, stale.Content, null));
             }
 
@@ -233,22 +268,6 @@ public sealed class GenerationEngine(GenerationPathOptions paths, string? defaul
 
         GenerationPlan Failure(Diagnostic diagnostic) => new(diagnostics.Append(diagnostic));
     }
-
-    private static string? OverwriteHash(byte[] content)
-    {
-        try
-        {
-            var text = GenerationManifest.Utf8.GetString(content);
-            return text.Contains('\r') ? GenerationManifest.HashText(text) : GenerationManifest.Hash(content);
-        }
-        catch (DecoderFallbackException)
-        {
-            return null;
-        }
-    }
-
-    private static Diagnostic StructureModified(string path) =>
-        new("GEN001", DiagnosticSeverity.Error, "The owned file differs from its generated structure.", Path: path);
 
     private sealed record OwnedOutput(ValidatedGenerationPath Path, byte[]? Content, ManifestEntry Entry, RegionOutput? Regions);
 
