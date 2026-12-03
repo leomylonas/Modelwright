@@ -15,6 +15,7 @@ public sealed class WorkspaceSnapshot
 
         // Document loaders can supply locations keyed by the same instances used for containment.
         SourceMap = loaded?.SourceMap ?? WorkspaceSourceMap.Empty;
+        Action<object, string> reportCollectionCycle = ReportCollectionCycle;
 
         // Reserve every root first so an earlier root cannot claim a later root as a child.
         foreach (var candidate in candidates)
@@ -83,8 +84,17 @@ public sealed class WorkspaceSnapshot
         {
             placements[element] = new(parent, root, elements.Count, End: 0);
             elements.Add(element);
-            pending.Push((element, MetamodelDescriptor.For(element.GetType()).GetChildren(element, configuration).GetEnumerator()));
+            pending.Push((element, MetamodelDescriptor.For(element.GetType()).GetChildren(element, configuration, reportCollectionCycle).GetEnumerator()));
         }
+
+        void ReportCollectionCycle(object owner, string member) =>
+            diagnostics.Add(
+                ModelDiagnostics.ContainmentCollectionCycle(
+                    owner.GetType(),
+                    member,
+                    SourceMap.GetMemberLocation(owner, member)?.Value ?? SourceMap.GetLocation(owner)
+                )
+            );
     }
 
     /// <summary>Root elements in registration order.</summary>

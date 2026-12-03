@@ -18,6 +18,44 @@ public sealed class ContainmentTests
     }
 
     [Fact]
+    public void NestedSequencesAndDictionaryValuesContainOnlyModelElements()
+    {
+        var first = new Part("first");
+        var second = new Part("second");
+        var owner = new NestedOwner(
+            [
+                [],
+                [null, first],
+            ],
+            new() { [new Part("key")] = [new() { ["part"] = second }] }
+        );
+
+        var snapshot = new WorkspaceBuilder().AddProgrammaticModel(() => owner).AddValidator<Part, PartValidator>().Build();
+
+        Assert.True(snapshot.IsValid, string.Join("\n", snapshot.Diagnostics));
+        Assert.Equal([owner, first, second], snapshot.Elements);
+        Assert.Equal([first, second], snapshot.GetChildren(owner));
+        Assert.Same(owner, snapshot.GetParent(first));
+        Assert.Same(owner, snapshot.GetParent(second));
+        Assert.Equal(["first", "second"], snapshot.Registry.Symbols.Select(symbol => symbol.Identifier));
+        Assert.Equal(["first", "second"], snapshot.Diagnostics.Where(diagnostic => diagnostic.Code == "TEST001").Select(diagnostic => diagnostic.Identifier));
+    }
+
+    [Fact]
+    public void ACollectionCycleIsDiagnosedWithoutLosingItsOtherItems()
+    {
+        var part = new Part("part");
+        var items = new List<object>();
+        items.Add(new List<object> { items, part });
+        var owner = new CollectionOwner(items);
+
+        var snapshot = new WorkspaceBuilder().AddProgrammaticModel(() => owner).Build();
+
+        Assert.Equal("MOD004", Assert.Single(snapshot.Diagnostics).Code);
+        Assert.Equal([owner, part], snapshot.Elements);
+    }
+
+    [Fact]
     public void ADomainRelationshipDeclaredAsNotContainmentDoesNotOwnItsTarget()
     {
         var part = new Part("shared");
@@ -133,6 +171,15 @@ public sealed class ContainmentTests
     private sealed class SpecialOwner(string title, IReadOnlyList<Part> parts, ModelReference<Part>? favourite) : Owner(title, parts, favourite);
 
     private sealed record Part([property: ModelIdentifier] string Name);
+
+    private sealed record NestedOwner(List<List<Part?>> Lists, Dictionary<Part, List<Dictionary<string, Part>>> Maps);
+
+    private sealed record CollectionOwner(List<object> Items);
+
+    private sealed class PartValidator : IModelValidator<Part>
+    {
+        public void Validate(Part element, ValidationContext context) => context.Warning(element, "TEST001", element.Name);
+    }
 
     private sealed class InvalidDeclaration
     {

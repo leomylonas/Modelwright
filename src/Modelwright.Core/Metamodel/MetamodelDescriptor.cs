@@ -64,7 +64,7 @@ public sealed class MetamodelDescriptor
     }
 
     /// <summary>Enumerates immediate contained model instances using workspace overrides when present.</summary>
-    internal IEnumerable<object> GetChildren(object element, ReferenceConfiguration configuration)
+    internal IEnumerable<object> GetChildren(object element, ReferenceConfiguration configuration, Action<object, string> onCollectionCycle)
     {
         var type = element.GetType();
         foreach (var member in configuration.HasContainmentOverrides ? containableMembers : containedMembers)
@@ -76,19 +76,63 @@ public sealed class MetamodelDescriptor
             if (value is null || MemberShape.IsNonModel(value.GetType()))
                 continue;
 
-            if (value is IEnumerable collection)
-            {
-                var items = value is IDictionary map ? map.Values : collection;
-                foreach (var item in items)
-                    if (item is not null && !MemberShape.IsNonModel(item.GetType()))
-                        yield return item;
-            }
-            else
+            if (value is not IEnumerable collection)
             {
                 yield return value;
+                continue;
+            }
+
+            // Collections are transparent to containment. Only allocate traversal state when they actually nest.
+            Stack<(IEnumerable Collection, IEnumerator Items)>? stack = null;
+            HashSet<object>? active = null;
+            var outer = GetItems(collection).GetEnumerator();
+            var items = outer;
+            try
+            {
+                while (true)
+                {
+                    if (!items.MoveNext())
+                    {
+                        if (stack is null || !stack.TryPop(out var finished))
+                            break;
+
+                        active!.Remove(finished.Collection);
+                        (finished.Items as IDisposable)?.Dispose();
+                        items = stack.TryPeek(out var parent) ? parent.Items : outer;
+                        continue;
+                    }
+
+                    var item = items.Current;
+                    if (item is null || MemberShape.IsNonModel(item.GetType()))
+                        continue;
+
+                    if (item is not IEnumerable nested)
+                    {
+                        yield return item;
+                        continue;
+                    }
+
+                    active ??= new(ReferenceEqualityComparer.Instance) { collection };
+                    if (!active.Add(nested))
+                    {
+                        onCollectionCycle(element, member.Property.Name);
+                        continue;
+                    }
+
+                    items = GetItems(nested).GetEnumerator();
+                    (stack ??= new()).Push((nested, items));
+                }
+            }
+            finally
+            {
+                while (stack is not null && stack.TryPop(out var frame))
+                    (frame.Items as IDisposable)?.Dispose();
+                (outer as IDisposable)?.Dispose();
             }
         }
     }
+
+    private static IEnumerable GetItems(IEnumerable collection) => collection is IDictionary map ? map.Values : collection;
 
     /// <summary>Enumerates scalar and collection reference occurrences with their owning member and collection position.</summary>
     internal IEnumerable<(IModelReference Reference, ModelMember Member, ReferenceItem Item, ImmutableArray<ReferenceItem> NestedItemPath)> GetReferences(

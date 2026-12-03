@@ -23,6 +23,14 @@ internal static class ModelDiagnostics
     internal static Diagnostic ContainmentCycle(Type parent, Type ancestor, SourceLocation? location) =>
         Error(InvalidContainmentCode, $"Containment cycle detected: '{parent}' contains its ancestor '{ancestor}'.", location, location?.SemanticPath);
 
+    internal static Diagnostic ContainmentCollectionCycle(Type owner, string member, SourceLocation? location) =>
+        Error(
+            InvalidContainmentCode,
+            $"Containment cycle detected: '{owner}.{member}' contains a collection that leads back to itself.",
+            location,
+            location?.SemanticPath
+        );
+
     internal static Diagnostic MultipleContainers(Type element, Type parent, Type? existingParent, SourceLocation? location)
     {
         var firstOwner = existingParent is null ? "a workspace root" : $"already contained by '{existingParent}'";
