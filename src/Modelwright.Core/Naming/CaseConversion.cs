@@ -48,11 +48,69 @@ public static class CaseConversion
     /// <exception cref="ArgumentNullException"><paramref name="value"/> is null.</exception>
     public static string ToSentenceCase(string value) => Convert(value, Style.SentenceCase);
 
+    /// <summary>Lowercases the words and joins them with hyphens.</summary>
+    /// <remarks>Uses invariant casing, including for acronyms. For example, <c>HTTPServer</c> becomes <c>http-server</c>.</remarks>
+    /// <returns>An empty string for empty or separator-only input; otherwise, the kebab-case text.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is null.</exception>
+    public static string ToKebabCase(string value) => Convert(value, Style.KebabCase);
+
+    /// <summary>Lowercases the words and joins them with underscores.</summary>
+    /// <remarks>Uses invariant casing, including for acronyms. For example, <c>HTTPServer</c> becomes <c>http_server</c>.</remarks>
+    /// <returns>An empty string for empty or separator-only input; otherwise, the snake_case text.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is null.</exception>
+    public static string ToSnakeCase(string value) => Convert(value, Style.SnakeCase);
+
+    /// <summary>Joins the words with single spaces and capitalizes them as a title.</summary>
+    /// <remarks>
+    /// Uses invariant casing. The initial character of each word is uppercased if it is a letter and the rest of the
+    /// word is unchanged, so acronyms are preserved (<c>parseHTMLText</c> becomes <c>Parse HTML Text</c>). The minor
+    /// words <c>a</c>, <c>an</c>, <c>and</c>, <c>as</c>, <c>at</c>, <c>but</c>, <c>by</c>, <c>for</c>, <c>in</c>,
+    /// <c>nor</c>, <c>of</c>, <c>on</c>, <c>or</c>, <c>the</c>, and <c>to</c> are lowercased unless they are the first
+    /// or last word or are written entirely in uppercase (an acronym). For example, <c>war_and_peace</c> becomes
+    /// <c>War and Peace</c>.
+    /// </remarks>
+    /// <returns>An empty string for empty or separator-only input; otherwise, the title.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="value"/> is null.</exception>
+    public static string ToTitleCase(string value)
+    {
+        var words = SplitWords(value);
+        if (words.Length == 0)
+            return string.Empty;
+
+        var builder = new StringBuilder(value.Length + words.Length);
+        for (var i = 0; i < words.Length; i++)
+        {
+            var word = words[i];
+            if (i != 0)
+                builder.Append(' ');
+
+            if (i != 0 && i != words.Length - 1 && MinorWords.Contains(word) && !IsAcronym(word))
+            {
+                builder.Append(word.ToLowerInvariant());
+                continue;
+            }
+
+            Rune.DecodeFromUtf16(word, out var first, out var consumed);
+            builder.Append(Rune.ToUpperInvariant(first).ToString()).Append(word, consumed, word.Length - consumed);
+        }
+
+        return builder.ToString();
+    }
+
+    private static readonly HashSet<string> MinorWords = new(
+        ["a", "an", "and", "as", "at", "but", "by", "for", "in", "nor", "of", "on", "or", "the", "to"],
+        StringComparer.OrdinalIgnoreCase
+    );
+
+    private static bool IsAcronym(string word) => word.Length > 1 && !word.Any(char.IsLower);
+
     private enum Style
     {
         PascalCase,
         CamelCase,
         SentenceCase,
+        KebabCase,
+        SnakeCase,
     }
 
     private static int ScanWords(string value, Span<string> words)
@@ -103,18 +161,25 @@ public static class CaseConversion
             var current = scanner.Current;
             if (scanner.StartsWord)
             {
+                var separator = style switch
+                {
+                    Style.SentenceCase => ' ',
+                    Style.KebabCase => '-',
+                    Style.SnakeCase => '_',
+                    _ => default,
+                };
                 lowerWord = style == Style.CamelCase && length == 0;
-                if (style == Style.SentenceCase && length != 0)
+                if (separator != default && length != 0)
                 {
                     if (!destination.IsEmpty)
-                        destination[length] = ' ';
-                    changed |= scanner.Start != length + 1 || value[scanner.Start - 1] != ' ';
+                        destination[length] = separator;
+                    changed |= scanner.Start != length + 1 || value[scanner.Start - 1] != separator;
                     length++;
                 }
             }
 
             var mapped =
-                lowerWord || (style == Style.SentenceCase && length != 0) ? Rune.ToLowerInvariant(current)
+                lowerWord || style is Style.KebabCase or Style.SnakeCase || (style == Style.SentenceCase && length != 0) ? Rune.ToLowerInvariant(current)
                 : scanner.StartsWord ? Rune.ToUpperInvariant(current)
                 : current;
             changed |= scanner.Start != length || mapped != current;

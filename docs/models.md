@@ -157,7 +157,7 @@ public sealed class EntityValidator : IModelValidator<Entity>
     public void Validate(Entity entity, ValidationContext context)
     {
         if (!NamingConventions.IsAsciiPascalCase(entity.Name))
-            context.Error(entity, "KSK001", $"Entity name '{entity.Name}' must use ASCII PascalCase.");
+            context.Error(entity, ValidationDiagnostics.InvalidName, ValidationDiagnostics.EntityName(entity.Name));
 ```
 
 For strict whole-string checks in your own validators, `Modelwright.Core.NamingConventions` provides `IsAsciiPascalCase`, `IsAsciiCamelCase`, and `IsAsciiKebabCase`. These check naming conventions, not whether text is a valid identifier in a particular language.

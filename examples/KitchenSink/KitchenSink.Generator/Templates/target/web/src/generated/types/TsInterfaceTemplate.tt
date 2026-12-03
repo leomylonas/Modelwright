@@ -2,7 +2,8 @@
 <#@ import namespace="KitchenSink.Generator.Shared" #>
 <#@ import namespace="Modelwright.Generation" #>
 <# var importedTypes = Entity.ImportedTypes(); #>
-<# Write(new TsHeaderFragment("TsInterfaceTemplate.tt", "Changes are overwritten.").TransformText()); #>
+<# var headerNote = "Changes are overwritten."; #>
+<#@ include file="../../../../../Includes/TsHeader.t4" #>
 
 <# foreach (var type in importedTypes) { #>
 import type { <#= type #> } from <#= StringLiteral.TypeScript($"./{type}") #>;

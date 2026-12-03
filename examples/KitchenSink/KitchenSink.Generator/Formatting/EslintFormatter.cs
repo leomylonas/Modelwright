@@ -57,13 +57,13 @@ public sealed class EslintFormatter(string targetDirectory, string toolsDirector
 
         // ESLint exits 1 when unfixable lint errors remain; that is not a formatting failure. Exit 2 is a crash or bad configuration.
         if (process.ExitCode > 1)
-            throw new InvalidOperationException($"ESLint exited with code {process.ExitCode}.\n{stdout.Result}\n{stderr.Result}".TrimEnd());
+            throw new InvalidOperationException(FormattingErrors.EslintExited(process.ExitCode, stdout.Result, stderr.Result));
 
         using var report = JsonDocument.Parse(stdout.Result);
         var file = report.RootElement[0];
         var fatal = file.GetProperty("messages").EnumerateArray().FirstOrDefault(message => message.TryGetProperty("fatal", out var f) && f.GetBoolean());
         if (fatal.ValueKind != JsonValueKind.Undefined)
-            throw new InvalidOperationException($"ESLint could not process {context.DestinationPath}: {fatal.GetProperty("message").GetString()}");
+            throw new InvalidOperationException(FormattingErrors.EslintFatal(context.DestinationPath, fatal.GetProperty("message").GetString()));
 
         return file.TryGetProperty("output", out var output) ? output.GetString()! : text;
     }

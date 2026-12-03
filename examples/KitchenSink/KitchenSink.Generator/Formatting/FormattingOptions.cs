@@ -46,15 +46,13 @@ public sealed record FormattingOptions
         var all = names.Contains("all");
         var unknown = names.Except(["all", "csharpier", "prettier", "eslint"]).ToList();
         if (unknown.Count > 0)
-            throw new InvalidOperationException(
-                $"{FormattersVariable} lists unknown formatters: {string.Join(", ", unknown)}. Use csharpier, prettier, eslint or all."
-            );
+            throw new InvalidOperationException(FormattingErrors.UnknownFormatters(FormattersVariable, unknown));
 
         var stage = prettierStage?.Trim().ToLowerInvariant() switch
         {
             null or "" or "after-merge" => FormatterStage.AfterMerge,
             "before-merge" => FormatterStage.BeforeMerge,
-            var other => throw new InvalidOperationException($"{PrettierStageVariable} must be before-merge or after-merge, not '{other}'."),
+            var other => throw new InvalidOperationException(FormattingErrors.InvalidPrettierStage(PrettierStageVariable, other)),
         };
         return new()
         {

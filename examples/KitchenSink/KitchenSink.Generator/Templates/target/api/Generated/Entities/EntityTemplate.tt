@@ -1,7 +1,7 @@
 <#@ template language="C#" #>
 <#@ import namespace="KitchenSink.Generator.Shared" #>
 <#@ import namespace="Modelwright.Core" #>
-<# Write(new FileHeaderFragment("EntityTemplate.tt").TransformText()); #>
+<#@ include file="../../../../Includes/FileHeader.t4" #>
 
 namespace <#= Namespace #>;
 

@@ -1,7 +1,8 @@
 <#@ template language="C#" #>
 <#@ import namespace="Modelwright.Generation" #>
 <# var name = Entity.Name; #>
-<# Write(new TsHeaderFragment("PageTemplate.tt", "Written once; edit freely, it is never overwritten.").TransformText()); #>
+<# var headerNote = "Written once; edit freely, it is never overwritten."; #>
+<#@ include file="../../../../Includes/TsHeader.t4" #>
 
 import { useState } from "react";
 import { <#= name #>Form, empty<#= name #> } from <#= StringLiteral.TypeScript($"../generated/components/{name}Form") #>;

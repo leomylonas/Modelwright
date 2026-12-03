@@ -1,6 +1,6 @@
 <#@ template language="C#" #>
 <#@ import namespace="KitchenSink.Generator.Shared" #>
-<# Write(new FileHeaderFragment("EnumTemplate.tt").TransformText()); #>
+<#@ include file="../../../../Includes/FileHeader.t4" #>
 
 namespace <#= Namespace #>;
 

@@ -4,7 +4,8 @@
 <# var name = Entity.Name; #>
 <# var initializers = RequiredInitializers; #>
 <# var validatedFields = ValidatedFields; #>
-<# Write(new TsHeaderFragment("FormTemplate.tt", "Edit only inside protected regions; everything else is overwritten.").TransformText()); #>
+<# var headerNote = "Edit only inside protected regions; everything else is overwritten."; #>
+<#@ include file="../../../../../Includes/TsHeader.t4" #>
 
 import type { <#= name #> } from <#= StringLiteral.TypeScript($"../types/{name}") #>;
 <# foreach (var enumeration in Enums) { #>

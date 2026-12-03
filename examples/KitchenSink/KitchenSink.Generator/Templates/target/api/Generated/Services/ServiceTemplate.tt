@@ -1,6 +1,6 @@
 <#@ template language="C#" #>
 <# var entity = Service.Entity.Value.Name; #>
-<# Write(new FileHeaderFragment("ServiceTemplate.tt").TransformText()); #>
+<#@ include file="../../../../Includes/FileHeader.t4" #>
 
 namespace <#= Namespace #>;
 

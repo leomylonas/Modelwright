@@ -1,5 +1,6 @@
 <#@ template language="C#" #>
-<# Write(new TsHeaderFragment("TsEnumTemplate.tt", "Changes are overwritten.").TransformText()); #>
+<# var headerNote = "Changes are overwritten."; #>
+<#@ include file="../../../../../Includes/TsHeader.t4" #>
 
 <# Write(new TsDocCommentFragment(Enumeration.Description).TransformText()); #>
 export const <#= Enumeration.Name #>Values = [<#= ValueLiterals #>] as const;

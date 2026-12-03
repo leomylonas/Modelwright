@@ -10,24 +10,20 @@ public sealed class EntityValidator : IModelValidator<Entity>
     public void Validate(Entity entity, ValidationContext context)
     {
         if (!NamingConventions.IsAsciiPascalCase(entity.Name))
-            context.Error(entity, "KSK001", $"Entity name '{entity.Name}' must use ASCII PascalCase.");
+            context.Error(entity, ValidationDiagnostics.InvalidName, ValidationDiagnostics.EntityName(entity.Name));
 
         if (entity.Key is { } key)
         {
             if (!NamingConventions.IsAsciiKebabCase(key))
-                context.Error(entity, "KSK003", $"Entity key '{key}' must be lower-case words joined by hyphens.");
+                context.Error(entity, ValidationDiagnostics.InvalidStructure, ValidationDiagnostics.EntityKeyFormat(key));
             else if (context.Workspace.GetRoots<Entity>().Count(other => other.Key == key) > 1)
-                context.Error(
-                    entity,
-                    "KSK003",
-                    $"Entity key '{key}' is used by more than one entity; keys identify web outputs across renames and must be unique."
-                );
+                context.Error(entity, ValidationDiagnostics.InvalidStructure, ValidationDiagnostics.EntityKeyReused(key));
         }
 
         foreach (var property in entity.Properties.Where(property => !NamingConventions.IsAsciiCamelCase(property.Name)))
-            context.Error(property, "KSK001", $"Property name '{property.Name}' must use ASCII camelCase.");
+            context.Error(property, ValidationDiagnostics.InvalidName, ValidationDiagnostics.PropertyName(property.Name));
         foreach (var relationship in entity.Relationships.Where(relationship => !NamingConventions.IsAsciiCamelCase(relationship.Name)))
-            context.Error(relationship, "KSK001", $"Relationship name '{relationship.Name}' must use ASCII camelCase.");
+            context.Error(relationship, ValidationDiagnostics.InvalidName, ValidationDiagnostics.RelationshipName(relationship.Name));
 
         var members = entity
             .Properties.Select(property => (Element: (object)property, property.Name))
@@ -37,11 +33,7 @@ public sealed class EntityValidator : IModelValidator<Entity>
             // A member named after its type is invalid even if no other member has that name.
             if (group.Count() > 1 || group.Key == entity.Name)
                 foreach (var member in group.Skip(group.Key == entity.Name ? 0 : 1))
-                    context.Error(
-                        member.Element,
-                        "KSK002",
-                        $"Member '{member.Name}' generates the C# member name '{group.Key}', which collides with another member or its type."
-                    );
+                    context.Error(member.Element, ValidationDiagnostics.NameCollision, ValidationDiagnostics.MemberCollision(member.Name, group.Key));
         }
 
         foreach (var relationship in entity.Relationships)
@@ -65,8 +57,8 @@ public sealed class EntityValidator : IModelValidator<Entity>
         if (!pointsBack)
             context.Error(
                 relationship,
-                "MOD006",
-                $"Relationship '{entity.Name}.{relationship.Name}' names '{relationship.Inverse.Identifier}' as its inverse, but that relationship does not point back to it."
+                ValidationDiagnostics.InverseNotReciprocal,
+                ValidationDiagnostics.InverseNotPointingBack(entity.Name, relationship.Name, relationship.Inverse.Identifier)
             );
     }
 }
@@ -78,15 +70,15 @@ public sealed class EnumerationValidator : IModelValidator<Enumeration>
     public void Validate(Enumeration enumeration, ValidationContext context)
     {
         if (!NamingConventions.IsAsciiPascalCase(enumeration.Name))
-            context.Error(enumeration, "KSK001", $"Enumeration name '{enumeration.Name}' must use ASCII PascalCase.");
+            context.Error(enumeration, ValidationDiagnostics.InvalidName, ValidationDiagnostics.EnumerationName(enumeration.Name));
         // A required enum form field uses the first value as its initial value.
         if (enumeration.Values.Count == 0)
-            context.Error(enumeration, "KSK003", $"Enumeration '{enumeration.Name}' needs at least one value.");
+            context.Error(enumeration, ValidationDiagnostics.InvalidStructure, ValidationDiagnostics.EnumerationEmpty(enumeration.Name));
 
         foreach (var value in enumeration.Values.Where(value => !NamingConventions.IsAsciiPascalCase(value.Name)))
-            context.Error(value, "KSK001", $"Enumeration value '{value.Name}' must use ASCII PascalCase.");
+            context.Error(value, ValidationDiagnostics.InvalidName, ValidationDiagnostics.EnumerationValueName(value.Name));
         foreach (var duplicate in enumeration.Values.GroupBy(value => value.Name, StringComparer.Ordinal).SelectMany(group => group.Skip(1)))
-            context.Error(duplicate, "KSK002", $"Enumeration value '{duplicate.Name}' is declared more than once.");
+            context.Error(duplicate, ValidationDiagnostics.NameCollision, ValidationDiagnostics.EnumerationValueDuplicate(duplicate.Name));
     }
 }
 
@@ -97,9 +89,9 @@ public sealed class ApplicationValidator : IModelValidator<Application>
     public void Validate(Application application, ValidationContext context)
     {
         if (!IsPascalCaseNamespace(application.Namespace))
-            context.Error(application, "KSK001", $"Namespace '{application.Namespace}' must use dot-separated ASCII PascalCase names.");
+            context.Error(application, ValidationDiagnostics.InvalidName, ValidationDiagnostics.Namespace(application.Namespace));
         foreach (var service in application.Services.Where(service => !NamingConventions.IsAsciiPascalCase(service.Name)))
-            context.Error(service, "KSK001", $"Service name '{service.Name}' must use ASCII PascalCase.");
+            context.Error(service, ValidationDiagnostics.InvalidName, ValidationDiagnostics.ServiceName(service.Name));
     }
 
     private static bool IsPascalCaseNamespace(ReadOnlySpan<char> value)
