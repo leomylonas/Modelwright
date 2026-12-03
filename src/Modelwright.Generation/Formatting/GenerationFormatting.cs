@@ -4,7 +4,9 @@ namespace Modelwright.Generation;
 
 internal sealed class GenerationFormatting
 {
-    private readonly List<(IGenerationFormatter Formatter, FormatterStage Stage)> formatters = [];
+    private readonly List<Registration> formatters = [];
+
+    private readonly record struct Registration(string? Name, FormatterStage Stage, IGenerationFormatter? Instance, Lazy<IGenerationFormatter>? Factory);
 
     internal bool IsConfigured => formatters.Count != 0;
 
@@ -12,9 +14,21 @@ internal sealed class GenerationFormatting
     internal void Register(IGenerationFormatter formatter, FormatterStage stage)
     {
         ArgumentNullException.ThrowIfNull(formatter);
+        ValidateStage(stage);
+        formatters.Add(new(null, stage, formatter, null));
+    }
+
+    /// <summary>Defers construction of a scoped formatter until the stage has a candidate to format.</summary>
+    internal void Register(string name, Func<IGenerationFormatter> resolve, FormatterStage stage)
+    {
+        ValidateStage(stage);
+        formatters.Add(new(name, stage, null, new(resolve)));
+    }
+
+    private static void ValidateStage(FormatterStage stage)
+    {
         if (stage is not (FormatterStage.BeforeMerge or FormatterStage.AfterMerge))
             throw new ArgumentOutOfRangeException(nameof(stage));
-        formatters.Add((formatter, stage));
     }
 
     /// <summary>Runs the applicable formatters for one stage and reports whether any ran, along with the candidate and first failure.</summary>
@@ -28,14 +42,16 @@ internal sealed class GenerationFormatting
     )
     {
         var applied = false;
-        foreach (var (formatter, registeredStage) in formatters)
+        foreach (var registration in formatters)
         {
-            if (registeredStage != stage)
+            if (registration.Stage != stage)
                 continue;
 
+            var formatter = registration.Instance;
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                formatter ??= registration.Factory!.Value;
                 if (!formatter.AppliesTo(context.DestinationPath))
                     continue;
                 applied = true;
@@ -56,24 +72,34 @@ internal sealed class GenerationFormatting
                 // Offsets may change during formatting; reparse before handing the candidate to the next formatter or to merging.
                 var parsed = ProtectedRegionParser.Parse(text, context.DestinationPath);
                 if (parsed.Diagnostics.Count != 0)
-                    return Failure(formatter, parsed.Diagnostics[0].Message);
+                    return Failure(parsed.Diagnostics[0].Message);
                 if (!MarkersMatch(candidate.Regions, parsed.Regions))
-                    return Failure(formatter, GenerationDiagnostics.FormattingChangedMarkers);
+                    return Failure(GenerationDiagnostics.FormattingChangedMarkers);
                 candidate = new(text, parsed.Regions);
             }
             catch (OperationCanceledException)
             {
-                return Failure(formatter, GenerationDiagnostics.FormattingCancelled);
+                return Failure(GenerationDiagnostics.FormattingCancelled);
             }
             catch (Exception exception)
             {
-                return Failure(formatter, exception.Message);
+                return Failure(exception.Message);
             }
+
+            (RegionOutput, bool, Diagnostic) Failure(string message) =>
+                (
+                    candidate,
+                    applied,
+                    GenerationDiagnostics.FormatterFailed(
+                        stage,
+                        formatter?.GetType().Name ?? registration.Name!,
+                        context.DestinationPath,
+                        transformation,
+                        message
+                    )
+                );
         }
         return (candidate, applied, null);
-
-        (RegionOutput, bool, Diagnostic) Failure(IGenerationFormatter formatter, string message) =>
-            (candidate, applied, GenerationDiagnostics.FormatterFailed(stage, formatter.GetType().Name, context.DestinationPath, transformation, message));
     }
 
     /// <summary>Checks that formatting preserved the region IDs, enabled states and comment styles in order.</summary>

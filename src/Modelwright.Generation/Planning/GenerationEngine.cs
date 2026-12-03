@@ -48,6 +48,8 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
         return this;
     }
 
+    internal void RegisterFormatter(string name, Func<IGenerationFormatter> resolve, FormatterStage stage) => formatting.Register(name, resolve, stage);
+
     /// <summary>Plans the whole workspace without modifying the repository.</summary>
     /// <param name="workspace">The snapshot from which transformations read models.</param>
     /// <param name="root">Optional repository root override.</param>
@@ -81,7 +83,7 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
     )
     {
         ArgumentNullException.ThrowIfNull(workspace);
-        return await PlanCoreAsync(new PlanScope.Full(workspace, services), root, cancellationToken).ConfigureAwait(false);
+        return await PlanCoreAsync(workspace, services, root, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Plans only the registered schemas without loading models or running transformations or formatters.</summary>
@@ -90,10 +92,15 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
     /// and its file is neither read nor changed. Only the schemas and the manifest can appear in the plan.
     /// </remarks>
     public GenerationPlan PlanSchemas(string? root = null, CancellationToken cancellationToken = default) =>
-        PlanCoreAsync(PlanScope.SchemasOnly, root, cancellationToken).GetAwaiter().GetResult();
+        PlanCoreAsync(null, null, root, cancellationToken).GetAwaiter().GetResult();
 
     /// <summary>Builds a generation plan for the selected planning scope.</summary>
-    private async Task<GenerationPlan> PlanCoreAsync(PlanScope scope, string? root, CancellationToken cancellationToken)
+    private async Task<GenerationPlan> PlanCoreAsync(
+        WorkspaceSnapshot? workspace,
+        IServiceProvider? services,
+        string? root,
+        CancellationToken cancellationToken
+    )
     {
         cancellationToken.ThrowIfCancellationRequested();
         var useCrLf = LineEnding switch
@@ -103,51 +110,31 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
             GenerationLineEnding.CrLf => true,
             _ => throw new ArgumentOutOfRangeException(nameof(LineEnding)),
         };
-        var diagnostics = new List<Diagnostic>(scope.Diagnostics);
-        if (!scope.IsValid)
+        var diagnostics = new List<Diagnostic>(workspace?.Diagnostics ?? []);
+        if (workspace is { IsValid: false })
             return GenerationPlan.Blocked(diagnostics);
 
-        if (
-            !LoadedOwnership.TryOpen(
-                scope.WithProtectedDocuments(paths),
-                root,
-                defaultRoot,
-                inspectOwnedPaths: true,
-                cancellationToken,
-                out var ownership,
-                out var openError
-            )
-        )
+        var options = workspace is null ? paths : WithProtectedDocuments(workspace);
+        if (!LoadedOwnership.TryOpen(options, root, defaultRoot, inspectOwnedPaths: true, cancellationToken, out var ownership, out var openError))
             return Failure(openError);
 
         var state = new PlanState(ownership.Policy, ownership.CanonicalRoot, useCrLf, diagnostics) { CurrentPath = paths.ManifestPath };
         try
         {
-            if (LoadOwned(scope, state, ownership, cancellationToken) is { } ownershipError)
+            if (LoadOwned(workspace is null, state, ownership, cancellationToken) is { } ownershipError)
                 return Failure(ownershipError);
 
-            var emissions = new List<GenerationEmission>();
-            if (scope.RunTransformations(this, emissions, cancellationToken) is { } transformationError)
-                return Failure(transformationError);
-            var (destinations, destinationError) = ValidateDestinations(state, emissions, cancellationToken);
-            if (destinationError is not null)
-                return Failure(destinationError);
-
-            // Collect all final identities before matching, so a move wins over path fallback regardless of destination order.
             var identities = new OutputIdentities(state.Owned);
-            foreach (var (path, emission) in destinations)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (identities.AddDestination(path, emission) is { } duplicateId)
-                    return Failure(duplicateId);
-            }
-
-            if (await PlanOutputsAsync(state, destinations, identities, cancellationToken).ConfigureAwait(false) is { } outputError)
+            if (
+                workspace is not null
+                && await PlanWorkspaceOutputsAsync(workspace, services, state, identities, cancellationToken).ConfigureAwait(false) is { } outputError
+            )
                 return Failure(outputError);
+
             if (PlanSchemas(state, identities, cancellationToken) is { } schemaError)
                 return Failure(schemaError);
 
-            PlanUnclaimedOwnedFiles(scope, state, identities);
+            PlanUnclaimedOwnedFiles(workspace is null, state, identities);
             state.Entries.Sort((left, right) => StringComparer.Ordinal.Compare(left.Path, right.Path));
             state.Files.Add(
                 new(ownership.ManifestPath, GenerationDestinationKind.Manifest, ownership.ManifestContent, GenerationManifest.Write(state.Entries))
@@ -163,15 +150,64 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
         GenerationPlan Failure(Diagnostic diagnostic) => GenerationPlan.Blocked(diagnostics.Append(diagnostic));
     }
 
+    private async ValueTask<Diagnostic?> PlanWorkspaceOutputsAsync(
+        WorkspaceSnapshot workspace,
+        IServiceProvider? services,
+        PlanState state,
+        OutputIdentities identities,
+        CancellationToken cancellationToken
+    )
+    {
+        var emissions = new List<GenerationEmission>();
+        foreach (var (name, run) in transformations)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                run(workspace, new GenerationEmissionContext(emissions, name, services));
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                return GenerationDiagnostics.RenderError(name, null, null, exception);
+            }
+        }
+
+        var (destinations, destinationError) = ValidateDestinations(state, emissions, cancellationToken);
+        if (destinationError is not null)
+            return destinationError;
+
+        // Collect all final identities before matching, so a move wins over path fallback regardless of destination order.
+        foreach (var (path, emission) in destinations)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (identities.AddDestination(path, emission) is { } duplicateId)
+                return duplicateId;
+        }
+
+        return await PlanOutputsAsync(state, destinations, identities, cancellationToken).ConfigureAwait(false);
+    }
+
+    private GenerationPathOptions WithProtectedDocuments(WorkspaceSnapshot workspace)
+    {
+        // Identities that are not file paths cannot name an output destination either, so they need no protection.
+        var documents = workspace
+            .Documents.Select(document => GenerationPathPolicy.TryNormalizeFilePath(document.Identity, out var path) ? path : null)
+            .OfType<string>()
+            .Concat(paths.ModelDocuments)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        return paths with { ModelDocuments = documents };
+    }
+
     /// <summary>Reads and checks every file named by the manifest, skipping the unrelated ones when only schemas are planned.</summary>
-    private static Diagnostic? LoadOwned(PlanScope scope, PlanState state, LoadedOwnership ownership, CancellationToken cancellationToken)
+    private static Diagnostic? LoadOwned(bool schemasOnly, PlanState state, LoadedOwnership ownership, CancellationToken cancellationToken)
     {
         for (var index = 0; index < ownership.Count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var owned = ownership.Describe(index);
             state.CurrentPath = owned.Path.RelativePath;
-            if (scope.ShouldRead(owned.Entry.Mode))
+            if (!schemasOnly || owned.Entry.Mode == ManifestMode.Schema)
             {
                 owned = ownership.Read(owned, out var error);
                 if (error is not null)
@@ -202,88 +238,20 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
     }
 
     /// <summary>Deletes owned files that nothing claims any more, or carries their entries forward when only schemas are planned.</summary>
-    private static void PlanUnclaimedOwnedFiles(PlanScope scope, PlanState state, OutputIdentities identities)
+    private static void PlanUnclaimedOwnedFiles(bool schemasOnly, PlanState state, OutputIdentities identities)
     {
         foreach (var previous in state.Owned.OrderBy(item => item.Key, StringComparer.Ordinal).Select(item => item.Value))
         {
             if (identities.IsFinalPath(previous.Path.RelativePath))
                 continue;
-            scope.PlanUnclaimed(state, identities, previous);
-        }
-    }
-
-    /// <summary>Defines which documents, transformations and owned files participate in a planning run.</summary>
-    private abstract class PlanScope
-    {
-        internal static PlanScope SchemasOnly { get; } = new SchemaScope();
-
-        internal abstract IReadOnlyList<Diagnostic> Diagnostics { get; }
-        internal abstract bool IsValid { get; }
-        internal abstract GenerationPathOptions WithProtectedDocuments(GenerationPathOptions options);
-        internal abstract bool ShouldRead(ManifestMode mode);
-        internal abstract Diagnostic? RunTransformations(GenerationEngine engine, List<GenerationEmission> emissions, CancellationToken cancellationToken);
-        internal abstract void PlanUnclaimed(PlanState state, OutputIdentities identities, OwnedOutput previous);
-
-        internal sealed class Full(WorkspaceSnapshot workspace, IServiceProvider? services) : PlanScope
-        {
-            internal override IReadOnlyList<Diagnostic> Diagnostics => workspace.Diagnostics;
-            internal override bool IsValid => workspace.IsValid;
-
-            internal override GenerationPathOptions WithProtectedDocuments(GenerationPathOptions options)
+            if (schemasOnly)
             {
-                // Identities that are not file paths cannot name an output destination either, so they need no protection.
-                var documents = workspace
-                    .Documents.Select(document => GenerationPathPolicy.TryNormalizeFilePath(document.Identity, out var path) ? path : null)
-                    .OfType<string>()
-                    .Concat(options.ModelDocuments)
-                    .Distinct(StringComparer.Ordinal)
-                    .ToArray();
-                return options with { ModelDocuments = documents };
+                state.Entries.Add(previous.Entry);
+                continue;
             }
-
-            internal override bool ShouldRead(ManifestMode mode) => true;
-
-            internal override Diagnostic? RunTransformations(GenerationEngine engine, List<GenerationEmission> emissions, CancellationToken cancellationToken)
-            {
-                foreach (var (name, run) in engine.transformations)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    try
-                    {
-                        run(workspace, new GenerationEmissionContext(emissions, name, services));
-                    }
-                    catch (Exception exception) when (exception is not OperationCanceledException)
-                    {
-                        return GenerationDiagnostics.RenderError(name, null, null, exception);
-                    }
-                }
-                return null;
-            }
-
-            internal override void PlanUnclaimed(PlanState state, OutputIdentities identities, OwnedOutput previous)
-            {
-                if (!identities.IsContinuing(previous.Entry))
-                    previous.Regions?.WarnOfStaleDeletion(previous.Entry, state.Diagnostics);
-                state.Files.Add(new(previous.Path, state.Policy.OwnedKind(previous.Entry), previous.Content, null));
-            }
-        }
-
-        private sealed class SchemaScope : PlanScope
-        {
-            internal override IReadOnlyList<Diagnostic> Diagnostics => [];
-            internal override bool IsValid => true;
-
-            internal override GenerationPathOptions WithProtectedDocuments(GenerationPathOptions options) => options;
-
-            internal override bool ShouldRead(ManifestMode mode) => mode == ManifestMode.Schema;
-
-            internal override Diagnostic? RunTransformations(
-                GenerationEngine engine,
-                List<GenerationEmission> emissions,
-                CancellationToken cancellationToken
-            ) => null;
-
-            internal override void PlanUnclaimed(PlanState state, OutputIdentities identities, OwnedOutput previous) => state.Entries.Add(previous.Entry);
+            if (!identities.IsContinuing(previous.Entry))
+                previous.Regions?.WarnOfStaleDeletion(previous.Entry, state.Diagnostics);
+            state.Files.Add(new(previous.Path, state.Policy.OwnedKind(previous.Entry), previous.Content, null));
         }
     }
 }

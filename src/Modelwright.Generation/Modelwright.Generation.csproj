@@ -5,6 +5,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Modelwright.Cli" />
     <InternalsVisibleTo Include="Modelwright.Generation.Tests" />
   </ItemGroup>
 

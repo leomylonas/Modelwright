@@ -244,6 +244,28 @@ public sealed class CliCommandTests : IDisposable
         );
     }
 
+    [Theory]
+    [InlineData("generate")]
+    [InlineData("generate", "--dry-run")]
+    [InlineData("check")]
+    public void Formatter_constructor_failure_blocks_generation_with_formatter_diagnostic(params string[] command)
+    {
+        var root = Repo();
+        var before = Snapshot(root);
+        var builder = new CliBuilder()
+            .AddTransformation("catalogue", (_, output) => output.Emit("catalogue.txt", "candidate"))
+            .AddFormatter<FailingFormatter>(FormatterStage.BeforeMerge);
+
+        var result = Run(builder, [.. command, "--root", root]);
+
+        Assert.Equal(1, result.Code);
+        Assert.Contains("GEN017", result.Err);
+        Assert.Contains("catalogue.txt", result.Err);
+        Assert.Contains("BeforeMerge formatter 'FailingFormatter' failed: Formatter configuration is unavailable.", result.Err);
+        Assert.DoesNotContain("CLI003", result.Err);
+        Assert.Equal(before, Snapshot(root));
+    }
+
     [Fact]
     public void Apply_failure_does_not_print_uncompleted_changes_as_success()
     {
@@ -539,6 +561,14 @@ public sealed class CliCommandTests : IDisposable
     {
         public ValueTask<string> FormatAsync(string text, GenerationFormattingContext context, CancellationToken cancellationToken) =>
             ValueTask.FromResult(text + suffix);
+    }
+
+    private sealed class FailingFormatter : IGenerationFormatter
+    {
+        public FailingFormatter() => throw new InvalidOperationException("Formatter configuration is unavailable.");
+
+        public ValueTask<string> FormatAsync(string text, GenerationFormattingContext context, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     private sealed class CountingValidator(CliCommandTests tests) : IModelValidator<Book>

@@ -8,7 +8,7 @@ namespace Modelwright.Cli;
 internal sealed class GenerationRegistrations
 {
     internal List<(string Name, Action<WorkspaceSnapshot, GenerationEmissionContext> Run)> Transformations { get; } = [];
-    internal List<(Func<IServiceProvider, IGenerationFormatter> Resolve, FormatterStage Stage)> Formatters { get; } = [];
+    internal List<Action<GenerationEngine, IServiceProvider>> Formatters { get; } = [];
 
     /// <summary>Creates an engine that renders registered schemas only when planning needs them.</summary>
     internal GenerationEngine CreateEngine(YamlWorkspaceBuilder yaml, GenerationPathOptions options, string root, GenerationLineEnding lineEnding)
@@ -25,8 +25,8 @@ internal sealed class GenerationRegistrations
     {
         foreach (var (name, run) in Transformations)
             engine.RegisterTransformation(name, run);
-        foreach (var (resolve, stage) in Formatters)
-            engine.RegisterFormatter(resolve(services), stage);
+        foreach (var register in Formatters)
+            register(engine, services);
     }
 }
 

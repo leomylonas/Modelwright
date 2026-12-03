@@ -259,7 +259,7 @@ This is an accident guard, not a sandbox: a trusted extension can still write an
 
 Nothing is formatted unless you register formatters. Implement `IGenerationFormatter` (`AppliesTo(path)`, `FormatAsync`) or use `ExternalProcessFormatter(executable, arguments, pathPattern, workingDirectory, timeout)`. External formatters run on an isolated temporary copy of the candidate; one argument must contain `{candidate}`; arguments are passed as discrete values, never through a shell; the default timeout is 30 seconds. A failure, timeout or marker corruption is `GEN017`.
 
-In the CLI, use `AddFormatter(formatter, stage)` for a preconstructed formatter or `AddFormatter<T>(stage)` for a formatter with constructor injection. Both forms run in registration order within their stage.
+In the CLI, use `AddFormatter(formatter, stage)` for a preconstructed formatter or `AddFormatter<T>(stage)` for a formatter with constructor injection. Both forms run in registration order within their stage. The CLI constructs a DI-resolved formatter when its stage first receives a candidate, and reports construction failures as `GEN017`.
 
 Each formatter has a stage. `BeforeMerge` formats only template output and default bodies, leaving the text in enabled bodies intact apart from [line-ending conversion](#line-endings). `AfterMerge` (the default) formats the whole merged file, including enabled bodies, and exact preservation is then not guaranteed. Markers must survive formatting unchanged in identity, state, count and order. Formatters run during `check` and `generate --dry-run` too, so use identical formatter configuration for `check` and `generate`, with the same tool versions.
 

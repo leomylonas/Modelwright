@@ -79,7 +79,7 @@ public sealed class CliBuilder
     public CliBuilder AddFormatter(IGenerationFormatter formatter, FormatterStage stage = FormatterStage.AfterMerge)
     {
         ArgumentNullException.ThrowIfNull(formatter);
-        generation.Formatters.Add((_ => formatter, stage));
+        generation.Formatters.Add((engine, _) => engine.RegisterFormatter(formatter, stage));
         return this;
     }
 
@@ -88,7 +88,7 @@ public sealed class CliBuilder
         where T : class, IGenerationFormatter
     {
         Services.TryAddScoped<T>();
-        generation.Formatters.Add((static services => services.GetRequiredService<T>(), stage));
+        generation.Formatters.Add((engine, services) => engine.RegisterFormatter(typeof(T).Name, () => services.GetRequiredService<T>(), stage));
         return this;
     }
 
