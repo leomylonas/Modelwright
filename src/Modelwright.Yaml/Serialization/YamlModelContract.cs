@@ -55,6 +55,15 @@ internal static class YamlModelContract
             })
             .GetValueOrDefault(key);
 
+    /// <summary>Requires a type that a YAML mapping can populate, the only root shape the loader accepts and the schema may describe.</summary>
+    /// <exception cref="ArgumentException">The type is a scalar, collection or other non-mapping shape.</exception>
+    internal static void RequireDocumentRoot(Type type, string parameter)
+    {
+        // Converter-backed scalars also report kind None, so the unconstrained object type is the only None root.
+        if (type != typeof(object) && Options.GetTypeInfo(type).Kind is not (JsonTypeInfoKind.Object or JsonTypeInfoKind.Dictionary))
+            throw new ArgumentException(YamlDiagnostics.RootTypeMustBeMapping(type), parameter);
+    }
+
     /// <summary>Tests exact enum spelling when the converter publishes a finite list of names.</summary>
     internal static bool MatchesEnumSpelling(Type type, string name) =>
         Enums

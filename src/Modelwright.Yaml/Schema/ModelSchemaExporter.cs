@@ -48,9 +48,11 @@ public static partial class ModelSchemaExporter
 
     /// <summary>Exports the schema text for a root type.</summary>
     /// <param name="rootType">A root CLR type registered with the YAML loader.</param>
+    /// <exception cref="ArgumentException">The type is not a mapping shape, so no document could load as it.</exception>
     public static string Export(Type rootType)
     {
         ArgumentNullException.ThrowIfNull(rootType);
+        YamlModelContract.RequireDocumentRoot(rootType, nameof(rootType));
         var nullability = new NullabilityInfoContext();
         var collectionNullability = new CollectionNullability();
         var options = new JsonSchemaExporterOptions

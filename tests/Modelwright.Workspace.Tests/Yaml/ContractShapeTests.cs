@@ -61,15 +61,25 @@ public sealed class ContractShapeTests
         Assert.Equal("http://json-schema.org/draft-07/schema#", dialect.Value!.GetValue<string>());
     }
 
+    [Fact]
+    public void Roots_that_a_mapping_cannot_populate_are_rejected_before_loading_or_exporting()
+    {
+        Assert.Throws<ArgumentException>(() => new YamlWorkspaceBuilder().RegisterModel<string>("a.yaml", "a.schema.json"));
+        Assert.Throws<ArgumentException>(() => new YamlWorkspaceBuilder().RegisterModel<List<Holder>>("a.yaml", "a.schema.json"));
+        Assert.Throws<ArgumentException>(() => ModelSchemaExporter.Export(typeof(string)));
+        Assert.Throws<ArgumentException>(() => ModelSchemaExporter.Export(typeof(List<Holder>)));
+        new YamlWorkspaceBuilder().RegisterModel<Dictionary<string, Holder>>("a.yaml", "a.schema.json");
+    }
+
     [Theory]
     [InlineData("text", 4)]
     [InlineData("[text]", 6)]
     [InlineData("null", 4)]
     public void Documents_require_a_root_mapping(string text, int end)
     {
-        var snapshot = new YamlWorkspaceBuilder().RegisterModel<string>("text.yaml", "text.schema.json").Build("text.yaml", text);
+        var snapshot = new YamlWorkspaceBuilder().RegisterModel<Holder>("text.yaml", "text.schema.json").Build("text.yaml", text);
 
-        Assert.Empty(snapshot.GetRoots<string>());
+        Assert.Empty(snapshot.GetRoots<Holder>());
         var diagnostic = Assert.Single(snapshot.Diagnostics);
         Assert.Equal("YAML002", diagnostic.Code);
         Assert.Contains("root must be a mapping", diagnostic.Message);

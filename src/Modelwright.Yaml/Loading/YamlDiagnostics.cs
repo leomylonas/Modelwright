@@ -19,6 +19,8 @@ internal static class YamlDiagnostics
     internal const string AnchorsNotSupported = "YAML anchors are not supported.";
     internal const string TagsNotSupported = "Explicit YAML tags are not supported.";
 
+    internal static string RootTypeMustBeMapping(Type type) => $"Root type '{type}' cannot be loaded from a YAML mapping; use a model object or dictionary.";
+
     internal static string NestingLimitExceeded(int limit) => $"YAML nesting exceeds the limit of {limit} levels.";
 
     internal static string DuplicateMappingKey(string key) => $"Duplicate mapping key '{key}'.";

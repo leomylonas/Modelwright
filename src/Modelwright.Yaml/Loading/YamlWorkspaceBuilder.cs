@@ -19,6 +19,7 @@ public sealed class YamlWorkspaceBuilder
     {
         ModelDocumentRegistration.ValidatePath(pattern, nameof(pattern));
         ModelDocumentRegistration.ValidatePath(schemaPath, nameof(schemaPath));
+        YamlModelContract.RequireDocumentRoot(typeof(T), nameof(T));
         if (!Enum.IsDefined(cardinality))
             throw new ArgumentOutOfRangeException(nameof(cardinality));
         registrations.Add(new(typeof(T), pattern, schemaPath, cardinality));
