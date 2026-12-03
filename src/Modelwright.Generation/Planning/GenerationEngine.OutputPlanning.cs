@@ -81,6 +81,12 @@ public sealed partial class GenerationEngine
                             state.Diagnostics.Add(GenerationDiagnostics.RegionUnmanaged(currentPath, region.Id, emission.Transformation));
                 state.Files.Add(new(path, GenerationDestinationKind.Output, atDestination!.Content, atDestination.Content));
                 return null;
+            case OutputAction.Scaffold:
+            case OutputAction.Write:
+                // Both render below; the decision alone says which of them it is.
+                break;
+            default:
+                throw new InvalidOperationException($"Unhandled output action {decision.Action}.");
         }
 
         var existing = atDestination?.Content;
@@ -96,7 +102,7 @@ public sealed partial class GenerationEngine
             return GenerationDiagnostics.RenderError(emission.Transformation, emission.Template, currentPath, exception);
         }
 
-        if (emission.Mode == OutputMode.CreateOnly)
+        if (decision.Action == OutputAction.Scaffold)
         {
             // Create-only output is unmanaged, so its text has no regions and nothing is merged or recorded.
             var (scaffold, scaffoldError) = await FormatAsync(state, currentPath, emission, new(text, []), null, cancellationToken).ConfigureAwait(false);

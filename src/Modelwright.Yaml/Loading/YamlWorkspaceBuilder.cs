@@ -108,9 +108,7 @@ public sealed class YamlWorkspaceBuilder
         }
 
         // A failed document may have held the target of a reference, so unresolved and wrong-type targets prove nothing.
-        Func<Diagnostic, bool>? keep = documents.Exists(static document => document.Root is null)
-            ? static diagnostic => diagnostic.Code is not (ModelDiagnostics.UnresolvedReferenceCode or ModelDiagnostics.WrongReferenceTypeCode)
-            : null;
-        return Workspace.BuildDocuments(new(documents, diagnostics, sourceMap.Build(), keep), cancellationToken, services);
+        var incomplete = documents.Exists(static document => document.Root is null);
+        return Workspace.BuildDocuments(new(documents, diagnostics, sourceMap.Build(), incomplete), cancellationToken, services);
     }
 }

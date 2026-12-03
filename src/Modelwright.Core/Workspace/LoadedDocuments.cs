@@ -4,13 +4,8 @@ namespace Modelwright.Core;
 /// <param name="Documents">The documents in identity order, including ones that failed to load.</param>
 /// <param name="Diagnostics">The loader's own diagnostics, added to the snapshot unchanged.</param>
 /// <param name="SourceMap">Locations keyed by the loaded model instances.</param>
-/// <param name="KeepIndexDiagnostic">
-/// Decides which diagnostics from indexing and resolving the loaded models survive, or null to keep them all.
-/// A loader uses it to drop diagnostics that the models it could not load might explain.
+/// <param name="DocumentsIncomplete">
+/// Whether some documents could not be loaded, so a reference target they held may be missing.
+/// Unresolved and wrong-type reference diagnostics then prove nothing and are dropped.
 /// </param>
-internal sealed record LoadedDocuments(
-    List<WorkspaceDocument> Documents,
-    List<Diagnostic> Diagnostics,
-    WorkspaceSourceMap SourceMap,
-    Func<Diagnostic, bool>? KeepIndexDiagnostic
-);
+internal sealed record LoadedDocuments(List<WorkspaceDocument> Documents, List<Diagnostic> Diagnostics, WorkspaceSourceMap SourceMap, bool DocumentsIncomplete);

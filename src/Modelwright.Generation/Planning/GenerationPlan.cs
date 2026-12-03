@@ -106,7 +106,7 @@ public sealed class GenerationPlan
         {
             cancellationToken.ThrowIfCancellationRequested();
             var path = file.Path;
-            if (policy!.Inspect(path) is { } diagnostic)
+            if (policy!.Inspect(path, path.RelativePath) is { } diagnostic)
                 return Failure(diagnostic);
 
             try
@@ -134,7 +134,7 @@ public sealed class GenerationPlan
                 // Recheck path safety immediately before each operation, even after preflight.
                 cancellationToken.ThrowIfCancellationRequested();
                 var path = file.Path;
-                if (policy!.Inspect(path) is { } diagnostic)
+                if (policy!.Inspect(path, path.RelativePath) is { } diagnostic)
                     return Failure(diagnostic);
 
                 if (file.Change == GenerationChangeKind.Delete)
@@ -177,12 +177,22 @@ internal sealed record PlannedFile(ValidatedGenerationPath Path, GenerationDesti
     internal bool ReplacesOwnedInPlace { get; init; }
 
     /// <summary>The position in the fixed application order documented on <see cref="GenerationPlan"/>; equal stages keep planning order.</summary>
-    internal int ApplyStage =>
-        Kind == GenerationDestinationKind.Manifest ? 4
-        : Desired is null && !SkipsUnowned ? 3
-        : Kind == GenerationDestinationKind.Schema ? 2
-        : ReplacesOwnedInPlace ? 1
-        : 0;
+    internal ApplyStages ApplyStage =>
+        Kind == GenerationDestinationKind.Manifest ? ApplyStages.Manifest
+        : Change == GenerationChangeKind.Delete ? ApplyStages.Delete
+        : Kind == GenerationDestinationKind.Schema ? ApplyStages.Schema
+        : ReplacesOwnedInPlace ? ApplyStages.ReplaceOwnedInPlace
+        : ApplyStages.NewOrMoved;
+
+    /// <summary>The stages of the application order documented on <see cref="GenerationPlan"/>, in that order.</summary>
+    internal enum ApplyStages
+    {
+        NewOrMoved,
+        ReplaceOwnedInPlace,
+        Schema,
+        Delete,
+        Manifest,
+    }
 
     /// <summary>Records an existing unowned create-only destination without reading or claiming its content.</summary>
     internal static PlannedFile SkipUnowned(ValidatedGenerationPath path) =>

@@ -13,7 +13,8 @@ public static partial class ModelSchemaExporter
     private static JsonNode Transform(JsonSchemaExporterContext context, JsonNode node)
     {
         var type = context.TypeInfo.Type;
-        if (MemberShape.Of(type).Kind == ShapeKind.Reference)
+        var shape = MemberShape.Of(type);
+        if (shape.Kind == ShapeKind.Reference)
             return ReferenceSchema(null, context.PropertyInfo is { IsGetNullable: true } or { IsSetNullable: true });
         if (node is not JsonObject schema)
             return node;
@@ -30,23 +31,22 @@ public static partial class ModelSchemaExporter
             schema = WithType(schema, "string");
 
         // The exporter leaves reference wrappers (custom converters) unspecified in some positions, so fill them from the contract.
-        switch (context.TypeInfo.Kind)
+        if (shape.IsCollection)
         {
-            case JsonTypeInfoKind.Object when schema["properties"] is JsonObject members:
-                foreach (var member in context.TypeInfo.Properties)
-                {
-                    if (MemberShape.Of(member.PropertyType).Kind != ShapeKind.Reference || members[member.Name] is not JsonObject slot)
-                        continue;
-                    if (!slot.ContainsKey("type"))
-                        members[member.Name] = slot = ReferenceSchema(slot, member is { IsGetNullable: true } or { IsSetNullable: true });
-                    AddDescription(slot, member.PropertyType, member);
-                }
-                break;
-            case JsonTypeInfoKind.Enumerable or JsonTypeInfoKind.Dictionary:
-                var keyword = context.TypeInfo.Kind == JsonTypeInfoKind.Dictionary ? "additionalProperties" : "items";
-                if (MemberShape.Of(type).Item is { Kind: ShapeKind.Reference } && !schema.ContainsKey(keyword))
-                    schema[keyword] = ReferenceSchema(null, false);
-                break;
+            var keyword = shape.Kind == ShapeKind.Map ? "additionalProperties" : "items";
+            if (shape.Item is { Kind: ShapeKind.Reference } && !schema.ContainsKey(keyword))
+                schema[keyword] = ReferenceSchema(null, false);
+        }
+        else if (context.TypeInfo.Kind == JsonTypeInfoKind.Object && schema["properties"] is JsonObject members)
+        {
+            foreach (var member in context.TypeInfo.Properties)
+            {
+                if (MemberShape.Of(member.PropertyType).Kind != ShapeKind.Reference || members[member.Name] is not JsonObject slot)
+                    continue;
+                if (!slot.ContainsKey("type"))
+                    members[member.Name] = slot = ReferenceSchema(slot, member is { IsGetNullable: true } or { IsSetNullable: true });
+                AddDescription(slot, member.PropertyType, member);
+            }
         }
 
         if (context.PropertyInfo is { } property)

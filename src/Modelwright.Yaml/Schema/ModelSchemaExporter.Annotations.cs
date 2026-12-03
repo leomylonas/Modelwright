@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization.Metadata;
+using Modelwright.Core;
 
 namespace Modelwright.Yaml;
 
@@ -15,8 +16,9 @@ public static partial class ModelSchemaExporter
     {
         if (property.AttributeProvider is not PropertyInfo clr)
             return;
-        if (YamlModelContract.GetMember(property.DeclaringType, property.Name)?.Member.Shape is { IsCollection: true } shape)
-            AllowNullElements(schema, shape);
+        // Read the annotations from the reflected property itself: the descriptor of its declaring type may not describe it.
+        if (MemberShape.Of(clr.PropertyType).IsCollection)
+            AllowNullElements(schema, MemberShape.Of(clr, new NullabilityInfoContext()));
 
         var isString = HasType(schema, "string");
         var isNumber = HasType(schema, "integer") || HasType(schema, "number");

@@ -88,7 +88,7 @@ key: customer
 
 ## Static schemas
 
-`ModelSchemaExporter.Export(builder)` returns one draft-07 JSON Schema per registration (root type, schema path, text), ordered by path. `ModelSchemaExporter.Export(typeof(Root))` returns one. The schema comes from the CLR types alone, never from model files, so identical metadata always produces identical text (declaration order, LF newlines, trailing newline). It matches the loader: camel-case names, required members, nullability, string enums, no unknown members, references as non-empty strings.
+`ModelSchemaExporter.Export(builder)` returns one draft-07 JSON Schema per registration (root type, schema path, text), ordered by path. `ModelSchemaExporter.Export(typeof(Root))` returns one. `ModelSchemaExporter.Paths(builder)` lists the registered schema paths in ordinal order without rendering any text. Both builder overloads throw `InvalidOperationException` when different root types share a schema path. The schema comes from the CLR types alone, never from model files, so identical metadata always produces identical text (declaration order, LF newlines, trailing newline). It matches the loader: camel-case names, required members, nullability, string enums, no unknown members, references as non-empty strings.
 
 `modelwright schema` (see [CLI](cli.md#cli)) writes the schemas whose bytes changed and records them in the manifest as managed files; editing a managed schema by hand is an ownership error (`GEN001`). Point editors at a schema with a modeline or the `yaml.schemas` setting.
 

@@ -68,9 +68,7 @@ public static partial class ModelSchemaExporter
     /// <exception cref="InvalidOperationException">Different root types share one schema destination.</exception>
     public static IReadOnlyList<string> Paths(YamlWorkspaceBuilder builder)
     {
-        ArgumentNullException.ThrowIfNull(builder);
-        foreach (var (_, message) in ModelDocumentRegistration.SchemaDestinationConflicts(builder.Registrations))
-            throw new InvalidOperationException(message);
+        RequireNoSchemaConflict(builder);
         return builder.Registrations.Select(registration => registration.SchemaPath).Distinct().Order(StringComparer.Ordinal).ToArray();
     }
 
@@ -78,7 +76,7 @@ public static partial class ModelSchemaExporter
     /// <exception cref="InvalidOperationException">Different root types share one schema destination.</exception>
     public static IReadOnlyList<ModelSchema> Export(YamlWorkspaceBuilder builder)
     {
-        Paths(builder);
+        RequireNoSchemaConflict(builder);
         var destinations = builder
             .Registrations.Select(registration => (registration.SchemaPath, registration.RootType))
             .Distinct()
@@ -86,5 +84,12 @@ public static partial class ModelSchemaExporter
             .ThenBy(destination => destination.RootType.ToString(), StringComparer.Ordinal)
             .ToArray();
         return destinations.Select(destination => new ModelSchema(destination.RootType, destination.SchemaPath, Export(destination.RootType))).ToArray();
+    }
+
+    private static void RequireNoSchemaConflict(YamlWorkspaceBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        foreach (var (_, message) in ModelDocumentRegistration.SchemaDestinationConflicts(builder.Registrations))
+            throw new InvalidOperationException(message);
     }
 }

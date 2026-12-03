@@ -8,7 +8,7 @@ namespace Modelwright.Core;
 /// <summary>The structural role of a value in a model.</summary>
 internal enum ShapeKind
 {
-    /// <summary>A value, string or other leaf that is never traversed as a contained model.</summary>
+    /// <summary>A value type, string or other leaf that is never traversed as a contained model; a struct's members are still read through its serialization contract.</summary>
     Scalar,
 
     /// <summary>A model element, or any other object that can hold model elements.</summary>
@@ -78,7 +78,7 @@ internal sealed class MemberShape
     internal Func<object, IEnumerable<(ReferenceItem Item, object? Value)>>? ReadItems { get; private init; }
 
     /// <summary>Whether the type can hold model elements, whatever its declared or overridden containment.</summary>
-    internal bool CanContain => !ReachesReference && !IsScalar(Type);
+    internal bool CanContain => !ReachesReference && !IsNonModel(Type);
 
     /// <summary>Describes a type without nullable annotations.</summary>
     internal static MemberShape Of(Type type) => TypeShapes.GetOrAdd(type, static type => Create(type, null, []));
@@ -99,7 +99,7 @@ internal sealed class MemberShape
             : ShapeNullability.Nullable;
         if (GetReferenceTarget(type) is { } target)
             return new(type, ShapeKind.Reference, nullability) { ReferenceTarget = target };
-        var leaf = new MemberShape(type, IsScalar(type) ? ShapeKind.Scalar : ShapeKind.Model, nullability);
+        var leaf = new MemberShape(type, IsNonModel(type) ? ShapeKind.Scalar : ShapeKind.Model, nullability);
         // A collection interface can name its own type as the element type; stop on cycles in the active chain.
         if (type == typeof(string) || !typeof(IEnumerable).IsAssignableFrom(type) || !ancestors.Add(type))
             return leaf;
@@ -182,7 +182,7 @@ internal sealed class MemberShape
     internal static Type? GetReferenceTarget(Type type) =>
         type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ModelReference<>) ? type.GenericTypeArguments[0] : null;
 
-    /// <summary>Recognises scalars and reference wrappers that must never be traversed as contained models.</summary>
-    internal static bool IsScalar(Type type) =>
+    /// <summary>Recognises value types, strings and reference wrappers that must never be traversed as contained models.</summary>
+    internal static bool IsNonModel(Type type) =>
         type.IsValueType || type == typeof(string) || type == typeof(Uri) || type == typeof(Version) || typeof(IModelReference).IsAssignableFrom(type);
 }

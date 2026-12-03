@@ -4,10 +4,10 @@ using Modelwright.Core;
 namespace Modelwright.Generation;
 
 /// <summary>The recorded ownership of one run: the path policy, the loaded manifest and the way to read each owned file.</summary>
-/// <remarks>Planning and standalone validation both open a session, so they agree on how ownership is established and read.</remarks>
-internal sealed class OwnershipSession
+/// <remarks>Planning and standalone validation both load it, so they agree on how ownership is established and read.</remarks>
+internal sealed class LoadedOwnership
 {
-    private OwnershipSession(
+    private LoadedOwnership(
         string canonicalRoot,
         GenerationPathPolicy policy,
         ValidatedGenerationPath manifestPath,
@@ -27,12 +27,12 @@ internal sealed class OwnershipSession
         string? defaultRoot,
         bool inspectOwnedPaths,
         CancellationToken cancellationToken,
-        [NotNullWhen(true)] out OwnershipSession? session,
+        [NotNullWhen(true)] out LoadedOwnership? ownership,
         [NotNullWhen(false)] out Diagnostic? error
     )
     {
-        session = null;
-        // An I/O failure is reported against whatever the session was working on when it happened.
+        ownership = null;
+        // An I/O failure is reported against whatever ownership loading was working on when it happened.
         string? currentPath = root ?? defaultRoot;
         try
         {
@@ -45,7 +45,7 @@ internal sealed class OwnershipSession
             if (!GenerationManifest.TryLoad(policy, manifestPath, inspectOwnedPaths, cancellationToken, out var manifest, out error))
                 return false;
 
-            session = new(canonicalRoot, policy, manifestPath, manifest);
+            ownership = new(canonicalRoot, policy, manifestPath, manifest);
             return true;
         }
         catch (Exception exception) when (GenerationFiles.IsIoFailure(exception))
@@ -55,32 +55,29 @@ internal sealed class OwnershipSession
         }
     }
 
-    /// <summary>Reads the file of one manifest entry and checks it against the entry.</summary>
+    /// <summary>Describes one manifest entry with its validated path, without reading the file.</summary>
+    internal OwnedOutput Describe(int index) => new(Manifest.OwnedPaths[index], null, Manifest.Entries[index], null);
+
+    /// <summary>Reads the file of a described entry and checks it against the entry.</summary>
     /// <remarks>
-    /// A missing file is not an error here: <see cref="OwnedFile.Content"/> is null and the caller decides, because planning can
-    /// recreate it while standalone validation reports it. <see cref="OwnedFile.Error"/> is an I/O failure or an integrity violation.
+    /// A missing file is not an error here: the result's <see cref="OwnedOutput.Content"/> is null and the caller decides, because planning can
+    /// recreate it while standalone validation reports it. <paramref name="error"/> is an I/O failure or an integrity violation.
     /// </remarks>
-    internal OwnedFile Read(int index)
+    internal OwnedOutput Read(OwnedOutput described, out Diagnostic? error)
     {
-        var entry = Manifest.Entries[index];
-        var path = Manifest.OwnedPaths[index];
+        error = null;
         try
         {
-            var content = GenerationFiles.Read(path.FullPath);
+            var content = GenerationFiles.Read(described.Path.FullPath);
             if (content is null)
-                return new(null, null, null);
-            var error = OwnedFileIntegrity.Check(entry, ManifestPath, content, out var regions);
-            return new(content, regions, error);
+                return described;
+            error = OwnedFileIntegrity.Check(described.Entry, ManifestPath, content, out var regions);
+            return described with { Content = content, Regions = regions };
         }
         catch (Exception exception) when (GenerationFiles.IsIoFailure(exception))
         {
-            return new(null, null, GenerationDiagnostics.IoError(path.RelativePath, exception));
+            error = GenerationDiagnostics.IoError(described.Path.RelativePath, exception);
+            return described;
         }
     }
 }
-
-/// <summary>The outcome of reading one owned file: absent, failed, or present with its parsed regions.</summary>
-/// <param name="Content">The file bytes, or null if the file is absent or could not be read.</param>
-/// <param name="Regions">The parsed regions of a preserved-region file that passed its checks.</param>
-/// <param name="Error">An I/O failure or integrity violation, if any.</param>
-internal readonly record struct OwnedFile(byte[]? Content, RegionOutput? Regions, Diagnostic? Error);

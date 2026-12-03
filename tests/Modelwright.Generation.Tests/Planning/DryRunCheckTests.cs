@@ -308,6 +308,28 @@ public sealed class DryRunCheckTests : IDisposable
         Assert.False(File.Exists(Absolute(Manifest)));
     }
 
+    [SkippableOnPlatformFact]
+    public void ApplyReportsTheNormalizedPathWhenARecheckFindsALinkedDirectory()
+    {
+        var plan = CreateEngine(new GenerationPathOptions(Manifest))
+            .RegisterTransformation("t", (_, output) => output.Emit("out\\x.txt", "one"))
+            .Plan(workspace);
+        Assert.True(plan.IsValid);
+        var outside = Directory.CreateTempSubdirectory("modelwright-outside-").FullName;
+        try
+        {
+            Directory.CreateSymbolicLink(Absolute("out"), outside);
+
+            var failure = Assert.Single(plan.Apply());
+
+            Assert.Equal(("GEN011", "out/x.txt"), (failure.Code, failure.Path));
+        }
+        finally
+        {
+            Directory.Delete(outside, recursive: true);
+        }
+    }
+
     [Fact]
     public void LoadedSnapshotDocumentsAreProtectedWithoutExplicitModelDocuments()
     {

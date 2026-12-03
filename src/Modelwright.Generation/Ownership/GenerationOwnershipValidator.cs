@@ -12,9 +12,9 @@ public sealed class GenerationOwnershipValidator(GenerationPathOptions paths, st
     public GenerationOwnershipValidationResult ValidateOwnership(string? file = null, string? root = null, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!OwnershipSession.TryOpen(paths, root, defaultRoot, inspectOwnedPaths: false, cancellationToken, out var session, out var error))
+        if (!LoadedOwnership.TryOpen(paths, root, defaultRoot, inspectOwnedPaths: false, cancellationToken, out var ownership, out var error))
             return new([error]);
-        var (_, entries, ownedPaths) = session.Manifest;
+        var (_, entries, ownedPaths) = ownership.Manifest;
 
         string? selectedPath = null;
         if (file is not null && !GenerationPathPolicy.TryNormalizeFilePath(file, out selectedPath))
@@ -26,7 +26,7 @@ public sealed class GenerationOwnershipValidator(GenerationPathOptions paths, st
             cancellationToken.ThrowIfCancellationRequested();
             if (selectedPath is not null && ownedPaths[index].RelativePath != selectedPath)
                 continue;
-            CheckFile(session, index, diagnostics, cancellationToken);
+            CheckFile(ownership, index, diagnostics, cancellationToken);
             if (selectedPath is not null)
                 return new(diagnostics);
         }
@@ -34,16 +34,16 @@ public sealed class GenerationOwnershipValidator(GenerationPathOptions paths, st
     }
 
     /// <summary>Validates a selected file's destination, generated structure and disabled-region defaults.</summary>
-    private static void CheckFile(OwnershipSession session, int index, List<Diagnostic> diagnostics, CancellationToken cancellationToken)
+    private static void CheckFile(LoadedOwnership ownership, int index, List<Diagnostic> diagnostics, CancellationToken cancellationToken)
     {
-        var entry = session.Manifest.Entries[index];
-        if (session.Policy.Inspect(session.Manifest.OwnedPaths[index]) is { } pathError)
+        var described = ownership.Describe(index);
+        if (ownership.Policy.Inspect(described.Path) is { } pathError)
         {
             diagnostics.Add(pathError);
             return;
         }
 
-        var (content, regions, error) = session.Read(index);
+        var (_, content, entry, regions) = ownership.Read(described, out var error);
         if (error is not null)
         {
             diagnostics.Add(error);

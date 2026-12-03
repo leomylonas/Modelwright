@@ -31,7 +31,7 @@ internal readonly record struct DiagnosticReport(int Errors, int Warnings)
     internal int Complete(TextWriter output, string summary)
     {
         output.WriteLine(summary);
-        return Failed ? CliHost.Failure : CliHost.Success;
+        return ExitCode;
     }
 
     /// <summary>The exit code without a summary line, for commands that abort on errors before reporting.</summary>

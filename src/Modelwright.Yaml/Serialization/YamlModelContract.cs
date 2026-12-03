@@ -38,9 +38,12 @@ internal static class YamlModelContract
         Members
             .GetOrAdd(type, static type =>
             {
-                var descriptor = MetamodelDescriptor.For(type);
                 var members = new Dictionary<string, ContractMember>(StringComparer.Ordinal);
-                foreach (var property in Options.GetTypeInfo(type).Properties)
+                var contract = Options.GetTypeInfo(Nullable.GetUnderlyingType(type) ?? type);
+                if (contract.Kind != JsonTypeInfoKind.Object)
+                    return members;
+                var descriptor = MetamodelDescriptor.For(contract.Type);
+                foreach (var property in contract.Properties)
                     if (property.AttributeProvider is PropertyInfo clr && descriptor.FindMember(clr) is { } member)
                         members[property.Name] = new(property, member);
                 return members;

@@ -113,22 +113,22 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
             return new(diagnostics);
 
         if (
-            !OwnershipSession.TryOpen(
+            !LoadedOwnership.TryOpen(
                 workspace is null ? paths : WithLoadedDocuments(paths, workspace),
                 root,
                 defaultRoot,
                 inspectOwnedPaths: true,
                 cancellationToken,
-                out var session,
+                out var ownership,
                 out var openError
             )
         )
             return Failure(openError);
 
-        var state = new PlanState(session.Policy, session.CanonicalRoot, useCrLf, workspace is null, diagnostics) { CurrentPath = paths.ManifestPath };
+        var state = new PlanState(ownership.Policy, ownership.CanonicalRoot, useCrLf, workspace is null, diagnostics) { CurrentPath = paths.ManifestPath };
         try
         {
-            if (LoadOwned(state, session, cancellationToken) is { } ownershipError)
+            if (LoadOwned(state, ownership, cancellationToken) is { } ownershipError)
                 return Failure(ownershipError);
 
             var emissions = new List<GenerationEmission>();
@@ -154,8 +154,10 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
 
             PlanUnclaimedOwnedFiles(state, identities);
             state.Entries.Sort((left, right) => StringComparer.Ordinal.Compare(left.Path, right.Path));
-            state.Files.Add(new(session.ManifestPath, GenerationDestinationKind.Manifest, session.Manifest.Content, GenerationManifest.Write(state.Entries)));
-            return new(diagnostics, session.Policy, state.Files);
+            state.Files.Add(
+                new(ownership.ManifestPath, GenerationDestinationKind.Manifest, ownership.Manifest.Content, GenerationManifest.Write(state.Entries))
+            );
+            return new(diagnostics, ownership.Policy, state.Files);
         }
         catch (Exception exception) when (GenerationFiles.IsIoFailure(exception))
         {
@@ -167,26 +169,21 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
     }
 
     /// <summary>Reads and checks every file named by the manifest, skipping the unrelated ones when only schemas are planned.</summary>
-    private static Diagnostic? LoadOwned(PlanState state, OwnershipSession session, CancellationToken cancellationToken)
+    private static Diagnostic? LoadOwned(PlanState state, LoadedOwnership ownership, CancellationToken cancellationToken)
     {
-        var (_, entries, ownedPaths) = session.Manifest;
-        for (var index = 0; index < entries.Length; index++)
+        for (var index = 0; index < ownership.Manifest.Entries.Length; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var path = ownedPaths[index];
-            state.CurrentPath = path.RelativePath;
-            var entry = entries[index];
+            var owned = ownership.Describe(index);
+            state.CurrentPath = owned.Path.RelativePath;
             // Schema-only planning keeps unrelated ownership without reading the file contents.
-            if (state.SchemaOnly && entry.Mode != ManifestMode.Schema)
+            if (!state.SchemaOnly || owned.Entry.Mode == ManifestMode.Schema)
             {
-                state.Owned.Add(path.RelativePath, new(path, null, entry, null));
-                continue;
+                owned = ownership.Read(owned, out var error);
+                if (error is not null)
+                    return error;
             }
-
-            var (existing, regions, error) = session.Read(index);
-            if (error is not null)
-                return error;
-            state.Owned.Add(path.RelativePath, new(path, existing, entry, regions));
+            state.Owned.Add(owned.Path.RelativePath, owned);
         }
         return null;
     }

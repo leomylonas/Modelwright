@@ -14,17 +14,20 @@ public sealed partial class GenerationPathPolicy
     };
 
     /// <summary>Checks that the root and destination still satisfy filesystem constraints.</summary>
-    internal Diagnostic? Inspect(ValidatedGenerationPath destination)
+    internal Diagnostic? Inspect(ValidatedGenerationPath destination) => Inspect(destination, destination.OriginalPath);
+
+    /// <summary>Checks the destination, reporting any violation against <paramref name="reportedPath"/>.</summary>
+    internal Diagnostic? Inspect(ValidatedGenerationPath destination, string reportedPath)
     {
         try
         {
             return (CheckRoot(Root) ?? CheckDestination(destination.RelativePath)) is { } violation
-                ? GenerationDiagnostics.InvalidPath(destination.OriginalPath, violation)
+                ? GenerationDiagnostics.InvalidPath(reportedPath, violation)
                 : null;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return GenerationDiagnostics.InvalidPath(destination.OriginalPath, PathReasons.CannotInspectDestination(exception));
+            return GenerationDiagnostics.InvalidPath(reportedPath, PathReasons.CannotInspectDestination(exception));
         }
     }
 

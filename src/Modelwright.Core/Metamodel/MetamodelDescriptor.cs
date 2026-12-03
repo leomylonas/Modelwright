@@ -28,8 +28,8 @@ public sealed class MetamodelDescriptor
         IdentifierMembers = members.Where(member => member.IsIdentifier).ToArray();
     }
 
-    /// <summary>The described CLR type.</summary>
-    public Type Type { get; }
+    /// <summary>The described CLR type, for error messages.</summary>
+    private Type Type { get; }
 
     /// <summary>The serialisable properties, ordered by ordinal CLR name.</summary>
     public IReadOnlyList<ModelMember> Members { get; }
@@ -73,14 +73,14 @@ public sealed class MetamodelDescriptor
                 continue;
 
             var value = member.Property.GetValue(element);
-            if (value is null || MemberShape.IsScalar(value.GetType()))
+            if (value is null || MemberShape.IsNonModel(value.GetType()))
                 continue;
 
             if (value is IEnumerable collection)
             {
                 var items = value is IDictionary map ? map.Values : collection;
                 foreach (var item in items)
-                    if (item is not null && !MemberShape.IsScalar(item.GetType()))
+                    if (item is not null && !MemberShape.IsNonModel(item.GetType()))
                         yield return item;
             }
             else

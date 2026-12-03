@@ -51,8 +51,8 @@ public sealed class WorkspaceSnapshot
         Elements = elements.AsReadOnly();
         Documents = loaded?.Documents.AsReadOnly() ?? (IReadOnlyList<WorkspaceDocument>)[];
         Registry = new ModelRegistry(this, configuration, diagnostics);
-        if (loaded?.KeepIndexDiagnostic is { } keep)
-            diagnostics.RemoveAll(diagnostic => !keep(diagnostic));
+        if (loaded?.DocumentsIncomplete == true)
+            diagnostics.RemoveAll(static diagnostic => diagnostic.Code is ModelDiagnostics.UnresolvedReferenceCode or ModelDiagnostics.WrongReferenceTypeCode);
         if (loaded is not null)
             diagnostics.AddRange(loaded.Diagnostics);
         Diagnostics = Diagnostic.Sorted(diagnostics);

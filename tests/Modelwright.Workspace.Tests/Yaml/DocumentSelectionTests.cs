@@ -112,30 +112,36 @@ public sealed class DocumentSelectionTests
     [Fact]
     public void Selection_applies_the_registration_rules()
     {
-        foreach (var testCase in Cases)
-            Verify(testCase);
+        var failures = Cases.Select(Check).OfType<string>().ToArray();
+
+        Assert.True(failures.Length == 0, $"{failures.Length} of {Cases.Length} rules failed:\n{string.Join("\n", failures)}");
     }
 
-    private static void Verify(Case testCase)
+    /// <summary>Returns what is wrong with the selection for a case, or null when it behaves as expected.</summary>
+    private static string? Check(Case testCase)
     {
         var (rule, registrations, inputs, selected, diagnostics) = testCase;
         var selection = DocumentSelection.Select(registrations, inputs, CancellationToken.None);
+        List<string> problems = [];
 
         var documents = selection.Documents.Select(document => $"{document.Identity}={document.Registration?.RootType.Name ?? "-"}").ToArray();
-        Assert.True(selected.SequenceEqual(documents), $"{rule}: selected [{string.Join(", ", documents)}]");
+        if (!selected.SequenceEqual(documents))
+            problems.Add($"selected [{string.Join(", ", documents)}]");
         var actual = selection.Diagnostics.Select(diagnostic => $"{diagnostic.Path}: {diagnostic.Message}").ToArray();
-        Assert.True(diagnostics.Length == actual.Length, $"{rule}: diagnostics [{string.Join(" | ", actual)}]");
+        if (diagnostics.Length != actual.Length)
+            problems.Add($"diagnostics [{string.Join(" | ", actual)}]");
         foreach (var expected in diagnostics)
         {
             var split = expected.IndexOf(": ", StringComparison.Ordinal);
-            Assert.True(
-                actual.Any(message =>
+            if (
+                !actual.Any(message =>
                     message.StartsWith(expected[..(split + 2)], StringComparison.Ordinal)
                     && message.Contains(expected[(split + 2)..], StringComparison.OrdinalIgnoreCase)
-                ),
-                $"{rule}: missing '{expected}' in [{string.Join(" | ", actual)}]"
-            );
+                )
+            )
+                problems.Add($"missing '{expected}' in [{string.Join(" | ", actual)}]");
         }
+        return problems.Count == 0 ? null : $"- {rule}: {string.Join("; ", problems)}";
     }
 
     [Fact]
