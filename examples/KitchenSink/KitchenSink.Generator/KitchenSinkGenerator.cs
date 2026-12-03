@@ -1,9 +1,7 @@
 using KitchenSink.Generator.Formatting;
 using KitchenSink.Generator.Metamodel;
-using KitchenSink.Generator.Shared;
 using KitchenSink.Generator.Transformations;
 using KitchenSink.Generator.Validation;
-using Microsoft.Extensions.DependencyInjection;
 using Modelwright.Cli;
 using Modelwright.Generation;
 using Modelwright.Yaml;
@@ -53,7 +51,6 @@ public static class KitchenSinkGenerator
             );
 
         builder.Yaml.Workspace.AddDefaultModelDataTypes(name => new PrimitiveType { Name = name });
-        builder.Services.AddSingleton<CSharpNaming>();
         return builder.AddFormatters(formatting ?? FormattingOptions.FromEnvironment());
     }
 

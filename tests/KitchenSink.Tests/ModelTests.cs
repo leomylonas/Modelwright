@@ -120,6 +120,26 @@ public sealed class ModelTests
         Assert.Contains(workspace.Diagnostics, d => d.Code == "KSK001" && d.Severity == DiagnosticSeverity.Error);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(".KitchenSink")]
+    [InlineData("KitchenSink.")]
+    [InlineData("KitchenSink..App")]
+    [InlineData("KitchenSink.app")]
+    [InlineData("KitchenSink.App\\n")]
+    public void Validators_reject_namespaces_with_non_PascalCase_segments(string yamlNamespace)
+    {
+        const string path = "models/application.yaml";
+        using var copy = new ExampleCopy();
+        copy.Write(path, copy.Read(path).Replace("namespace: KitchenSink.App", $"namespace: \"{yamlNamespace}\"", StringComparison.Ordinal));
+
+        var workspace = Load(copy);
+
+        Assert.Contains(workspace.Diagnostics, d =>
+            d.Code == "KSK001" && d.Severity == DiagnosticSeverity.Error && d.Path == path && d.Message.StartsWith("Namespace '", StringComparison.Ordinal)
+        );
+    }
+
     [Fact]
     public void Validators_reject_inverse_relationships_that_do_not_point_back()
     {

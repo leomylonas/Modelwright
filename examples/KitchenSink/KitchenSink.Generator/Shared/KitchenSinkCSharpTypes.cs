@@ -5,7 +5,7 @@ using Modelwright.Generation;
 namespace KitchenSink.Generator.Shared;
 
 /// <summary>Maps the metamodel to C# type syntax. Shared by every template.</summary>
-public static class CSharpTypes
+public static class KitchenSinkCSharpTypes
 {
     /// <summary>The single-value C# type of a property: its built-in type, or the enum or entity it references.</summary>
     public static string ElementType(this Property property) =>

@@ -1,27 +1,20 @@
 using KitchenSink.Generator.Metamodel;
-using KitchenSink.Generator.Shared;
 using Modelwright.Core;
 
 namespace KitchenSink.Generator.Validation;
 
 /// <summary>Checks the entity and member names, stable output keys, and inverse relationships.</summary>
-public sealed partial class EntityValidator(CSharpNaming naming) : IModelValidator<Entity>
+public sealed class EntityValidator : IModelValidator<Entity>
 {
-    /// <summary>Matches a stable key with lower-case ASCII letters and digits, optionally separated by hyphens.</summary>
-    [System.Text.RegularExpressions.GeneratedRegex("^[a-z][a-z0-9]*(-[a-z0-9]+)*$")]
-    private static partial System.Text.RegularExpressions.Regex StableKeyPattern();
-
-    private static readonly System.Text.RegularExpressions.Regex StableKey = StableKeyPattern();
-
     /// <summary>Reports naming violations, generated member collisions, invalid or reused output keys, and non-reciprocal relationships.</summary>
     public void Validate(Entity entity, ValidationContext context)
     {
-        if (!naming.IsPascal(entity.Name))
+        if (!NamingConventions.IsAsciiPascalCase(entity.Name))
             context.Error(entity, "KSK001", $"Entity name '{entity.Name}' must use ASCII PascalCase.");
 
         if (entity.Key is { } key)
         {
-            if (!StableKey.IsMatch(key))
+            if (!NamingConventions.IsAsciiKebabCase(key))
                 context.Error(entity, "KSK003", $"Entity key '{key}' must be lower-case words joined by hyphens.");
             else if (context.Workspace.GetRoots<Entity>().Count(other => other.Key == key) > 1)
                 context.Error(
@@ -31,9 +24,9 @@ public sealed partial class EntityValidator(CSharpNaming naming) : IModelValidat
                 );
         }
 
-        foreach (var property in entity.Properties.Where(property => !naming.IsCamel(property.Name)))
+        foreach (var property in entity.Properties.Where(property => !NamingConventions.IsAsciiCamelCase(property.Name)))
             context.Error(property, "KSK001", $"Property name '{property.Name}' must use ASCII camelCase.");
-        foreach (var relationship in entity.Relationships.Where(relationship => !naming.IsCamel(relationship.Name)))
+        foreach (var relationship in entity.Relationships.Where(relationship => !NamingConventions.IsAsciiCamelCase(relationship.Name)))
             context.Error(relationship, "KSK001", $"Relationship name '{relationship.Name}' must use ASCII camelCase.");
 
         var members = entity
@@ -79,18 +72,18 @@ public sealed partial class EntityValidator(CSharpNaming naming) : IModelValidat
 }
 
 /// <summary>Checks enumeration names and values before generation.</summary>
-public sealed class EnumerationValidator(CSharpNaming naming) : IModelValidator<Enumeration>
+public sealed class EnumerationValidator : IModelValidator<Enumeration>
 {
     /// <summary>Reports naming violations, duplicate values, and empty enumerations.</summary>
     public void Validate(Enumeration enumeration, ValidationContext context)
     {
-        if (!naming.IsPascal(enumeration.Name))
+        if (!NamingConventions.IsAsciiPascalCase(enumeration.Name))
             context.Error(enumeration, "KSK001", $"Enumeration name '{enumeration.Name}' must use ASCII PascalCase.");
         // A required enum form field uses the first value as its initial value.
         if (enumeration.Values.Count == 0)
             context.Error(enumeration, "KSK003", $"Enumeration '{enumeration.Name}' needs at least one value.");
 
-        foreach (var value in enumeration.Values.Where(value => !naming.IsPascal(value.Name)))
+        foreach (var value in enumeration.Values.Where(value => !NamingConventions.IsAsciiPascalCase(value.Name)))
             context.Error(value, "KSK001", $"Enumeration value '{value.Name}' must use ASCII PascalCase.");
         foreach (var duplicate in enumeration.Values.GroupBy(value => value.Name, StringComparer.Ordinal).SelectMany(group => group.Skip(1)))
             context.Error(duplicate, "KSK002", $"Enumeration value '{duplicate.Name}' is declared more than once.");
@@ -98,14 +91,23 @@ public sealed class EnumerationValidator(CSharpNaming naming) : IModelValidator<
 }
 
 /// <summary>Reports an invalid output namespace or service names.</summary>
-public sealed class ApplicationValidator(CSharpNaming naming) : IModelValidator<Application>
+public sealed class ApplicationValidator : IModelValidator<Application>
 {
     /// <summary>Reports namespace segments and service names that do not meet the example's C# naming conventions.</summary>
     public void Validate(Application application, ValidationContext context)
     {
-        if (!naming.IsNamespace(application.Namespace))
+        if (!IsPascalCaseNamespace(application.Namespace))
             context.Error(application, "KSK001", $"Namespace '{application.Namespace}' must use dot-separated ASCII PascalCase names.");
-        foreach (var service in application.Services.Where(service => !naming.IsPascal(service.Name)))
+        foreach (var service in application.Services.Where(service => !NamingConventions.IsAsciiPascalCase(service.Name)))
             context.Error(service, "KSK001", $"Service name '{service.Name}' must use ASCII PascalCase.");
+    }
+
+    private static bool IsPascalCaseNamespace(ReadOnlySpan<char> value)
+    {
+        foreach (var segment in value.Split('.'))
+            if (!NamingConventions.IsAsciiPascalCase(value[segment]))
+                return false;
+
+        return true;
     }
 }

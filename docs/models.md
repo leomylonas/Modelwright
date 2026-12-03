@@ -145,24 +145,18 @@ Resolution failures are errors with the source position of the reference: unreso
 
 ## DI and validators
 
-Validators are typed rules over the loaded graph. Implement `IModelValidator<T>` for one element type, or `IWorkspaceValidator` for whole-workspace rules, and register them on the builder. They are resolved from the builder's `Services`, so constructor injection works for anything you register there:
-
-<!-- example: examples/KitchenSink/KitchenSink.Generator/KitchenSinkGenerator.cs -->
-```csharp
-        builder.Services.AddSingleton<CSharpNaming>();
-        return builder.AddFormatters(formatting ?? FormattingOptions.FromEnvironment());
-```
+Validators are typed rules over the loaded graph. Implement `IModelValidator<T>` for one element type, or `IWorkspaceValidator` for whole-workspace rules, and register them on the builder. The builder resolves validators from `Services`, so you can use constructor injection for any dependencies you register there. The kitchen-sink entity validator uses the shared naming checks directly:
 
 <!-- example: examples/KitchenSink/KitchenSink.Generator/Validation/Validators.cs -->
 ```csharp
-public sealed partial class EntityValidator(CSharpNaming naming) : IModelValidator<Entity>
+public sealed class EntityValidator : IModelValidator<Entity>
 ```
 
 <!-- example: examples/KitchenSink/KitchenSink.Generator/Validation/Validators.cs -->
 ```csharp
     public void Validate(Entity entity, ValidationContext context)
     {
-        if (!naming.IsPascal(entity.Name))
+        if (!NamingConventions.IsAsciiPascalCase(entity.Name))
             context.Error(entity, "KSK001", $"Entity name '{entity.Name}' must use ASCII PascalCase.");
 ```
 

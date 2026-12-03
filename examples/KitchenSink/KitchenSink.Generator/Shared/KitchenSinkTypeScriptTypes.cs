@@ -5,7 +5,7 @@ using Modelwright.Generation;
 namespace KitchenSink.Generator.Shared;
 
 /// <summary>Maps the metamodel to TypeScript type syntax. Shared by the type and component templates.</summary>
-public static class TypeScriptTypes
+public static class KitchenSinkTypeScriptTypes
 {
     /// <summary>The single-value TypeScript type of a property: its built-in type, or the enum or entity it references.</summary>
     public static string TsElementType(this Property property) =>
