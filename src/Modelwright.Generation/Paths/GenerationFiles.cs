@@ -51,25 +51,22 @@ internal static class GenerationFiles
         }
     }
 
-    /// <summary>Checks the staged sibling of a destination against protected and reserved paths, returning a diagnostic if staging is forbidden.</summary>
-    /// <remarks>Staged names are random and never reused, so omitting <paramref name="name"/> checks a representative one.</remarks>
-    internal static Diagnostic? CheckStaging(GenerationPathPolicy policy, ValidatedGenerationPath path, string? name = null)
+    /// <summary>Names a staged sibling of a destination. Choose it once per write so the name checked in preflight is the name written.</summary>
+    internal static string NewStagingName() => $".modelwright-{Guid.NewGuid():N}.tmp";
+
+    /// <summary>Checks a destination's staged sibling against protected and reserved paths, returning a diagnostic if staging is forbidden.</summary>
+    internal static Diagnostic? CheckStaging(GenerationPathPolicy policy, ValidatedGenerationPath path, string stagingName)
     {
-        name ??= $".modelwright-{Guid.NewGuid():N}.tmp";
         var relativeDirectory = path.RelativePath.AsSpan(0, path.RelativePath.LastIndexOf('/') + 1);
-        return policy.CheckTemporaryPath(string.Concat(relativeDirectory, name));
+        return policy.CheckTemporaryPath(string.Concat(relativeDirectory, stagingName));
     }
 
-    /// <summary>Writes a temporary sibling and moves it into place, returning a diagnostic if staging is forbidden.</summary>
-    internal static Diagnostic? Replace(GenerationPathPolicy policy, ValidatedGenerationPath path, byte[] bytes, bool overwrite)
+    /// <summary>Writes the preflighted staging sibling and moves it into place.</summary>
+    internal static void Replace(ValidatedGenerationPath path, string stagingName, byte[] bytes, bool overwrite)
     {
-        var name = $".modelwright-{Guid.NewGuid():N}.tmp";
-        if (CheckStaging(policy, path, name) is { } blocked)
-            return blocked;
-
         var parent = Path.GetDirectoryName(path.FullPath)!;
         Directory.CreateDirectory(parent);
-        var temporary = Path.Combine(parent, name);
+        var temporary = Path.Combine(parent, stagingName);
         // Complete the write on the same filesystem before exposing the final path to readers.
         var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         try
@@ -83,8 +80,6 @@ internal static class GenerationFiles
             File.Delete(temporary);
             throw;
         }
-
-        return null;
     }
 
     /// <summary>Moves a staged file to its destination, trying Windows replacement semantics when needed.</summary>

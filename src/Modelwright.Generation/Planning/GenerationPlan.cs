@@ -109,22 +109,30 @@ public sealed class GenerationPlan
         var (policy, files) = plan;
 
         // Preflight the complete snapshot before making any writes, including the manifest and unchanged files.
-        foreach (var file in files)
+        // Each staged name is chosen here so the name that passes the policy is the name that is written.
+        var stagingNames = new string?[files.Count];
+        for (var index = 0; index < files.Count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var file = files[index];
             var path = file.Path;
             if (policy.Inspect(path, path.RelativePath) is { } diagnostic)
                 return Failure(diagnostic);
 
-            if (file.WritesBytes && GenerationFiles.CheckStaging(policy, path) is { } staging)
-                return Failure(staging);
+            if (file.WritesBytes)
+            {
+                stagingNames[index] = GenerationFiles.NewStagingName();
+                if (GenerationFiles.CheckStaging(policy, path, stagingNames[index]!) is { } staging)
+                    return Failure(staging);
+            }
 
             if (RecheckState(file) is { } changed)
                 return Failure(changed);
         }
 
-        foreach (var file in files)
+        for (var index = 0; index < files.Count; index++)
         {
+            var file = files[index];
             if (file.Change is null or GenerationChangeKind.Unchanged)
                 continue;
 
@@ -142,8 +150,8 @@ public sealed class GenerationPlan
 
                 if (file.Change == GenerationChangeKind.Delete)
                     File.Delete(path.FullPath);
-                else if (GenerationFiles.Replace(policy, path, file.Desired!, overwrite: file.Existing is not null) is { } blocked)
-                    return Failure(blocked);
+                else
+                    GenerationFiles.Replace(path, stagingNames[index]!, file.Desired!, overwrite: file.Existing is not null);
             }
             catch (Exception exception) when (GenerationFiles.IsIoFailure(exception))
             {
