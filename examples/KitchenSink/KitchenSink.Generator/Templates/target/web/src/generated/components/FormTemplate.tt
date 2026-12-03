@@ -1,10 +1,9 @@
 <#@ template language="C#" #>
-<#@ import namespace="System.Linq" #>
 <#@ import namespace="KitchenSink.Generator.Shared" #>
 <#@ import namespace="Modelwright.Generation" #>
 <# var name = Entity.Name; #>
-<# var requiredFields = Fields.Where(property => property.Required).ToArray(); #>
-<# var validatedFields = requiredFields.Where(property => property.InputKind() != "checkbox").ToArray(); #>
+<# var requiredFields = RequiredFields; #>
+<# var validatedFields = GetValidatedFields(requiredFields); #>
 <# Write(new TsHeaderFragment("FormTemplate.tt", "Edit only inside protected regions; everything else is overwritten.").TransformText()); #>
 
 import type { <#= name #> } from <#= StringLiteral.TypeScript($"../types/{name}") #>;

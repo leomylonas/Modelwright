@@ -1,0 +1,8 @@
+<#@ template language="C#" #>
+<# if (Text is { } text) { #>
+<#= Indent #>/**
+<# foreach (var line in CommentLines(text)) { #>
+<#= Indent #> *<#= line.Length == 0 ? "" : " " #><#= line #>
+<# } #>
+<#= Indent #> */
+<# } #>

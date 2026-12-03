@@ -1,5 +1,4 @@
 <#@ template language="C#" #>
-<#@ import namespace="System.Linq" #>
 <#@ import namespace="KitchenSink.Generator.Shared" #>
 <#@ import namespace="Modelwright.Core" #>
 <# Write(new FileHeaderFragment("EntityTemplate.tt").TransformText()); #>
@@ -9,22 +8,20 @@ namespace <#= Namespace #>;
 <# Write(new DocCommentFragment(Entity.Description).TransformText()); #>
 public partial class <#= Entity.Name #>
 {
+<# foreach (var property in Entity.Properties) { #>
 <#
-foreach (var property in Entity.Properties)
-{
-    var type = property.ElementType();
+    var type = property.EntityElementType();
     var name = CaseConversion.ToPascalCase(property.Name);
-    Write(new DocCommentFragment(property.Description, "    ").TransformText());
-    if (property.Collection)
-    {
 #>
-    public List<<#= type #>> <#= name #> { get; set; } = [];
+<# Write(new DocCommentFragment(property.Description, "    ").TransformText()); #>
+<# if (property.Collection) { #>
+    public List<<#= type.Syntax #>> <#= name #> { get; set; } = [];
 <# } else if (!property.Required) { #>
-    public <#= type #>? <#= name #> { get; set; }
-<# } else if (property.IsValueType()) { #>
-    public <#= type #> <#= name #> { get; set; }
+    public <#= type.Syntax #>? <#= name #> { get; set; }
+<# } else if (type.RequiredInitializer is { } initializer) { #>
+    public <#= type.Syntax #> <#= name #> { get; set; } = <#= initializer #>;
 <# } else { #>
-    public <#= type #> <#= name #> { get; set; } = <#= type == "string" ? "string.Empty" : "null!" #>;
+    public <#= type.Syntax #> <#= name #> { get; set; }
 <# } #>
 
 <# } #>
@@ -43,6 +40,6 @@ foreach (var relationship in Entity.Relationships)
 
 <# } #>
 <# foreach (var index in Entity.Indexes) { #>
-    // Index <#= index.Name #> over (<#= string.Join(", ", index.Properties.Select(property => CaseConversion.ToPascalCase(property.Value.Name))) #>)<# if (index.Unique) { #>, unique<# } #>.
+    // Index <#= index.Name #> over (<#= string.Join(", ", IndexMemberNames(index)) #>)<# if (index.Unique) { #>, unique<# } #>.
 <# } #>
 }

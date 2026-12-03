@@ -55,6 +55,30 @@ To compose output, render a fragment with `TransformText()` and embed the result
 #nullable enable
 ```
 
+Keep the generated layout in the `.tt` file and prepare values in its companion. For example, the C# documentation fragment gets trimmed, XML-escaped lines from `SummaryLines`, then adds the comment markers and indentation in the template:
+
+<!-- example: examples/KitchenSink/KitchenSink.Generator/Templates/Fragments/DocCommentFragment.tt -->
+```
+<#@ template language="C#" #>
+<#
+if (Text is { } text)
+{
+#>
+<#= Indent #>/// <summary>
+<#
+    foreach (var line in SummaryLines(text))
+    {
+#>
+<#= Indent #>///<#= line.Length == 0 ? "" : " " #><#= line #>
+<#
+    }
+#>
+<#= Indent #>/// </summary>
+<#
+}
+#>
+```
+
 Templates in subfolders need their output directory created before preprocessing; the example's project file has a small target for it. Determinism is your job: avoid clocks, randomness, unordered iteration and environment input in templates, because `check` reports any difference as stale output.
 
 ## Generation API

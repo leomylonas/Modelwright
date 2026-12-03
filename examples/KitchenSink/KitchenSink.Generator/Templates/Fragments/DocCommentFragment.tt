@@ -1,21 +1,15 @@
 <#@ template language="C#" #>
-<#@ import namespace="Modelwright.Generation" #>
 <#
-if (Text is not null)
+if (Text is { } text)
 {
-    var lines = Text.ReplaceLineEndings("\n").AsSpan().TrimEnd();
 #>
 <#= Indent #>/// <summary>
 <#
-    if (!lines.IsEmpty)
+    foreach (var line in SummaryLines(text))
     {
-        foreach (var range in lines.Split('\n'))
-        {
-            var line = lines[range].TrimEnd();
 #>
-<#= Indent #>///<#= line.IsEmpty ? "" : " " #><#= CSharpDocComments.EscapeXmlText(line) #>
+<#= Indent #>///<#= line.Length == 0 ? "" : " " #><#= line #>
 <#
-        }
     }
 #>
 <#= Indent #>/// </summary>

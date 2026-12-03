@@ -1,5 +1,4 @@
 <#@ template language="C#" #>
-<#@ import namespace="System" #>
 <#@ import namespace="KitchenSink.Generator.Shared" #>
 <#@ import namespace="Modelwright.Generation" #>
 <# var importedTypes = Entity.ImportedTypes(); #>
@@ -11,12 +10,10 @@ import type { <#= type #> } from <#= StringLiteral.TypeScript($"./{type}") #>;
 <# if (importedTypes.Count > 0) { #>
 
 <# } #>
-<# Write(TypeScriptDocComments.Format(Entity.Description)); #>
+<# Write(new TsDocCommentFragment(Entity.Description).TransformText()); #>
 export interface <#= Entity.Name #> {
 <# foreach (var property in Entity.Properties) { #>
-<# foreach (var line in TypeScriptDocComments.Format(property.Description).Split('\n', StringSplitOptions.RemoveEmptyEntries)) { #>
-  <#= line #>
-<# } #>
+<# Write(new TsDocCommentFragment(property.Description, "  ").TransformText()); #>
   <#= property.Name #><#= property.Required && !property.Collection ? "" : "?" #>: <#= property.TsElementType() #><#= property.Collection ? "[]" : "" #>;
 <# } #>
 <# foreach (var relationship in Entity.Relationships) { #>

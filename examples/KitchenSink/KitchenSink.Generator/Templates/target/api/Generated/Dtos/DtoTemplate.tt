@@ -11,59 +11,42 @@ namespace <#= Namespace #>;
 public sealed record <#= Entity.Name #>Dto
 <# } else { #>
 public sealed record <#= Entity.Name #>Dto(
+<# for (var i = 0; i < properties.Count; i++) { #>
 <#
-    for (var i = 0; i < properties.Count; i++)
-    {
-        var property = properties[i];
-        var name = CaseConversion.ToPascalCase(property.Name);
-        var type = property.ElementType();
-        var element = property.IsEntity() ? type + "Dto" : type;
-        var end = i < properties.Count - 1 ? "," : ")";
-        if (property.Collection)
-        {
+    var property = properties[i];
+    var name = CaseConversion.ToPascalCase(property.Name);
+    var element = property.DtoElementType();
+    var end = i < properties.Count - 1 ? "," : ")";
 #>
+<# if (property.Collection) { #>
     IReadOnlyList<<#= element #>> <#= name #><#= end #>
-<#     } else { #>
+<# } else { #>
     <#= element #><#= property.Required ? "" : "?" #> <#= name #><#= end #>
-<#
-        }
-    }
-}
-#>
+<# } #>
+<# } #>
+<# } #>
 {
     /// <summary>Copies an entity into its transfer object.</summary>
 <# if (properties.Count == 0) { #>
     public static <#= Entity.Name #>Dto From(<#= Entity.Name #> entity) => new();
 <# } else { #>
     public static <#= Entity.Name #>Dto From(<#= Entity.Name #> entity) => new(
+<# for (var i = 0; i < properties.Count; i++) { #>
 <#
-    // Copy mutable lists so later changes to the entity do not change the DTO.
-    for (var i = 0; i < properties.Count; i++)
-    {
-        var property = properties[i];
-        var member = "entity." + CaseConversion.ToPascalCase(property.Name);
-        var end = i < properties.Count - 1 ? "," : ");";
-        if (property.IsEntity())
-        {
-            var type = property.ElementType();
-            if (property.Collection)
-            {
+    var property = properties[i];
+    var name = CaseConversion.ToPascalCase(property.Name);
+    var copy = DtoCopy(property);
+    var end = i < properties.Count - 1 ? "," : ");";
 #>
-        <#= member #>.Select(<#= type #>Dto.From).ToList()<#= end #>
-<#         } else { #>
-        <# if (!property.Required) { #><#= member #> is null ? null : <# } #><#= type #>Dto.From(<#= member #>)<#= end #>
-<#
-            }
-        }
-        else if (property.Collection)
-        {
-#>
-        <#= member #>.ToList()<#= end #>
-<#     } else { #>
-        <#= member #><#= end #>
-<#
-        }
-    }
-}
-#>
+<# if (copy.Kind == DtoCopyKind.EntityList) { #>
+        entity.<#= name #>.Select(<#= copy.Type #>Dto.From).ToList()<#= end #>
+<# } else if (copy.Kind == DtoCopyKind.Entity) { #>
+        <# if (!property.Required) { #>entity.<#= name #> is null ? null : <# } #><#= copy.Type #>Dto.From(entity.<#= name #>)<#= end #>
+<# } else if (copy.Kind == DtoCopyKind.List) { #>
+        entity.<#= name #>.ToList()<#= end #>
+<# } else { #>
+        entity.<#= name #><#= end #>
+<# } #>
+<# } #>
+<# } #>
 }

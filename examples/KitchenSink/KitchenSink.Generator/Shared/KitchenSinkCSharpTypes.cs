@@ -3,26 +3,34 @@ using Modelwright.Generation;
 
 namespace KitchenSink.Generator.Shared;
 
-/// <summary>Maps model property types to their C# names and type traits.</summary>
+/// <summary>Maps model property types to their C# entity and DTO spellings.</summary>
 internal static class KitchenSinkCSharpTypes
 {
-    /// <summary>The single-value C# type of a property: its built-in type, or the enum or entity it references.</summary>
-    public static string ElementType(this Property property) =>
+    /// <summary>The entity element type and any initializer needed for a required scalar.</summary>
+    public static (string Syntax, string? RequiredInitializer) EntityElementType(this Property property)
+    {
+        var type = property.Type.Value;
+        var (syntax, isValueType) = type is PrimitiveType primitive ? PrimitiveElementType(primitive) : (type.Name, type is Enumeration);
+        return (
+            syntax,
+            isValueType ? null
+            : syntax == "string" ? "string.Empty"
+            : "null!"
+        );
+    }
+
+    /// <summary>The DTO element type, substituting the related DTO for an entity reference.</summary>
+    public static string DtoElementType(this Property property) =>
         property.Type.Value switch
         {
             PrimitiveType primitive => ModelDataTypes.ToCSharp(primitive.Name).Syntax,
+            Entity entity => entity.Name + "Dto",
             var other => other.Name,
         };
 
-    /// <summary>Whether the property references an entity, so its DTO form is the entity's DTO.</summary>
-    public static bool IsEntity(this Property property) => property.Type.Value is Entity;
-
-    /// <summary>Whether the property has a value type in C#, including enumerations.</summary>
-    public static bool IsValueType(this Property property) =>
-        property.Type.Value switch
-        {
-            Enumeration => true,
-            PrimitiveType primitive => ModelDataTypes.ToCSharp(primitive.Name).ClrType.IsValueType,
-            _ => false,
-        };
+    private static (string Syntax, bool IsValueType) PrimitiveElementType(PrimitiveType primitive)
+    {
+        var (syntax, clrType) = ModelDataTypes.ToCSharp(primitive.Name);
+        return (syntax, clrType.IsValueType);
+    }
 }

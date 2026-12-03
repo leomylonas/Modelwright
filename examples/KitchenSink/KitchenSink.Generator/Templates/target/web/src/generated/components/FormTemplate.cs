@@ -15,12 +15,16 @@ public partial class FormTemplate(Entity entity)
     /// <summary>The properties the form edits.</summary>
     private IReadOnlyList<Property> Fields { get; } = entity.Properties.Where(property => property.IsField()).ToList();
 
+    private Property[] RequiredFields => Fields.Where(property => property.Required).ToArray();
+
+    private static Property[] GetValidatedFields(Property[] requiredFields) => requiredFields.Where(property => property.InputKind() != "checkbox").ToArray();
+
     /// <summary>The enumerations the fields select from, in name order.</summary>
-    private IReadOnlyList<string> Enums =>
+    private IEnumerable<string> Enums =>
         Fields
-            .Where(property => property.InputKind() == "select")
-            .Select(property => property.TsElementType())
+            .Select(property => property.Type.Value)
+            .OfType<Enumeration>()
+            .Select(type => type.Name)
             .Distinct(StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal)
-            .ToList();
+            .Order(StringComparer.Ordinal);
 }

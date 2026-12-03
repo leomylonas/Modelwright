@@ -1,4 +1,5 @@
 using KitchenSink.Generator.Metamodel;
+using Modelwright.Core;
 
 namespace KitchenSink.Generator.Templates;
 
@@ -8,4 +9,7 @@ public partial class EntityTemplate(Entity entity, string @namespace)
     private Entity Entity { get; } = entity;
 
     private string Namespace { get; } = @namespace;
+
+    private static IEnumerable<string> IndexMemberNames(EntityIndex index) =>
+        index.Properties.Select(property => CaseConversion.ToPascalCase(property.Value.Name));
 }
