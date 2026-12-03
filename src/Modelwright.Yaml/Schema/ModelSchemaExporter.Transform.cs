@@ -10,7 +10,7 @@ namespace Modelwright.Yaml;
 public static partial class ModelSchemaExporter
 {
     /// <summary>Adapts framework-generated schema nodes to the YAML contract and adds tooling annotations.</summary>
-    private static JsonNode Transform(JsonSchemaExporterContext context, JsonNode node, NullabilityInfoContext nullability)
+    private static JsonNode Transform(JsonSchemaExporterContext context, JsonNode node, NullabilityInfoContext nullability, CollectionNullability collections)
     {
         var type = context.TypeInfo.Type;
         if (MemberShape.GetReferenceTarget(type) is not null)
@@ -50,7 +50,7 @@ public static partial class ModelSchemaExporter
         }
 
         if (context.PropertyInfo is { } property)
-            AnnotateMember(schema, property, context.TypeInfo, nullability);
+            AnnotateMember(schema, property, context.TypeInfo, nullability, collections);
         AddDescription(schema, type, context.PropertyInfo);
         return schema;
     }
@@ -79,11 +79,7 @@ public static partial class ModelSchemaExporter
             ["pattern"] = "\\S",
         };
         if (existing is not null)
-            foreach (var (keyword, value) in existing.ToArray())
-            {
-                existing.Remove(keyword);
-                reference[keyword] = value;
-            }
+            MoveKeywords(existing, reference);
         return reference;
     }
 
@@ -91,11 +87,17 @@ public static partial class ModelSchemaExporter
     private static JsonObject WithType(JsonObject schema, string type)
     {
         var typed = new JsonObject { ["type"] = type };
-        foreach (var (keyword, value) in schema.ToArray())
-        {
-            schema.Remove(keyword);
-            typed[keyword] = value;
-        }
+        MoveKeywords(schema, typed);
         return typed;
+    }
+
+    /// <summary>Moves keywords in order, detaching each node before assigning it a new parent.</summary>
+    private static void MoveKeywords(JsonObject source, JsonObject destination)
+    {
+        foreach (var (keyword, value) in source.ToArray())
+        {
+            source.Remove(keyword);
+            destination[keyword] = value;
+        }
     }
 }

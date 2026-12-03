@@ -8,32 +8,122 @@ public static partial class ModelSchemaExporter
     /// <summary>The JSON Schema keyword holding the item schema of a collection: dictionary values or sequence items.</summary>
     private static string ItemKeyword(MemberShape collection) => collection.Kind == ShapeKind.Map ? "additionalProperties" : "items";
 
-    /// <summary>Aligns item and dictionary value nullability, including nested collections, with the loader's contract.</summary>
-    private static void AllowNullElements(JsonObject schema, MemberShape collection)
+    private sealed class CollectionNullability
     {
-        var keyword = ItemKeyword(collection);
-        if (collection.Item is not { Nullability: not ShapeNullability.Unknown } element || schema[keyword] is not JsonObject child)
-            return;
-        if (child["$ref"] is { } reference)
+        private readonly Dictionary<JsonObject, MemberShape> _inlineShapes = new();
+        private readonly List<(JsonObject Schema, MemberShape Shape, JsonObject? Variant)> _references = [];
+
+        /// <summary>Aligns items of inline collections and records uses of shared collection schemas.</summary>
+        public void AnnotateItems(JsonObject schema, MemberShape collection)
         {
-            if (element.Nullability == ShapeNullability.NotNull)
+            if (collection.Item is not { Nullability: not ShapeNullability.Unknown } item || schema[ItemKeyword(collection)] is not JsonObject child)
+                return;
+
+            if (item.IsCollection)
             {
-                // The shared target may have been made nullable at its first use.
-                child.Remove("$ref");
-                child["allOf"] = new JsonArray(new JsonObject { ["$ref"] = reference });
-                child["not"] = new JsonObject { ["type"] = "null" };
+                if (child.ContainsKey("$ref"))
+                {
+                    _references.Add((child, item, null));
+                    return;
+                }
+                _inlineShapes.Add(child, item);
+                AnnotateItems(child, item);
             }
-            else
-            {
-                AllowNull(child);
-            }
-            return;
+            SetNullability(child, item.Nullability);
         }
 
-        if (element.IsCollection)
-            AllowNullElements(child, element);
-        if (element.Nullability != ShapeNullability.NotNull)
-            AllowNull(child);
+        public void ResolveReferences(JsonObject document)
+        {
+            // Plan variants before wrapping or replacing references: a recursive model can point to a collection
+            // whose schema had not yet been emitted when the framework visited the use site.
+            for (var i = 0; i < _references.Count; i++)
+            {
+                var (schema, shape, _) = _references[i];
+                var pointer = schema["$ref"]!.GetValue<string>();
+                _references[i] = (schema, shape, Specialize(document, ref pointer, shape));
+            }
+            foreach (var (schema, shape, variant) in _references)
+            {
+                if (variant is not null)
+                    schema.ReplaceWith(variant);
+                SetNullability(variant ?? schema, shape.Nullability);
+            }
+        }
+
+        private JsonObject? Specialize(JsonObject document, ref string pointer, MemberShape shape)
+        {
+            if (shape.Item is not { Nullability: not ShapeNullability.Unknown } item)
+                return null;
+
+            var target = ResolvePointer(document, pointer);
+            while (target["$ref"] is JsonValue reference)
+            {
+                pointer = reference.GetValue<string>();
+                target = ResolvePointer(document, pointer);
+            }
+
+            var keyword = ItemKeyword(shape);
+            if (target[keyword] is not JsonObject || (_inlineShapes.TryGetValue(target, out var first) && SameItems(first, shape)))
+                return null;
+
+            // Copy only the conflicting collection levels, not the model schemas they contain. Leaf references
+            // stay anchored at the original location, including when the model itself is recursive.
+            var itemPointer = pointer + "/" + keyword;
+            var child = Specialize(document, ref itemPointer, item) ?? new JsonObject { ["$ref"] = itemPointer };
+            var variant = new JsonObject();
+            foreach (var (name, value) in target)
+                variant.Add(name, name == keyword ? child : value?.DeepClone());
+            SetNullability(child, item.Nullability);
+            return variant;
+        }
+
+        private static bool SameItems(MemberShape first, MemberShape second)
+        {
+            while (second.Item is { Nullability: not ShapeNullability.Unknown } requested)
+            {
+                if (first.Item is not { } existing || existing.Nullability != requested.Nullability)
+                    return false;
+                first = existing;
+                second = requested;
+            }
+            return true;
+        }
+
+        private static JsonObject ResolvePointer(JsonObject document, string pointer)
+        {
+            JsonNode? node = document;
+            if (pointer != "#")
+                foreach (var token in pointer[2..].Split('/'))
+                {
+                    var key = Uri.UnescapeDataString(token).Replace("~1", "/").Replace("~0", "~");
+                    node = node is JsonArray array ? array[int.Parse(key, System.Globalization.CultureInfo.InvariantCulture)] : node![key];
+                }
+            return node!.AsObject();
+        }
+    }
+
+    private static void SetNullability(JsonObject schema, ShapeNullability nullability)
+    {
+        if (nullability == ShapeNullability.Nullable)
+        {
+            AllowNull(schema);
+        }
+        else if (schema["$ref"] is { } reference)
+        {
+            // The shared target may have been made nullable at its first use.
+            schema.Remove("$ref");
+            schema["allOf"] = new JsonArray(new JsonObject { ["$ref"] = reference });
+            schema["not"] = new JsonObject { ["type"] = "null" };
+        }
+        else if (schema["type"] is JsonArray types)
+        {
+            for (var i = 0; i < types.Count; i++)
+                if (types[i]!.GetValue<string>() == "null")
+                {
+                    types.RemoveAt(i);
+                    break;
+                }
+        }
     }
 
     /// <summary>Admits null by extending the type and enum keywords or by adding a separate schema alternative.</summary>

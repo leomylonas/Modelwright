@@ -202,6 +202,23 @@ public sealed class JsonSchemaExportTests
         Assert.Equal(accepted, MiniSchemaValidator.IsValid(Schema<NullableFirstTree>(), JsonNode.Parse(text)));
     }
 
+    [Theory]
+    [InlineData("""{"optional": [[null]], "required": [["value"]]}""", true)]
+    [InlineData("""{"optional": [["value"]], "required": [[null]]}""", false)]
+    [InlineData("""{"required": [null]}""", false)]
+    [InlineData("""{"strictValues": {"a": {"b": ["value"]}}}""", true)]
+    [InlineData("""{"nullableValues": {"a": {"b": [null]}}}""", true)]
+    [InlineData("""{"strictValues": {"a": {"b": [null]}}}""", false)]
+    [InlineData("""{"nullableValues": {"a": {"b": [5]}}}""", false)]
+    public void Nested_collection_items_respect_nullability_at_each_use(string text, bool accepted)
+    {
+        var builder = new YamlWorkspaceBuilder().RegisterModel<NestedLists>("lists.yaml", "lists.schema.json");
+
+        var snapshot = builder.Build("lists.yaml", text);
+        Assert.True(snapshot.IsValid == accepted, string.Join("\n", snapshot.Diagnostics));
+        Assert.Equal(accepted, MiniSchemaValidator.IsValid(Schema<NestedLists>(), JsonNode.Parse(text)));
+    }
+
     [Description("A library.")]
     public sealed class Library
     {
@@ -279,6 +296,14 @@ public sealed class JsonSchemaExportTests
     {
         public IReadOnlyList<Folder?> Optional { get; init; } = [];
         public IReadOnlyList<Folder> Required { get; init; } = [];
+    }
+
+    public sealed class NestedLists
+    {
+        public List<List<string?>> Optional { get; init; } = [];
+        public List<List<string>> Required { get; init; } = [];
+        public Dictionary<string, IReadOnlyDictionary<string, IReadOnlyList<string>>> StrictValues { get; init; } = [];
+        public Dictionary<string, IReadOnlyDictionary<string, IReadOnlyList<string?>>> NullableValues { get; init; } = [];
     }
 
     public enum Size

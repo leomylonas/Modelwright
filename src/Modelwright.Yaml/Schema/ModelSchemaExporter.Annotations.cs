@@ -12,14 +12,20 @@ namespace Modelwright.Yaml;
 public static partial class ModelSchemaExporter
 {
     /// <summary>Applies CLR nullability and editor-only data annotations to a serialized property.</summary>
-    private static void AnnotateMember(JsonObject schema, JsonPropertyInfo property, JsonTypeInfo typeInfo, NullabilityInfoContext nullability)
+    private static void AnnotateMember(
+        JsonObject schema,
+        JsonPropertyInfo property,
+        JsonTypeInfo typeInfo,
+        NullabilityInfoContext nullability,
+        CollectionNullability collections
+    )
     {
         if (property.AttributeProvider is not PropertyInfo clr)
             return;
         // Read the annotations from the reflected property itself: the descriptor of its declaring type may not describe it.
         var shape = MemberShape.Of(clr, nullability);
         if (shape.IsCollection)
-            AllowNullElements(schema, shape);
+            collections.AnnotateItems(schema, shape);
 
         var isString = HasType(schema, "string");
         var isNumber = HasType(schema, "integer") || HasType(schema, "number");

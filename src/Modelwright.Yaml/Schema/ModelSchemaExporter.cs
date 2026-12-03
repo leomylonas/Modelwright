@@ -52,22 +52,20 @@ public static partial class ModelSchemaExporter
     {
         ArgumentNullException.ThrowIfNull(rootType);
         var nullability = new NullabilityInfoContext();
+        var collectionNullability = new CollectionNullability();
         var options = new JsonSchemaExporterOptions
         {
             TreatNullObliviousAsNonNullable = true,
-            TransformSchemaNode = (context, node) => Transform(context, node, nullability),
+            TransformSchemaNode = (context, node) => Transform(context, node, nullability, collectionNullability),
         };
         var exported = YamlModelContract.Options.GetJsonSchemaAsNode(rootType, options);
         var document = new JsonObject { ["$schema"] = Dialect };
-        // Move nodes to put the dialect first; a JSON node cannot have two parents.
+        // Move nodes to put the dialect first.
         if (exported is JsonObject schema)
-            foreach (var (name, value) in schema.ToArray())
-            {
-                schema.Remove(name);
-                document[name] = value;
-            }
+            MoveKeywords(schema, document);
         else if (!exported.GetValue<bool>())
             document["not"] = new JsonObject();
+        collectionNullability.ResolveReferences(document);
         return document.ToJsonString(WriterOptions) + "\n";
     }
 
