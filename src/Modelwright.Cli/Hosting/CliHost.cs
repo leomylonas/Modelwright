@@ -5,7 +5,7 @@ namespace Modelwright.Cli;
 
 /// <summary>
 /// Parses a command line and runs it without prompting. Exit codes: 0 success (warnings included),
-/// 1 failure (invalid models, ownership or planning errors, stale <c>check</c>, failed writes, unexpected errors), 2 usage error.
+/// 1 failure (invalid models, ownership or planning errors, out-of-date <c>check</c>, failed writes, unexpected errors), 2 usage error.
 /// Summaries go to the output writer; help and diagnostics go to the error writer for failures.
 /// </summary>
 public sealed class CliHost
@@ -18,6 +18,9 @@ public sealed class CliHost
 
     /// <summary>Exit code for a usage error.</summary>
     public const int UsageError = 2;
+
+    /// <summary>Maps a command's error count to its exit code.</summary>
+    internal static int ExitCode(int errors) => errors == 0 ? Success : Failure;
 
     private readonly YamlWorkspaceBuilder yaml;
     private readonly string? defaultRoot;
@@ -41,7 +44,7 @@ public sealed class CliHost
         if (!CommandLine.TryParse(args, out var command, out var message))
         {
             if (message is not null)
-                error.WriteLine(CliDiagnostics.UsageError(message));
+                error.WriteLine(DiagnosticFormat.Format(CliDiagnostics.UsageError(message)));
             error.WriteLine($"Run with {CommandLine.HelpOptionName} for usage.");
             return UsageError;
         }
@@ -71,12 +74,12 @@ public sealed class CliHost
         }
         catch (OperationCanceledException)
         {
-            error.WriteLine(CliDiagnostics.Cancelled());
+            error.WriteLine(DiagnosticFormat.Format(CliDiagnostics.Cancelled()));
             return Failure;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            error.WriteLine(CliDiagnostics.UnexpectedFailure(exception));
+            error.WriteLine(DiagnosticFormat.Format(CliDiagnostics.UnexpectedFailure(exception)));
             return Failure;
         }
     }

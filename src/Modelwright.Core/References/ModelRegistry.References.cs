@@ -27,7 +27,7 @@ public sealed partial class ModelRegistry
                 repeated.Add(references.Count);
             }
             var location = workspace.SourceMap.GetReferenceLocation(element, member.Property, item, nestedItemPath);
-            references.Add(new(query, element, member.Property, item.Index, target, location?.Range, item.Key) { NestedItemPath = nestedItemPath });
+            references.Add(new(query, element, member.Property, item, target, location?.Range) { NestedItemPath = nestedItemPath });
             if (match.Multiple is { } candidates)
                 foreach (var candidate in candidates)
                     AddCandidateReference(candidate.Target);

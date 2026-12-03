@@ -49,10 +49,7 @@ internal sealed class ReferenceConfiguration
     /// <summary>Registers a resolution policy against a property slot so an override also applies to inherited implementations.</summary>
     internal void SetPolicy(Type type, PropertyInfo property, ReferencePolicy policy)
     {
-        var model = GetOrAdd(type);
-        if (model.Policies.TryGetValue(property.Name, out var existing) && existing.Value != policy)
-            throw new InvalidOperationException($"'{type}.{property.Name}' already has a different reference policy override.");
-        model.Policies[property.Name] = (property.GetMethod!.GetBaseDefinition(), policy);
+        SetRule(GetOrAdd(type).Policies, type, property, policy, "a different reference policy override");
     }
 
     /// <summary>Finds the most specific registered identifier selector, or null to use declared metadata.</summary>
@@ -82,16 +79,21 @@ internal sealed class ReferenceConfiguration
     /// <summary>Overrides containment for a property slot and enables override lookup during traversal.</summary>
     internal void SetContainment(Type type, PropertyInfo property, bool isContainment)
     {
-        var model = GetOrAdd(type);
-        if (model.Containment.TryGetValue(property.Name, out var existing) && existing.Value != isContainment)
-            throw new InvalidOperationException($"'{type}.{property.Name}' already has a contradictory containment override.");
-        model.Containment[property.Name] = (property.GetMethod!.GetBaseDefinition(), isContainment);
+        SetRule(GetOrAdd(type).Containment, type, property, isContainment, "a contradictory containment override");
         HasContainmentOverrides = true;
     }
 
     /// <summary>Checks containment eligibility before applying a workspace override or the member's default.</summary>
     internal bool IsContainment(Type type, ModelMember member) =>
         member.CanContain && (FindRule(type, member, static model => model.Containment, out var isContainment) ? isContainment : member.IsContainment);
+
+    /// <summary>Records a rule against a property slot, rejecting a second registration with a different value.</summary>
+    private static void SetRule<T>(Dictionary<string, (MethodInfo Slot, T Value)> rules, Type type, PropertyInfo property, T value, string conflict)
+    {
+        if (rules.TryGetValue(property.Name, out var existing) && !EqualityComparer<T>.Default.Equals(existing.Value, value))
+            throw new InvalidOperationException($"'{type}.{property.Name}' already has {conflict}.");
+        rules[property.Name] = (property.GetMethod!.GetBaseDefinition(), value);
+    }
 
     /// <summary>Finds the most derived rule for a property slot, ignoring same-named properties in different slots.</summary>
     private bool FindRule<T>(Type type, ModelMember member, Func<ModelOverrides, Dictionary<string, (MethodInfo Slot, T Value)>> rules, out T value)

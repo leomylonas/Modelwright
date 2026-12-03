@@ -43,15 +43,24 @@ public sealed class GenerationPlan
         this.files = files ?? [];
         Diagnostics = Diagnostic.Sorted(diagnostics);
         IsValid = !Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
-        Changes = Array.AsReadOnly(
-            this.files.Where(file => file.Change.HasValue)
-                .Select(file => new GenerationChange(file.Path.RelativePath, file.Change.GetValueOrDefault()) { PreviousPath = file.PreviousPath })
-                .ToArray()
-        );
+        Changes = ChangesOf(file => true);
+        SchemaChanges = ChangesOf(file => file.Kind == GenerationDestinationKind.Schema);
     }
 
     /// <summary>Planned changes, with the manifest last.</summary>
     public IReadOnlyList<GenerationChange> Changes { get; }
+
+    /// <summary>The planned changes at registered schema destinations, including those left unchanged.</summary>
+    public IReadOnlyList<GenerationChange> SchemaChanges { get; }
+
+    /// <summary>Projects the files that have a planned change and match the filter into public changes.</summary>
+    private IReadOnlyList<GenerationChange> ChangesOf(Func<PlannedFile, bool> filter) =>
+        Array.AsReadOnly(
+            files
+                .Where(file => file.Change.HasValue && filter(file))
+                .Select(file => new GenerationChange(file.Path.RelativePath, file.Change.GetValueOrDefault()) { PreviousPath = file.PreviousPath })
+                .ToArray()
+        );
 
     /// <summary>Counts of the changes by what they affect: emitted outputs, schemas, the manifest and deletions.</summary>
     public GenerationPlanSummary Summary => GenerationPlanSummary.Create(files);
@@ -71,7 +80,7 @@ public sealed class GenerationPlan
 
         var result = new List<Diagnostic>(Diagnostics);
         foreach (var file in files)
-            if (GenerationDiagnostics.StaleFile(file) is { } diagnostic)
+            if (GenerationDiagnostics.OutOfDateFile(file) is { } diagnostic)
                 result.Add(diagnostic);
 
         return Diagnostic.Sorted(result);

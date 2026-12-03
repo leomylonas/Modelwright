@@ -42,7 +42,7 @@ public sealed class LineEndingTests : IDisposable
     [Theory]
     [InlineData(GenerationLineEnding.Lf, GenerationLineEnding.CrLf, "\n", "\r\n")]
     [InlineData(GenerationLineEnding.CrLf, GenerationLineEnding.Lf, "\r\n", "\n")]
-    public void ChangingStyleMakesManagedFilesStaleWithoutChangingOwnership(
+    public void ChangingStyleMakesManagedFilesOutOfDateWithoutChangingOwnership(
         GenerationLineEnding before,
         GenerationLineEnding after,
         string previousNewline,
@@ -93,7 +93,7 @@ public sealed class LineEndingTests : IDisposable
     {
         var engine = new GenerationEngine(options, root) { LineEnding = GenerationLineEnding.CrLf };
         var heading = "before";
-        engine.RegisterTransformation("test", (_, output) => output.Emit(Output, () => heading + "\n" + Region("default\n"), GenerationMode.PreserveRegions));
+        engine.RegisterTransformation("test", (_, output) => output.Emit(Output, () => heading + "\n" + Region("default\n"), OutputMode.PreserveRegions));
         Assert.Empty(engine.Plan(workspace).Apply());
         var custom = Region("custom one\ncustom two\n", enabled: true);
         File.WriteAllText(Absolute(Output), "before\r\n" + custom.Replace("\n", "\r\n", StringComparison.Ordinal));
@@ -111,7 +111,7 @@ public sealed class LineEndingTests : IDisposable
     {
         var engine = new GenerationEngine(options, root) { LineEnding = GenerationLineEnding.CrLf };
         engine
-            .RegisterTransformation("test", (_, output) => output.Emit(Output, "untidy\r\n" + Region("default\r"), GenerationMode.PreserveRegions))
+            .RegisterTransformation("test", (_, output) => output.Emit(Output, "untidy\r\n" + Region("default\r"), OutputMode.PreserveRegions))
             .RegisterFormatter(new TestFormatter(text => text.Replace("untidy\n", "formatted\r", StringComparison.Ordinal)), FormatterStage.BeforeMerge)
             .RegisterFormatter(
                 new TestFormatter(text =>
@@ -137,7 +137,7 @@ public sealed class LineEndingTests : IDisposable
             .RegisterTransformation("test", (_, output) =>
             {
                 output.Emit(Output, "first\r\nsecond\rthird\u2028fourth\nlast");
-                output.Emit(Scaffold, "scaffold\rinitial\n", GenerationMode.CreateOnly);
+                output.Emit(Scaffold, "scaffold\rinitial\n", OutputMode.CreateOnly);
             })
             .RegisterSchema(Schema, "{\r\n  \"value\": 1\r}\n");
 

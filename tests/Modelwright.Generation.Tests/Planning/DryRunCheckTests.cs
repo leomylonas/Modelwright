@@ -23,7 +23,7 @@ public sealed class DryRunCheckTests : IDisposable
             if (generation == 1)
             {
                 output.Emit("moved/old.txt", "moved", stableId: "move");
-                output.Emit("custom/stale.txt", Region("body"), GenerationMode.PreserveRegions);
+                output.Emit("custom/stale.txt", Region("body"), OutputMode.PreserveRegions);
             }
             else
             {
@@ -83,7 +83,7 @@ public sealed class DryRunCheckTests : IDisposable
     }
 
     [Fact]
-    public void CheckFailsForMissingStaleSchemaAndManifestDifferences()
+    public void CheckFailsForMissingOutOfDateSchemaAndManifestDifferences()
     {
         var text = "one";
         var schema = "{}\n";
@@ -94,23 +94,23 @@ public sealed class DryRunCheckTests : IDisposable
         Assert.DoesNotContain(engine.Plan(workspace).Check(), diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
 
         File.Delete(Absolute("out.txt"));
-        AssertStale(engine, "out.txt");
+        AssertOutOfDate(engine, "out.txt");
         File.WriteAllText(Absolute("out.txt"), "one");
 
         text = "two";
-        AssertStale(engine, "out.txt", Manifest);
+        AssertOutOfDate(engine, "out.txt", Manifest);
         text = "one";
 
         schema = "{ }\n";
-        AssertStale(engine, Schema, Manifest);
+        AssertOutOfDate(engine, Schema, Manifest);
         schema = "{}\n";
 
         File.AppendAllText(Absolute(Manifest), "\n");
-        AssertStale(engine, Manifest);
+        AssertOutOfDate(engine, Manifest);
     }
 
     [Fact]
-    public void CheckFailsForStaleOutputsAndMovesAndOwnershipErrors()
+    public void CheckFailsForOutOfDateOutputsAndMovesAndOwnershipErrors()
     {
         var path = "old.txt";
         var engine = CreateEngine(new GenerationPathOptions(Manifest))
@@ -339,7 +339,7 @@ public sealed class DryRunCheckTests : IDisposable
 
     private GenerationEngine RegionEngine() =>
         CreateEngine(new GenerationPathOptions(Manifest))
-            .RegisterTransformation("regions", (_, output) => output.Emit("regions.txt", Region("default"), GenerationMode.PreserveRegions));
+            .RegisterTransformation("regions", (_, output) => output.Emit("regions.txt", Region("default"), OutputMode.PreserveRegions));
 
     private GenerationEngine SchemaEngine(Func<string> schema) =>
         CreateEngine(new GenerationPathOptions(Manifest) { SchemaPaths = [Schema] }).RegisterSchema(Schema, schema);
@@ -380,7 +380,7 @@ public sealed class DryRunCheckTests : IDisposable
         Assert.Equal([Schema], json.RootElement.GetProperty("entries").EnumerateArray().Select(entry => entry.GetProperty("path").GetString()));
     }
 
-    private void AssertStale(GenerationEngine engine, params string[] paths)
+    private void AssertOutOfDate(GenerationEngine engine, params string[] paths)
     {
         var plan = engine.Plan(workspace);
         Assert.True(plan.IsValid);

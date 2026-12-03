@@ -14,6 +14,7 @@ internal sealed record ManifestEntry(
     string? StableId = null
 );
 
+/// <summary>The recorded kind of a manifest entry: the <see cref="OutputMode"/>s that keep ownership, plus derived schemas. Create-only outputs are never recorded.</summary>
 internal enum ManifestMode
 {
     Overwrite,

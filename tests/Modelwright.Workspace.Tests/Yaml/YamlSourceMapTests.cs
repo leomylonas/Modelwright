@@ -52,7 +52,9 @@ public sealed class YamlSourceMapTests
         Assert.Equal(new SourceLocation("lib.yaml", Range(7, 9, 10), "$.featured.first"), map.GetItemLocation(library, nameof(Library.Featured), "first"));
         Assert.Null(map.GetItemLocation(first, nameof(Book.Related), 2));
 
-        var occurrences = snapshot.Registry.References.ToDictionary(occurrence => (occurrence.Member.Name, occurrence.ItemIndex, occurrence.ItemKey as string));
+        var occurrences = snapshot.Registry.References.ToDictionary(occurrence =>
+            (occurrence.Member.Name, occurrence.Item.Index, occurrence.Item.Key as string)
+        );
         Assert.Equal(Range(3, 10, 15), occurrences[(nameof(Book.Sequel), null, null)].Range);
         Assert.Equal(Range(4, 15, 20), occurrences[(nameof(Book.Related), 1, null)].Range);
         Assert.Equal(Range(7, 9, 10), occurrences[(nameof(Library.Featured), null, "first")].Range);

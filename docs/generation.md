@@ -13,7 +13,7 @@ By default, generated files use CRLF on Windows and LF elsewhere. To pin one sty
 
 The `lineEnding` property accepts `lf`, `crlf`, or `auto`. A missing file or omitted property means `auto`. For `generate` (including `--dry-run`), `check`, and `schema`, pass `--line-ending <value>` or `--line-ending=<value>` to override the root setting. These commands reject invalid configuration even when an override is given. Validation commands do not read the file or accept the option.
 
-Modelwright uses LF internally and applies the selected style after merging and formatting. This applies to managed outputs, schemas, and newly created `CreateOnly` files. Changing only the line endings makes a managed file stale in `check` and rewrites it on generation without changing ownership hashes. Enabled regions remain preserved subject to [formatter behaviour](#formatting); their line endings follow the selected style. Existing `CreateOnly` files are not rewritten. The [ownership manifest](#manifest-ownership) itself always uses LF.
+Modelwright uses LF internally and applies the selected style after merging and formatting. This applies to managed outputs, schemas, and newly created `CreateOnly` files. Changing only the line endings makes a managed file out of date in `check` and rewrites it on generation without changing ownership hashes. Enabled regions remain preserved subject to [formatter behaviour](#formatting); their line endings follow the selected style. Existing `CreateOnly` files are not rewritten. The [ownership manifest](#manifest-ownership) itself always uses LF.
 
 ## T4 setup and composition
 
@@ -88,7 +88,7 @@ Keep the generated layout in the `.tt` file and prepare values in C#. For exampl
 
 The fragment renders at the top level, where the comment starts at the left edge. For a comment inside a type, the member template loops over the same prepared lines, with literal indentation before each comment marker. A missing description emits nothing, and an interior blank line emits just the marker.
 
-Templates in subfolders need their output directory created before preprocessing; the example's project file has a small target for it. Determinism is your job: avoid clocks, randomness, unordered iteration and environment input in templates, because `check` reports any difference as stale output.
+Templates in subfolders need their output directory created before preprocessing; the example's project file has a small target for it. Determinism is your job: avoid clocks, randomness, unordered iteration and environment input in templates, because `check` reports any difference as out-of-date output.
 
 ## Generation API
 
@@ -100,7 +100,7 @@ A transformation is `Action<WorkspaceSnapshot, GenerationEmissionContext>`. It r
             context.Emit(
                 $"{types}/{enumeration.Name}.ts",
                 () => TemplateText.Normalize(new TsEnumTemplate(enumeration).TransformText()),
-                GenerationMode.Overwrite,
+                OutputMode.Overwrite,
                 "TsEnumTemplate.tt"
             );
 ```
@@ -109,7 +109,7 @@ Paths are root-relative with forward slashes. Render errors, duplicate destinati
 
 When the CLI runs a transformation, `context.Services` exposes the same scoped service provider that validators use. The scope stays open during planning, so deferred renderers can use those services too.
 
-Outside the CLI, use `GenerationEngine(paths, defaultRoot)`: `RegisterTransformation`, `RegisterSchema`, `RegisterFormatter`, then `Plan(snapshot, root)` (or `PlanAsync`) which returns a `GenerationPlan` without touching disk. `plan.Changes` lists creates, updates, moves and deletes (the manifest is last); `plan.Diagnostics` and `plan.IsValid` report problems; `plan.Check()` returns diagnostics for anything stale; `plan.Apply()` writes only changed files and fails with `GEN015` if a file changed after planning. `GenerationEngine.PlanSchemas` plans schemas alone. `GenerationOwnershipValidator` validates the manifest against files without loading models.
+Outside the CLI, use `GenerationEngine(paths, defaultRoot)`: `RegisterTransformation`, `RegisterSchema`, `RegisterFormatter`, then `Plan(snapshot, root)` (or `PlanAsync`) which returns a `GenerationPlan` without touching disk. `plan.Changes` (and `plan.SchemaChanges` for schemas only) lists creates, updates, moves and deletes (the manifest is last); `plan.Diagnostics` and `plan.IsValid` report problems; `plan.Check()` returns diagnostics for anything out of date; `plan.Apply()` writes only changed files and fails with `GEN015` if a file changed after planning. `GenerationEngine.PlanSchemas` plans schemas alone. `GenerationOwnershipValidator` validates the manifest against files without loading models.
 
 When calling `Plan` or `PlanAsync` directly, pass `services:` to supply a service provider. Otherwise `GenerationEmissionContext.Services` is `null`.
 
@@ -183,7 +183,7 @@ Switching an owned output to `CreateOnly` releases it and keeps the file as is, 
             context.Emit(
                 $"{KitchenSinkGenerator.WebOutputDirectory}/components/{entity.Name}Form.tsx",
                 () => TemplateText.Normalize(new FormTemplate(entity).TransformText()),
-                GenerationMode.PreserveRegions,
+                OutputMode.PreserveRegions,
                 "FormTemplate.tt",
                 StableId(entity, "form")
             );
@@ -191,7 +191,7 @@ Switching an owned output to `CreateOnly` releases it and keeps the file as is, 
             context.Emit(
                 $"{KitchenSinkGenerator.WebPagesDirectory}/{entity.Name}Page.tsx",
                 () => TemplateText.Normalize(new PageTemplate(entity).TransformText()),
-                GenerationMode.CreateOnly,
+                OutputMode.CreateOnly,
                 "PageTemplate.tt"
             );
 ```

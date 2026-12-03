@@ -47,7 +47,7 @@ Loading diagnostics: `YAML001` invalid YAML, `YAML002` data incompatible with th
 
 ## Schemas
 
-Schemas are derived from the CLR types alone and are generated artefacts: change the C# type, never the `.schema.json` file. They are written by `schema` (or by `generate`) and checked in; see `modelwright-generation`. After a metamodel change, regenerate them before editing YAML that depends on the change.
+Schemas are derived from the CLR types alone and are generated outputs: change the C# type, never the `.schema.json` file. They are written by `schema` (or by `generate`) and checked in; see `modelwright-generation`. After a metamodel change, regenerate them before editing YAML that depends on the change.
 
 ## Validators
 

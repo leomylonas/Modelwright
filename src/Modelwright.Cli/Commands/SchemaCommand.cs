@@ -20,13 +20,10 @@ internal static class SchemaCommand
         if (errors != 0)
             return CliHost.Failure;
 
-        // A schema plan holds only schemas and then the manifest.
-        var changes = plan.Changes;
-        var schemaCount = changes.Count - 1;
+        var schemaCount = plan.SchemaChanges.Count;
         var written = 0;
-        for (var index = 0; index < schemaCount; index++)
+        foreach (var change in plan.SchemaChanges)
         {
-            var change = changes[index];
             if (change.Kind == GenerationChangeKind.Unchanged)
                 continue;
             output.WriteLine($"  {GenerateCommand.Describe(change)}");

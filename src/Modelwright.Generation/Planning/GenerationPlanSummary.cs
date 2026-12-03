@@ -26,11 +26,9 @@ public sealed record GenerationPlanSummary(
     /// <summary>Counts planned filesystem effects by destination role for reporting.</summary>
     internal static GenerationPlanSummary Create(IReadOnlyList<PlannedFile> files)
     {
-        int created = 0,
-            updated = 0,
-            moved = 0,
-            unchanged = 0,
-            schemasChanged = 0,
+        // Output counts are indexed by change kind.
+        var outputs = new int[Enum.GetValues<GenerationChangeKind>().Length];
+        int schemasChanged = 0,
             deleted = 0;
         GenerationChangeKind? manifest = null;
         foreach (var file in files)
@@ -46,22 +44,15 @@ public sealed record GenerationPlanSummary(
             else if (file.Kind == GenerationDestinationKind.Schema && change != GenerationChangeKind.Unchanged)
                 schemasChanged++;
             else if (file.Kind == GenerationDestinationKind.Output)
-                switch (change)
-                {
-                    case GenerationChangeKind.Create:
-                        created++;
-                        break;
-                    case GenerationChangeKind.Update:
-                        updated++;
-                        break;
-                    case GenerationChangeKind.Move:
-                        moved++;
-                        break;
-                    case GenerationChangeKind.Unchanged:
-                        unchanged++;
-                        break;
-                }
+                outputs[(int)change.Value]++;
         }
+
+        var (created, updated, moved, unchanged) = (
+            outputs[(int)GenerationChangeKind.Create],
+            outputs[(int)GenerationChangeKind.Update],
+            outputs[(int)GenerationChangeKind.Move],
+            outputs[(int)GenerationChangeKind.Unchanged]
+        );
 
         return new(created + updated + moved + unchanged, created, updated, moved, unchanged, schemasChanged, manifest, deleted);
     }

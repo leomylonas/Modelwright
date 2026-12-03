@@ -5,28 +5,14 @@ namespace Modelwright.Generation;
 public sealed partial class GenerationEngine
 {
     /// <summary>Renders registered schemas, plans their writes and adds their ownership entries.</summary>
-    private List<PlannedFile> PlanSchemas(
-        GenerationPathPolicy policy,
-        Dictionary<string, OwnedOutput> owned,
-        OutputIdentities identities,
-        List<ManifestEntry> entries,
-        bool useCrLf,
-        out Diagnostic? failure,
-        ref string? currentPath,
-        CancellationToken cancellationToken
-    )
+    private Diagnostic? PlanSchemas(PlanState state, OutputIdentities identities, CancellationToken cancellationToken)
     {
-        failure = null;
-        var planned = new List<PlannedFile>(schemas.Count);
         var candidates = new List<(ValidatedGenerationPath Path, Func<string> Render)>(schemas.Count);
         foreach (var (schemaPath, render) in schemas)
         {
-            currentPath = schemaPath;
-            if (!policy.TryValidate(schemaPath, GenerationDestinationKind.Schema, out var path, out var error))
-            {
-                failure = error;
-                return planned;
-            }
+            state.CurrentPath = schemaPath;
+            if (!state.Policy.TryValidate(schemaPath, GenerationDestinationKind.Schema, out var path, out var error))
+                return error;
             candidates.Add((path, render));
         }
 
@@ -35,12 +21,9 @@ public sealed partial class GenerationEngine
         {
             cancellationToken.ThrowIfCancellationRequested();
             var (path, render) = candidates[index];
-            currentPath = path.RelativePath;
+            var currentPath = state.CurrentPath = path.RelativePath;
             if (index > 0 && candidates[index - 1].Path.RelativePath == currentPath)
-            {
-                failure = GenerationDiagnostics.DuplicateSchemaDestination(currentPath);
-                return planned;
-            }
+                return GenerationDiagnostics.DuplicateSchemaDestination(currentPath);
 
             byte[] canonical;
             try
@@ -51,18 +34,14 @@ public sealed partial class GenerationEngine
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                failure = GenerationDiagnostics.RenderError("schema", null, currentPath, exception);
-                return planned;
+                return GenerationDiagnostics.RenderError("schema", null, currentPath, exception);
             }
 
             byte[]? existing;
-            if (owned.TryGetValue(currentPath, out var prior))
+            if (state.Owned.TryGetValue(currentPath, out var prior))
             {
                 if (prior.Entry.Mode != ManifestMode.Schema)
-                {
-                    failure = GenerationDiagnostics.SchemaOwnedByOutput(currentPath);
-                    return planned;
-                }
+                    return GenerationDiagnostics.SchemaOwnedByOutput(currentPath);
                 existing = prior.Content;
             }
             else
@@ -70,18 +49,15 @@ public sealed partial class GenerationEngine
                 // Adopt an unowned schema only when it already matches the canonical bytes apart from line endings.
                 existing = GenerationFiles.Read(path.FullPath);
                 if (existing is null ? GenerationFileSystem.GetAttributesIfPresent(path.FullPath) is not null : !MatchesCanonical(existing, canonical))
-                {
-                    failure = GenerationDiagnostics.UnownedSchemaDestination(currentPath);
-                    return planned;
-                }
+                    return GenerationDiagnostics.UnownedSchemaDestination(currentPath);
             }
 
             identities.AddFinalPath(currentPath);
-            entries.Add(GenerationManifest.Schema(currentPath, canonical));
-            planned.Add(new(path, GenerationDestinationKind.Schema, existing, WithOutputLineEndings(canonical, useCrLf)));
+            state.Entries.Add(GenerationManifest.Schema(currentPath, canonical));
+            state.Files.Add(new(path, GenerationDestinationKind.Schema, existing, WithOutputLineEndings(canonical, state.UseCrLf)));
         }
 
-        return planned;
+        return null;
     }
 
     /// <summary>Compares existing bytes with LF-normalized content without allocating a normalized copy.</summary>

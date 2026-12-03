@@ -57,7 +57,7 @@ internal static class CommandLine
         new(
             OptionKind.LineEnding,
             LineEndingOptionName,
-            $"{RootConfiguration.LineEndingHelpValues}. Overrides {RootConfiguration.FileName} for {CliCommands.LineEndingCommandNames}.",
+            $"{RootConfiguration.LineEndingValues}. Overrides {RootConfiguration.FileName} for {CliCommands.LineEndingCommandNames}.",
             ValueName: "value"
         ),
         new(OptionKind.Help, HelpOptionName, "Show this help.", Alias: "-h"),

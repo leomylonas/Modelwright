@@ -1,18 +1,5 @@
 namespace Modelwright.Generation;
 
-/// <summary>Controls ownership and updating of a generated file.</summary>
-public enum GenerationMode
-{
-    /// <summary>Replaces the complete owned file after validating its integrity.</summary>
-    Overwrite,
-
-    /// <summary>Replaces generated structure and disabled bodies while retaining enabled region bodies.</summary>
-    PreserveRegions,
-
-    /// <summary>Creates a file only if absent and does not retain ownership.</summary>
-    CreateOnly,
-}
-
 /// <summary>Collects a transformation's text outputs without writing to disk.</summary>
 public sealed class GenerationEmissionContext
 {
@@ -33,7 +20,7 @@ public sealed class GenerationEmissionContext
     /// <param name="mode">How the output is owned and updated.</param>
     /// <param name="template">Optional template provenance.</param>
     /// <param name="stableId">Optional case-sensitive identity used to track managed output moves. Ignored for create-only outputs.</param>
-    public void Emit(string path, string text, GenerationMode mode = GenerationMode.Overwrite, string? template = null, string? stableId = null)
+    public void Emit(string path, string text, OutputMode mode = OutputMode.Overwrite, string? template = null, string? stableId = null)
     {
         ArgumentNullException.ThrowIfNull(text);
         Emit(path, () => text, mode, template, stableId);
@@ -45,14 +32,14 @@ public sealed class GenerationEmissionContext
     /// <param name="mode">How the output is owned and updated.</param>
     /// <param name="template">Optional template provenance.</param>
     /// <param name="stableId">Optional case-sensitive identity used to track managed output moves. Ignored for create-only outputs.</param>
-    public void Emit(string path, Func<string> render, GenerationMode mode = GenerationMode.Overwrite, string? template = null, string? stableId = null)
+    public void Emit(string path, Func<string> render, OutputMode mode = OutputMode.Overwrite, string? template = null, string? stableId = null)
     {
         ArgumentNullException.ThrowIfNull(render);
-        if (mode is not (GenerationMode.Overwrite or GenerationMode.PreserveRegions or GenerationMode.CreateOnly))
+        if (mode is not (OutputMode.Overwrite or OutputMode.PreserveRegions or OutputMode.CreateOnly))
             throw new ArgumentOutOfRangeException(nameof(mode));
 
-        emissions.Add(new(path, render, mode, transformation, template, mode == GenerationMode.CreateOnly ? null : stableId));
+        emissions.Add(new(path, render, mode, transformation, template, mode == OutputMode.CreateOnly ? null : stableId));
     }
 }
 
-internal sealed record GenerationEmission(string Path, Func<string> Render, GenerationMode Mode, string Transformation, string? Template, string? StableId);
+internal sealed record GenerationEmission(string Path, Func<string> Render, OutputMode Mode, string Transformation, string? Template, string? StableId);

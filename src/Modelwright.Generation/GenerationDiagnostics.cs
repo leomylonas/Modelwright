@@ -137,7 +137,8 @@ internal static class GenerationDiagnostics
             Path: path
         );
 
-    internal static Diagnostic? StaleFile(PlannedFile file)
+    /// <summary>Describes how a file differs from a fresh plan, or returns null when the file is already fresh.</summary>
+    internal static Diagnostic? OutOfDateFile(PlannedFile file)
     {
         var message = file.Change switch
         {

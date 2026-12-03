@@ -30,7 +30,7 @@ public class CustomRegistryTests
         Assert.Null(ambiguous.Target);
         Assert.Same(owner, ambiguous.Owner);
         Assert.Equal(nameof(Owner.Links), ambiguous.Member.Name);
-        Assert.Equal(1, ambiguous.ItemIndex);
+        Assert.Equal(1, ambiguous.Item.Index);
         Assert.Equal("both", ambiguous.Query.Identifier);
         Assert.Equal(typeof(Item), ambiguous.Query.TargetType);
         Assert.Equal(ReferencePolicy.Custom, ambiguous.Query.Policy);

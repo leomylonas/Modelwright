@@ -19,7 +19,7 @@ public static class CSharpTransformation
             context.Emit(
                 $"{output}/Enums/{enumeration.Name}.g.cs",
                 () => TemplateText.Normalize(new EnumTemplate(enumeration, application.Namespace).TransformText()),
-                GenerationMode.Overwrite,
+                OutputMode.Overwrite,
                 "EnumTemplate.tt"
             );
 
@@ -28,13 +28,13 @@ public static class CSharpTransformation
             context.Emit(
                 $"{output}/Entities/{entity.Name}.g.cs",
                 () => TemplateText.Normalize(new EntityTemplate(entity, application.Namespace).TransformText()),
-                GenerationMode.Overwrite,
+                OutputMode.Overwrite,
                 "EntityTemplate.tt"
             );
             context.Emit(
                 $"{output}/Dtos/{entity.Name}Dto.g.cs",
                 () => TemplateText.Normalize(new DtoTemplate(entity, application.Namespace).TransformText()),
-                GenerationMode.Overwrite,
+                OutputMode.Overwrite,
                 "DtoTemplate.tt"
             );
         }
@@ -43,7 +43,7 @@ public static class CSharpTransformation
             context.Emit(
                 $"{output}/Services/{service.Name}.g.cs",
                 () => TemplateText.Normalize(new ServiceTemplate(service, application.Namespace).TransformText()),
-                GenerationMode.Overwrite,
+                OutputMode.Overwrite,
                 "ServiceTemplate.tt"
             );
     }

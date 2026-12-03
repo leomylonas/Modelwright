@@ -258,7 +258,7 @@ public sealed class StableOutputIdentityTests : IDisposable
         var plan = Plan(output =>
         {
             output.Emit(NewPath, "after", stableId: StableId);
-            output.Emit("scaffold.txt", "independent", GenerationMode.CreateOnly, stableId: StableId);
+            output.Emit("scaffold.txt", "independent", OutputMode.CreateOnly, stableId: StableId);
         });
 
         Assert.Contains(new GenerationChange("scaffold.txt", GenerationChangeKind.Create), plan.Changes);
@@ -280,7 +280,7 @@ public sealed class StableOutputIdentityTests : IDisposable
 
         var plan = Plan(output =>
         {
-            output.Emit(OldPath, "scaffold", GenerationMode.CreateOnly);
+            output.Emit(OldPath, "scaffold", OutputMode.CreateOnly);
             EmitArticle(output, NewPath, StableId);
         });
 
@@ -311,7 +311,7 @@ public sealed class StableOutputIdentityTests : IDisposable
             .Plan(workspace);
 
     private static void EmitArticle(GenerationEmissionContext output, string path, string? id, string header = "") =>
-        output.Emit(path, () => header + Region("default\n"), GenerationMode.PreserveRegions, stableId: id);
+        output.Emit(path, () => header + Region("default\n"), OutputMode.PreserveRegions, stableId: id);
 
     private static string Region(string body, bool enabled = false) => $"{Markers.Open("body", enabled)}\n{body}{Markers.Close("body")}\n";
 

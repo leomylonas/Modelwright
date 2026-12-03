@@ -13,7 +13,7 @@ Start with `validate`: it separates a model problem from an ownership problem wi
 | `GEN005` / `GEN010` warning | Enabled custom code is about to be removed. Run `generate --dry-run`; if it is wrong, undo the model or path change. Recover removed code from Git history. |
 | `GEN006` | An owned file is missing. `generate` recreates it with default content; restore it from Git first if it held custom code. |
 | `GEN008` | An unowned file blocks a destination. Move or delete it, or change the destination. |
-| `GEN009` (`check`) | Outputs are stale. Run `generate` and commit, using the same formatter configuration as `check`. |
+| `GEN009` (`check`) | Outputs are out of date. Run `generate` and commit, using the same formatter configuration as `check`. |
 | `GEN011` | A path is unsafe or protected. Change the destination; do not exempt inputs. |
 | `GEN012` | The manifest is damaged. Restore it with `git restore .modelwright/manifest.json`; it is never rebuilt from file names. |
 | `GEN013` / `GEN015` | A filesystem failure, or another process changed a file while generating. Retry `generate` after checking the working tree. |

@@ -18,7 +18,7 @@ public static class WebTransformation
             context.Emit(
                 $"{types}/{enumeration.Name}.ts",
                 () => TemplateText.Normalize(new TsEnumTemplate(enumeration).TransformText()),
-                GenerationMode.Overwrite,
+                OutputMode.Overwrite,
                 "TsEnumTemplate.tt"
             );
 
@@ -26,7 +26,7 @@ public static class WebTransformation
             context.Emit(
                 $"{types}/{entity.Name}.ts",
                 () => TemplateText.Normalize(new TsInterfaceTemplate(entity).TransformText()),
-                GenerationMode.Overwrite,
+                OutputMode.Overwrite,
                 "TsInterfaceTemplate.tt",
                 StableId(entity, "type")
             );
@@ -36,7 +36,7 @@ public static class WebTransformation
             context.Emit(
                 $"{KitchenSinkGenerator.WebOutputDirectory}/components/{entity.Name}Form.tsx",
                 () => TemplateText.Normalize(new FormTemplate(entity).TransformText()),
-                GenerationMode.PreserveRegions,
+                OutputMode.PreserveRegions,
                 "FormTemplate.tt",
                 StableId(entity, "form")
             );
@@ -44,7 +44,7 @@ public static class WebTransformation
             context.Emit(
                 $"{KitchenSinkGenerator.WebPagesDirectory}/{entity.Name}Page.tsx",
                 () => TemplateText.Normalize(new PageTemplate(entity).TransformText()),
-                GenerationMode.CreateOnly,
+                OutputMode.CreateOnly,
                 "PageTemplate.tt"
             );
         }

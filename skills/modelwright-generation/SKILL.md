@@ -24,7 +24,7 @@ builder.AddTransformation("csharp", (workspace, output) =>
 {
     foreach (var entity in workspace.GetAll<Entity>())
         output.Emit($"src/Generated/{entity.Name}.g.cs", renderer.Entity(entity),
-            GenerationMode.Overwrite, template: "EntityTemplate.tt", stableId: $"{entity.Key}.type");
+            OutputMode.Overwrite, template: "EntityTemplate.tt", stableId: $"{entity.Key}.type");
 });
 ```
 
@@ -72,7 +72,7 @@ Run with `dotnet run --project <Generator> -- <command> --root .`.
 | `validate models` | Loads, resolves, validates. | no |
 | `validate files [path]` | Manifest ownership of all managed files, or one. Never parses models, renders or formats. An unlisted file is reported as not owned, which is not an error. | no |
 | `validate` | `validate models` then `validate files`. | no |
-| `check` | Plans full generation; exit 1 if anything is stale (`GEN009`) or planning fails. | no |
+| `check` | Plans full generation; exit 1 if anything is out of date (`GEN009`) or planning fails. | no |
 | `generate --dry-run` | Plans and lists create, update, move and delete operations and warnings. | no |
 | `generate` | Plans, then applies changed files only. | changed files |
 

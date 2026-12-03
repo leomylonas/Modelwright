@@ -38,7 +38,7 @@ internal sealed class WorkspaceSourceMapBuilder
     /// <summary>Records the first known location of a model instance.</summary>
     internal void AddElement(object element, SourceLocation location) => elements.TryAdd(element, location);
 
-    /// <summary>Records a CLR property's key and value spans and optional collection locations.</summary>
+    /// <summary>Records a CLR property's key and value source ranges and optional collection locations.</summary>
     internal void AddMember(object owner, string member, SourceLocation key, SourceLocation value, SourceCollectionItems? items)
     {
         if (!members.TryGetValue(owner, out var owned))

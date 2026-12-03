@@ -129,7 +129,7 @@ public sealed class GenerationFormatterTests : IDisposable
         const string scaffold = "// <protected id=\"ordinary-text\">\n";
         var skipExisting = false;
         var engine = new GenerationEngine(new(Manifest), defaultRoot: root) { LineEnding = GenerationLineEnding.Lf }
-            .RegisterTransformation("test", (_, output) => output.Emit(Output, scaffold, GenerationMode.CreateOnly))
+            .RegisterTransformation("test", (_, output) => output.Emit(Output, scaffold, OutputMode.CreateOnly))
             .RegisterFormatter(Replace("ordinary-text", "before"), FormatterStage.BeforeMerge)
             .RegisterFormatter(
                 new TestFormatter(
@@ -256,7 +256,7 @@ public sealed class GenerationFormatterTests : IDisposable
 
     private GenerationEngine CreateEngine(Func<string> render) =>
         new GenerationEngine(new(Manifest), defaultRoot: root) { LineEnding = GenerationLineEnding.Lf }.RegisterTransformation("test", (_, output) =>
-            output.Emit(Output, render, GenerationMode.PreserveRegions)
+            output.Emit(Output, render, OutputMode.PreserveRegions)
         );
 
     private static TestFormatter Replace(string from, string to) => new(text => text.Replace(from, to, StringComparison.Ordinal), ".txt");

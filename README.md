@@ -99,9 +99,9 @@ return new CliBuilder()
 | `validate models` | Loads, resolves and validates the models. Ignores ownership problems. | No |
 | `validate files [path]` | Validates manifest ownership of all managed files, or of one file. Never parses models, renders or formats. A selected file absent from the manifest is reported as not owned, which is not an error. | No |
 | `validate` | `validate models` followed by `validate files`. | No |
-| `check` | Plans full generation and exits 1 if any output, schema or the manifest is stale (`GEN009`) or planning fails. | No |
+| `check` | Plans full generation and exits 1 if any output, schema or the manifest is out of date (`GEN009`) or planning fails. | No |
 | `generate --dry-run` | Plans full generation and lists the create, update, move and delete operations and warnings. | No |
-| `generate` | Plans, then applies the changed artefacts only. | Changed artefacts |
+| `generate` | Plans, then applies the changed outputs only. | Changed outputs |
 
 Register transformations with `AddTransformation` and formatters with `AddFormatter` on the builder. Schemas are candidates in the generation plan, so `generate`, `generate --dry-run` and `check` cover them and the manifest tracks them as derived outputs.
 

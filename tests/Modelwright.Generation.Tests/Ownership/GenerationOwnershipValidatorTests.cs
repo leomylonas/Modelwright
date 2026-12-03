@@ -15,7 +15,7 @@ public sealed class GenerationOwnershipValidatorTests : IDisposable
         const string modelPath = "model.yaml";
         var options = new GenerationPathOptions(Manifest) { ModelPatterns = ["*.yaml"] };
         File.WriteAllText(Absolute(modelPath), "name: original\n");
-        Generate(options, output => output.Emit(Output, "before\n" + Region("default\n") + "after\n", GenerationMode.PreserveRegions));
+        Generate(options, output => output.Emit(Output, "before\n" + Region("default\n") + "after\n", OutputMode.PreserveRegions));
         File.WriteAllText(Absolute(Output), "before\r\n" + Region("custom\r\n", enabled: true) + "after\r\n");
         File.WriteAllText(Absolute(modelPath), "not even valid: [yaml\n");
         var paths = new[] { Absolute(Manifest), Absolute(Output), Absolute(modelPath) };
@@ -43,8 +43,8 @@ public sealed class GenerationOwnershipValidatorTests : IDisposable
         {
             output.Emit("missing.txt", "default");
             output.Emit("structure.txt", "default");
-            output.Emit("malformed.txt", Region("default\n"), GenerationMode.PreserveRegions);
-            output.Emit("disabled.txt", Region("default\n"), GenerationMode.PreserveRegions);
+            output.Emit("malformed.txt", Region("default\n"), OutputMode.PreserveRegions);
+            output.Emit("disabled.txt", Region("default\n"), OutputMode.PreserveRegions);
         });
         File.Delete(Absolute("missing.txt"));
         File.WriteAllText(Absolute("structure.txt"), "edited");
@@ -105,7 +105,7 @@ public sealed class GenerationOwnershipValidatorTests : IDisposable
     {
         var options = new GenerationPathOptions(Manifest);
         Generate(options, output => output.Emit(Output, "managed"));
-        Generate(options, output => output.Emit(Output, "scaffold", GenerationMode.CreateOnly));
+        Generate(options, output => output.Emit(Output, "scaffold", OutputMode.CreateOnly));
         const string edited = "// <protected id=\"broken\">";
         File.WriteAllText(Absolute(Output), edited);
         var validator = new GenerationOwnershipValidator(options, root);
@@ -175,7 +175,7 @@ public sealed class GenerationOwnershipValidatorTests : IDisposable
     public void RegionBaselineIdsMustMatchTheIntactStructureEvenForEnabledRegions()
     {
         var options = new GenerationPathOptions(Manifest);
-        Generate(options, output => output.Emit(Output, Region("default\n", enabled: true), GenerationMode.PreserveRegions));
+        Generate(options, output => output.Emit(Output, Region("default\n", enabled: true), OutputMode.PreserveRegions));
         var manifest = File.ReadAllText(Absolute(Manifest));
         File.WriteAllText(Absolute(Manifest), manifest.Replace("\"body\":", "\"other\":", StringComparison.Ordinal));
         var validator = new GenerationOwnershipValidator(options, root);

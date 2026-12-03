@@ -26,7 +26,7 @@ Columns: **models** = `validate models`, **schema** = `schema`, **files** = `val
 | `GEN006` | - | - | error | - | - | - | An owned file is missing (`generate` recreates it silently) |
 | `GEN007` | - | error | - | error | error | error | Duplicate destination or stable ID, or a conflicting path or schema destination |
 | `GEN008` | - | error | - | error | error | error | A destination exists and is not owned |
-| `GEN009` | - | - | - | error | - | - | An output, schema or the manifest is stale (`check` only) |
+| `GEN009` | - | - | - | error | - | - | An output, schema or the manifest is out of date (`check` only) |
 | `GEN010` | - | - | - | warning | warning | warning | A stale file with enabled regions will be deleted |
 | `GEN011` | - | error | error | error | error | error | An unsafe or protected path |
 | `GEN012` | - | error | error | error | error | error | The manifest is corrupt or an unsupported version |

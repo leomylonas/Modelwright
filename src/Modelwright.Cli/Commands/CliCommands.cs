@@ -94,8 +94,7 @@ internal static class CliCommands
     {
         get
         {
-            // Option help and diagnostics historically list these commands in reverse help-table order.
-            var names = Enumerable.Reverse(Commands).Where(command => command.AcceptsLineEnding).Select(command => command.Name).ToArray();
+            var names = Commands.Where(command => command.AcceptsLineEnding).Select(command => command.Name).ToArray();
             return names.Length == 1 ? names[0] : $"{string.Join(", ", names, 0, names.Length - 1)} and {names[^1]}";
         }
     }

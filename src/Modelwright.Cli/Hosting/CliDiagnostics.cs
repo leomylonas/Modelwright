@@ -1,14 +1,16 @@
+using Modelwright.Core;
+
 namespace Modelwright.Cli;
 
 internal static class CliDiagnostics
 {
     internal const string NoCommand = "No command was given.";
 
-    internal static string UsageError(string message) => $"error CLI001: {message}";
+    internal static Diagnostic UsageError(string message) => new("CLI001", DiagnosticSeverity.Error, message);
 
-    internal static string Cancelled() => "error CLI002: The operation was cancelled.";
+    internal static Diagnostic Cancelled() => new("CLI002", DiagnosticSeverity.Error, "The operation was cancelled.");
 
-    internal static string UnexpectedFailure(Exception exception) => $"error CLI003: {exception.Message}";
+    internal static Diagnostic UnexpectedFailure(Exception exception) => new("CLI003", DiagnosticSeverity.Error, exception.Message);
 
     internal static string MissingPath(string option) => $"Option {option} requires a path.";
 

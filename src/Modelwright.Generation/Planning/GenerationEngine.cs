@@ -101,7 +101,6 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var schemaOnly = workspace is null;
         var useCrLf = LineEnding switch
         {
             GenerationLineEnding.Auto => OperatingSystem.IsWindows(),
@@ -114,6 +113,7 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
             return new(diagnostics);
 
         string? currentPath = root ?? defaultRoot;
+        PlanState? state = null;
         try
         {
             var canonicalRoot = GenerationRoot.Resolve(root, defaultRoot);
@@ -127,55 +127,20 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
 
             if (!GenerationManifest.TryLoad(policy, manifestPath, inspectOwnedPaths: true, cancellationToken, out var manifest, out error))
                 return Failure(error);
-            var (manifestBytes, entriesFromManifest, ownedPaths) = manifest;
-            var owned = new Dictionary<string, OwnedOutput>(entriesFromManifest.Length, StringComparer.OrdinalIgnoreCase);
 
-            for (var index = 0; index < entriesFromManifest.Length; index++)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var path = ownedPaths[index];
-                currentPath = path.RelativePath;
-                var entry = entriesFromManifest[index];
-                // Schema-only planning keeps unrelated ownership without reading the file contents.
-                if (schemaOnly && entry.Mode != ManifestMode.Schema)
-                {
-                    owned.Add(path.RelativePath, new(path, null, entry, null));
-                    continue;
-                }
-
-                if (OwnedFileIntegrity.ReadAndCheck(entry, manifestPath, path, out var existing, out var regions) is { } integrityError)
-                    return Failure(integrityError);
-                owned.Add(path.RelativePath, new(path, existing, entry, regions));
-            }
+            state = new(policy, canonicalRoot, useCrLf, workspace is null, diagnostics) { CurrentPath = currentPath };
+            if (LoadOwned(state, manifestPath, manifest, cancellationToken) is { } ownershipError)
+                return Failure(ownershipError);
 
             var emissions = new List<GenerationEmission>();
-            foreach (var (name, run) in schemaOnly ? [] : transformations)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                try
-                {
-                    run(workspace!, new GenerationEmissionContext(emissions, name, services));
-                }
-                catch (Exception exception) when (exception is not OperationCanceledException)
-                {
-                    return Failure(GenerationDiagnostics.RenderError(name, null, null, exception));
-                }
-            }
-
-            var destinations = new List<(ValidatedGenerationPath Path, GenerationEmission Emission)>(emissions.Count);
-            foreach (var emission in emissions)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!policy.TryValidate(emission.Path, GenerationDestinationKind.Output, out var path, out error))
-                    return Failure(error with { Transformation = emission.Transformation });
-                destinations.Add((path, emission));
-            }
-            destinations.Sort((left, right) => StringComparer.Ordinal.Compare(left.Path.RelativePath, right.Path.RelativePath));
-            if (GenerationPathPolicy.ValidateDistinct(destinations.Select(destination => destination.Path)) is { } duplicate)
-                return Failure(duplicate);
+            if (workspace is not null && RunTransformations(workspace, services, emissions, cancellationToken) is { } transformationError)
+                return Failure(transformationError);
+            var (destinations, destinationError) = ValidateDestinations(state, emissions, cancellationToken);
+            if (destinationError is not null)
+                return Failure(destinationError);
 
             // Collect all final identities before matching, so a move wins over path fallback regardless of destination order.
-            var identities = new OutputIdentities(owned);
+            var identities = new OutputIdentities(state.Owned);
             foreach (var (path, emission) in destinations)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -183,166 +148,113 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
                     return Failure(duplicateId);
             }
 
-            var files = new List<PlannedFile>();
-            List<PlannedFile>? reuseAfterMoves = null;
-            var entries = new List<ManifestEntry>(destinations.Count);
-            foreach (var (path, emission) in destinations)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                currentPath = path.RelativePath;
-                if (identities.Match(currentPath, emission, out var previous, out var atDestination) is { } conflict)
-                    return Failure(conflict);
-                if (atDestination is null && GenerationFileSystem.GetAttributesIfPresent(path.FullPath) is not null)
-                {
-                    if (emission.Mode == GenerationMode.CreateOnly)
-                    {
-                        files.Add(PlannedFile.SkipUnowned(path));
-                        continue;
-                    }
-                    return Failure(GenerationDiagnostics.UnownedDestination(currentPath, emission.Transformation));
-                }
+            if (await PlanOutputsAsync(state, destinations, identities, cancellationToken).ConfigureAwait(false) is { } outputError)
+                return Failure(outputError);
+            if (PlanSchemas(state, identities, cancellationToken) is { } schemaError)
+                return Failure(schemaError);
 
-                var existing = atDestination?.Content;
-                var moveFrom = previous is not null && previous.Path.RelativePath != currentPath ? previous.Path.RelativePath : null;
-                // Keep the move's source intact until its new destination has been written.
-                var writes = previous is null && atDestination is not null ? reuseAfterMoves ??= [] : files;
-
-                if (emission.Mode == GenerationMode.CreateOnly && existing is not null)
-                {
-                    // Taking an existing managed file out of ownership preserves its content, including any custom bodies.
-                    if (atDestination?.Regions is { } released)
-                        foreach (var region in released.Regions)
-                            if (region.Enabled)
-                                diagnostics.Add(GenerationDiagnostics.RegionUnmanaged(currentPath, region.Id, emission.Transformation));
-                    files.Add(new(path, GenerationDestinationKind.Output, existing, existing));
-                    continue;
-                }
-
-                string text;
-                try
-                {
-                    text = TextLines.NormalizeLf(emission.Render() ?? throw new InvalidOperationException(GenerationDiagnostics.RenderingReturnedNull));
-                    // Reject invalid UTF-16 before parsing or hashing so the renderer receives the diagnostic.
-                    GenerationManifest.Utf8.GetByteCount(text);
-                }
-                catch (Exception exception) when (exception is not OperationCanceledException)
-                {
-                    return Failure(GenerationDiagnostics.RenderError(emission.Transformation, emission.Template, currentPath, exception));
-                }
-
-                if (emission.Mode == GenerationMode.CreateOnly)
-                {
-                    var scaffoldContext = new GenerationFormattingContext(currentPath, canonicalRoot);
-                    var (before, scaffoldBeforeError) = await formatting
-                        .ApplyAsync(
-                            new(text, []),
-                            FormatterStage.BeforeMerge,
-                            scaffoldContext,
-                            emission.Transformation,
-                            cancellationToken,
-                            markersAreOperative: false
-                        )
-                        .ConfigureAwait(false);
-                    if (scaffoldBeforeError is not null)
-                        return Failure(scaffoldBeforeError);
-                    var (after, scaffoldAfterError) = await formatting
-                        .ApplyAsync(before, FormatterStage.AfterMerge, scaffoldContext, emission.Transformation, cancellationToken, markersAreOperative: false)
-                        .ConfigureAwait(false);
-                    if (scaffoldAfterError is not null)
-                        return Failure(scaffoldAfterError);
-                    var canonicalScaffold = GenerationManifest.Utf8.GetBytes(after.Text);
-                    files.Add(new(path, GenerationDestinationKind.Output, null, WithOutputLineEndings(canonicalScaffold, useCrLf)));
-                    continue;
-                }
-
-                var regions = ProtectedRegionParser.Parse(text, currentPath);
-                if (regions.Diagnostics.Count != 0)
-                    return Failure(regions.Diagnostics[0] with { Transformation = emission.Transformation });
-                if (emission.Mode == GenerationMode.Overwrite && regions.Regions.Count != 0)
-                    return Failure(GenerationDiagnostics.MarkersInOverwriteOutput(currentPath, regions.Regions[0].Id, emission.Transformation));
-
-                var context = new GenerationFormattingContext(currentPath, canonicalRoot);
-                var (candidate, beforeError) = await formatting
-                    .ApplyAsync(new(text, regions.Regions), FormatterStage.BeforeMerge, context, emission.Transformation, cancellationToken)
-                    .ConfigureAwait(false);
-                if (beforeError is not null)
-                    return Failure(beforeError);
-
-                var merged = candidate;
-                if (emission.Mode == GenerationMode.PreserveRegions && previous?.Regions is { } oldRegions)
-                {
-                    var mergedText = candidate.Merge(oldRegions, currentPath, emission.Transformation, diagnostics);
-                    if (mergedText != candidate.Text)
-                    {
-                        // Splicing bodies or changing enabled tokens shifts ranges needed by formatting and hashing.
-                        var parsed = ProtectedRegionParser.Parse(mergedText, currentPath);
-                        if (parsed.Diagnostics.Count != 0)
-                            return Failure(parsed.Diagnostics[0] with { Transformation = emission.Transformation });
-                        merged = new(mergedText, parsed.Regions);
-                    }
-                }
-
-                var (final, afterError) = await formatting
-                    .ApplyAsync(merged, FormatterStage.AfterMerge, context, emission.Transformation, cancellationToken)
-                    .ConfigureAwait(false);
-                if (afterError is not null)
-                    return Failure(afterError);
-
-                var canonical = GenerationManifest.Utf8.GetBytes(final.Text);
-                var content = WithOutputLineEndings(canonical, useCrLf);
-                ManifestEntry entry;
-
-                if (emission.Mode == GenerationMode.Overwrite)
-                {
-                    entry = GenerationManifest.Overwrite(currentPath, emission, canonical);
-                    if (previous?.Regions is { } replaced)
-                        RegionOutput.WarnOfRemovedRegions(replaced.Regions, currentPath, emission.Transformation, diagnostics);
-                }
-                else
-                {
-                    // The structure is final, but the pre-merge candidate supplies defaults for enabled regions.
-                    entry = GenerationManifest.PreserveRegions(currentPath, emission, final.StructuralHash(), final.Baselines(candidate));
-                    previous?.Regions?.WarnOfResetRegions(previous.Entry, entry, diagnostics);
-                }
-                writes.Add(new(path, GenerationDestinationKind.Output, existing, content, moveFrom));
-                entries.Add(entry);
-            }
-
-            if (reuseAfterMoves is not null)
-                files.AddRange(reuseAfterMoves);
-
-            var schemaFiles = PlanSchemas(policy, owned, identities, entries, useCrLf, out var schemaFailure, ref currentPath, cancellationToken);
-            if (schemaFailure is not null)
-                return Failure(schemaFailure);
-            files.AddRange(schemaFiles);
-
-            // Anything not claimed by an emission or registered schema is either stale or carried forward in schema-only mode.
-            foreach (var previous in owned.OrderBy(item => item.Key, StringComparer.Ordinal).Select(item => item.Value))
-            {
-                if (identities.IsFinalPath(previous.Path.RelativePath))
-                    continue;
-                if (schemaOnly)
-                {
-                    entries.Add(previous.Entry);
-                    continue;
-                }
-
-                if (!identities.IsContinuing(previous.Entry))
-                    previous.Regions?.WarnOfStaleDeletion(previous.Entry, diagnostics);
-                files.Add(new(previous.Path, policy.OwnedKind(previous.Entry), previous.Content, null));
-            }
-
-            entries.Sort((left, right) => StringComparer.Ordinal.Compare(left.Path, right.Path));
-            files.Add(new(manifestPath, GenerationDestinationKind.Manifest, manifestBytes, GenerationManifest.Write(entries)));
-            return new(diagnostics, policy, files);
+            PlanUnclaimedOwnedFiles(state, identities);
+            state.Entries.Sort((left, right) => StringComparer.Ordinal.Compare(left.Path, right.Path));
+            state.Files.Add(new(manifestPath, GenerationDestinationKind.Manifest, manifest.Content, GenerationManifest.Write(state.Entries)));
+            return new(diagnostics, policy, state.Files);
         }
         catch (Exception exception) when (GenerationFiles.IsIoFailure(exception))
         {
-            return Failure(GenerationDiagnostics.IoError(currentPath, exception));
+            return Failure(GenerationDiagnostics.IoError(state?.CurrentPath ?? currentPath, exception));
         }
 
         // A blocked plan keeps diagnostics but never exposes partially planned writes.
         GenerationPlan Failure(Diagnostic diagnostic) => new(diagnostics.Append(diagnostic));
+    }
+
+    /// <summary>Reads and checks every file named by the manifest, skipping the unrelated ones when only schemas are planned.</summary>
+    private static Diagnostic? LoadOwned(
+        PlanState state,
+        ValidatedGenerationPath manifestPath,
+        GenerationManifest.LoadedManifest manifest,
+        CancellationToken cancellationToken
+    )
+    {
+        var (_, entries, ownedPaths) = manifest;
+        for (var index = 0; index < entries.Length; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var path = ownedPaths[index];
+            state.CurrentPath = path.RelativePath;
+            var entry = entries[index];
+            // Schema-only planning keeps unrelated ownership without reading the file contents.
+            if (state.SchemaOnly && entry.Mode != ManifestMode.Schema)
+            {
+                state.Owned.Add(path.RelativePath, new(path, null, entry, null));
+                continue;
+            }
+
+            if (OwnedFileIntegrity.ReadAndCheck(entry, manifestPath, path, out var existing, out var regions) is { } integrityError)
+                return integrityError;
+            state.Owned.Add(path.RelativePath, new(path, existing, entry, regions));
+        }
+        return null;
+    }
+
+    /// <summary>Runs every transformation in registration order, collecting what they emit.</summary>
+    private Diagnostic? RunTransformations(
+        WorkspaceSnapshot workspace,
+        IServiceProvider? services,
+        List<GenerationEmission> emissions,
+        CancellationToken cancellationToken
+    )
+    {
+        foreach (var (name, run) in transformations)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                run(workspace, new GenerationEmissionContext(emissions, name, services));
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                return GenerationDiagnostics.RenderError(name, null, null, exception);
+            }
+        }
+        return null;
+    }
+
+    /// <summary>Validates each emitted destination and orders them by path, rejecting duplicates.</summary>
+    private static (List<(ValidatedGenerationPath Path, GenerationEmission Emission)> Destinations, Diagnostic? Error) ValidateDestinations(
+        PlanState state,
+        List<GenerationEmission> emissions,
+        CancellationToken cancellationToken
+    )
+    {
+        var destinations = new List<(ValidatedGenerationPath Path, GenerationEmission Emission)>(emissions.Count);
+        foreach (var emission in emissions)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!state.Policy.TryValidate(emission.Path, GenerationDestinationKind.Output, out var path, out var error))
+                return (destinations, error with { Transformation = emission.Transformation });
+            destinations.Add((path, emission));
+        }
+        destinations.Sort((left, right) => StringComparer.Ordinal.Compare(left.Path.RelativePath, right.Path.RelativePath));
+        return (destinations, GenerationPathPolicy.ValidateDistinct(destinations.Select(destination => destination.Path)));
+    }
+
+    /// <summary>Deletes owned files that nothing claims any more, or carries their entries forward when only schemas are planned.</summary>
+    private static void PlanUnclaimedOwnedFiles(PlanState state, OutputIdentities identities)
+    {
+        foreach (var previous in state.Owned.OrderBy(item => item.Key, StringComparer.Ordinal).Select(item => item.Value))
+        {
+            if (identities.IsFinalPath(previous.Path.RelativePath))
+                continue;
+            if (state.SchemaOnly)
+            {
+                state.Entries.Add(previous.Entry);
+                continue;
+            }
+
+            if (!identities.IsContinuing(previous.Entry))
+                previous.Regions?.WarnOfStaleDeletion(previous.Entry, state.Diagnostics);
+            state.Files.Add(new(previous.Path, state.Policy.OwnedKind(previous.Entry), previous.Content, null));
+        }
     }
 
     /// <summary>Adds path-like workspace document identities to the paths protected from generation.</summary>

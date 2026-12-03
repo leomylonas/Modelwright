@@ -11,7 +11,7 @@ internal static class ValidateModelsCommand
         var workspace = context.Yaml.BuildFromDirectory(context.Root, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var (errors, warnings) = DiagnosticFormat.Write(workspace.Diagnostics, error);
-        output.WriteLine($"validate models: {workspace.Documents.Count} documents, {workspace.Elements.Count} models, {warnings} warnings, {errors} errors");
-        return errors == 0 ? CliHost.Success : CliHost.Failure;
+        output.WriteLine($"validate models: {workspace.Documents.Count} documents, {workspace.Elements.Count} elements, {warnings} warnings, {errors} errors");
+        return CliHost.ExitCode(errors);
     }
 }

@@ -10,8 +10,7 @@ internal static class RootConfiguration
     private const string Lf = "lf";
     private const string CrLf = "crlf";
 
-    internal const string LineEndingValues = $"{Lf}, {CrLf}, or {Auto}";
-    internal const string LineEndingHelpValues = $"{Auto}, {Lf}, or {CrLf}";
+    internal const string LineEndingValues = $"{Auto}, {Lf}, or {CrLf}";
 
     /// <summary>Maps an exact configuration or command-line spelling to a line-ending mode, or returns null for an unknown value.</summary>
     internal static GenerationLineEnding? ParseLineEnding(string? value) =>

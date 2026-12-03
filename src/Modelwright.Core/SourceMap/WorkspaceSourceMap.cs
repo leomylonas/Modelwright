@@ -54,10 +54,10 @@ public sealed class WorkspaceSourceMap
     public SourceLocation? GetOccurrenceLocation(ReferenceOccurrence occurrence)
     {
         ArgumentNullException.ThrowIfNull(occurrence);
-        return GetReferenceLocation(occurrence.Owner, occurrence.Member, new(occurrence.ItemIndex, occurrence.ItemKey), occurrence.NestedItemPath);
+        return GetReferenceLocation(occurrence.Owner, occurrence.Member, occurrence.Item, occurrence.NestedItemPath);
     }
 
-    /// <summary>Finds a scalar reference's source span directly or by following its collection positions.</summary>
+    /// <summary>Finds a scalar reference's source range directly or by following its collection positions.</summary>
     internal SourceLocation? GetReferenceLocation(object owner, PropertyInfo member, ReferenceItem item, ImmutableArray<ReferenceItem> nestedItemPath)
     {
         if (Find(owner, member.Name) is not { } entry)

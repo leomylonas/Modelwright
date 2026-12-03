@@ -37,11 +37,7 @@ public sealed class CliCommandTests : IDisposable
                 foreach (var shelf in workspace.Elements.OfType<Shelf>())
                 {
                     output.Emit($"out/{shelf.Title}.txt", $"{Secret} {shelf.Title}\n");
-                    output.Emit(
-                        $"custom/{shelf.Title}.txt",
-                        $"// <region id=\"x\" enabled=\"false\">\n{Secret}\n// </region>\n",
-                        GenerationMode.PreserveRegions
-                    );
+                    output.Emit($"custom/{shelf.Title}.txt", $"// <region id=\"x\" enabled=\"false\">\n{Secret}\n// </region>\n", OutputMode.PreserveRegions);
                 }
             });
     }
@@ -130,8 +126,8 @@ public sealed class CliCommandTests : IDisposable
     [InlineData("{", "Invalid JSON")]
     [InlineData("[]", "JSON object")]
     [InlineData("""{"line-ending":"lf"}""", "line-ending")]
-    [InlineData("""{"lineEnding":null}""", "lf, crlf, or auto")]
-    [InlineData("""{"lineEnding":"native"}""", "lf, crlf, or auto")]
+    [InlineData("""{"lineEnding":null}""", "auto, lf, or crlf")]
+    [InlineData("""{"lineEnding":"native"}""", "auto, lf, or crlf")]
     [InlineData("""{"lineEnding":"lf","lineEnding":"crlf"}""", "more than once")]
     public void Invalid_root_config_fails_before_writing_even_with_a_cli_override(string config, string message)
     {
@@ -175,7 +171,7 @@ public sealed class CliCommandTests : IDisposable
         Assert.Equal(0, first.Code);
         Assert.Contains("out/Hobbit.txt", first.Out);
         Assert.Contains(Manifest, first.Out);
-        Assert.Contains("1 documents, 2 models", first.Out);
+        Assert.Contains("1 documents, 2 elements", first.Out);
         Assert.Contains("2 outputs (2 created, 0 updated, 0 moved, 0 unchanged), 1 schemas changed, manifest created, 0 deleted", first.Out);
         Assert.DoesNotContain(Secret, first.Out + first.Err);
         Assert.StartsWith(Secret, File.ReadAllText(Path.Combine(root, "out/Hobbit.txt")));
@@ -262,7 +258,7 @@ public sealed class CliCommandTests : IDisposable
     }
 
     [Fact]
-    public void Dry_run_and_check_never_write_and_check_fails_only_when_stale()
+    public void Dry_run_and_check_never_write_and_check_fails_only_when_out_of_date()
     {
         var root = Repo();
         var empty = Snapshot(root);
@@ -353,7 +349,7 @@ public sealed class CliCommandTests : IDisposable
         var both = Run(Builder(), "validate", "--root", root);
         Assert.Equal(1, both.Code);
         Assert.Contains("GEN001", both.Err);
-        Assert.Contains("1 documents, 2 models", both.Out);
+        Assert.Contains("1 documents, 2 elements", both.Out);
 
         File.WriteAllText(Path.Combine(root, "models/shelf.yaml"), "title: T\nbooks:\n  - name: A\n    next: Missing\n");
         var modelError = Run(Builder(), "validate", "--root", root);

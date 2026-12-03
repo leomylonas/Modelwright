@@ -17,9 +17,7 @@ public partial class DtoTemplate(Entity entity, string @namespace)
         return (property.Type.Value, property.Collection) switch
         {
             (Entity type, true) => $"{source}.Select({type.Name}Dto.From).ToList()",
-            (Entity type, false) => property.Required
-                ? $"{type.Name}Dto.From({source})"
-                : $"{source} is null ? null : {type.Name}Dto.From({source})",
+            (Entity type, false) => property.Required ? $"{type.Name}Dto.From({source})" : $"{source} is null ? null : {type.Name}Dto.From({source})",
             (_, true) => $"{source}.ToList()",
             _ => source,
         };

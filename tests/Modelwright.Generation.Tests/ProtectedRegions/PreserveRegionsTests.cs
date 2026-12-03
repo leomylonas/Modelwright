@@ -293,7 +293,7 @@ public sealed class PreserveRegionsTests : IDisposable
         new GenerationEngine(new(Manifest), defaultRoot: root) { LineEnding = GenerationLineEnding.Lf }.RegisterTransformation("models", (_, output) =>
         {
             if (render() is { } text)
-                output.Emit(Output, text, GenerationMode.PreserveRegions);
+                output.Emit(Output, text, OutputMode.PreserveRegions);
         });
 
     private static string Region(string id, string body, bool enabled = false, ProtectedRegionStyle style = ProtectedRegionStyle.Line) =>

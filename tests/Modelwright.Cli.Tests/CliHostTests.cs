@@ -41,9 +41,9 @@ public sealed class CliHostTests : IDisposable
     }
 
     [Theory]
-    [InlineData("requires a value: lf, crlf, or auto", "--line-ending")]
-    [InlineData("requires a value: lf, crlf, or auto", "--line-ending=")]
-    [InlineData("requires a value: lf, crlf, or auto", "--line-ending", "--dry-run")]
+    [InlineData("requires a value: auto, lf, or crlf", "--line-ending")]
+    [InlineData("requires a value: auto, lf, or crlf", "--line-ending=")]
+    [InlineData("requires a value: auto, lf, or crlf", "--line-ending", "--dry-run")]
     [InlineData("native", "--line-ending", "native")]
     [InlineData("LF", "--line-ending=LF")]
     [InlineData("more than once", "--line-ending", "lf", "--line-ending=crlf")]
@@ -67,7 +67,7 @@ public sealed class CliHostTests : IDisposable
         Assert.Equal(0, Run(host, "validate").Code);
         var result = Run(host, "validate", "--line-ending=lf");
         Assert.Equal(2, result.Code);
-        Assert.Contains("Option --line-ending applies only to generate, check and schema.", result.Err);
+        Assert.Contains("Option --line-ending applies only to schema, check and generate.", result.Err);
     }
 
     [Fact]
@@ -92,7 +92,7 @@ public sealed class CliHostTests : IDisposable
 
             Options:
               --root <path>          Repository root. Defaults to the configured root, then the working directory.
-              --line-ending <value>  auto, lf, or crlf. Overrides .modelwright.json for generate, check and schema.
+              --line-ending <value>  auto, lf, or crlf. Overrides .modelwright.json for schema, check and generate.
               -h, --help             Show this help.
 
             Exit codes: 0 success, 1 failure, 2 usage error.
@@ -129,7 +129,7 @@ public sealed class CliHostTests : IDisposable
         var result = Run(Builder().UseDefaultRoot(Repo()).Build(), "validate", "models");
 
         Assert.Equal(0, result.Code);
-        Assert.Contains("1 documents, 2 models", result.Out);
+        Assert.Contains("1 documents, 2 elements", result.Out);
     }
 
     [Fact]

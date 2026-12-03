@@ -93,7 +93,7 @@ public class RegistryTests
         );
         Assert.Empty(snapshot.Registry.GetCandidates(occurrences[5].Query));
         Assert.Same(occurrences[1], Assert.Single(snapshot.Registry.GetIncomingReferences(modelled)));
-        Assert.Equal(3, occurrences[3].ItemIndex);
+        Assert.Equal(3, occurrences[3].Item.Index);
         Assert.Null(occurrences[3].Target);
         Assert.Equal(
             [
@@ -156,8 +156,8 @@ public class RegistryTests
         Assert.Same(status, required.Value);
         Assert.False(missing.IsResolved);
         Assert.Empty(snapshot.GetChildren(map));
-        Assert.Equal("primary", Assert.Single(snapshot.Registry.GetIncomingReferences(status)).ItemKey);
-        Assert.Equal("secondary", Assert.Single(snapshot.Registry.References, occurrence => occurrence.Target is null).ItemKey);
+        Assert.Equal("primary", Assert.Single(snapshot.Registry.GetIncomingReferences(status)).Item.Key);
+        Assert.Equal("secondary", Assert.Single(snapshot.Registry.References, occurrence => occurrence.Target is null).Item.Key);
         Assert.Equal("MOD001", Assert.Single(snapshot.Diagnostics).Code);
     }
 

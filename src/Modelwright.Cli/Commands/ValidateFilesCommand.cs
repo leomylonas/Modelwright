@@ -16,6 +16,6 @@ internal static class ValidateFilesCommand
         if (result.UnownedPath is { } unowned)
             output.WriteLine($"  {unowned}: not owned by the manifest");
         output.WriteLine($"validate files{(file is null ? "" : $" {file}")}: {warnings} warnings, {errors} errors");
-        return errors == 0 ? CliHost.Success : CliHost.Failure;
+        return CliHost.ExitCode(errors);
     }
 }
