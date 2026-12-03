@@ -53,12 +53,11 @@ public static partial class ModelSchemaExporter
     {
         ArgumentNullException.ThrowIfNull(rootType);
         YamlModelContract.RequireDocumentRoot(rootType, nameof(rootType));
-        var nullability = new NullabilityInfoContext();
-        var collectionNullability = new CollectionNullability();
+        var nullability = new SchemaNullability();
         var options = new JsonSchemaExporterOptions
         {
             TreatNullObliviousAsNonNullable = true,
-            TransformSchemaNode = (context, node) => Transform(context, node, nullability, collectionNullability),
+            TransformSchemaNode = (context, node) => Transform(context, node, nullability),
         };
         var exported = YamlModelContract.Options.GetJsonSchemaAsNode(rootType, options);
         var document = new JsonObject { ["$schema"] = Dialect };
@@ -67,7 +66,7 @@ public static partial class ModelSchemaExporter
             MoveKeywords(schema, document);
         else if (!exported.GetValue<bool>())
             document["not"] = new JsonObject();
-        collectionNullability.ResolveReferences(document);
+        nullability.Resolve(document);
         return document.ToJsonString(WriterOptions) + "\n";
     }
 

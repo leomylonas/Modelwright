@@ -10,7 +10,7 @@ namespace Modelwright.Yaml;
 public static partial class ModelSchemaExporter
 {
     /// <summary>Adapts framework-generated schema nodes to the YAML contract and adds tooling annotations.</summary>
-    private static JsonNode Transform(JsonSchemaExporterContext context, JsonNode node, NullabilityInfoContext nullability, CollectionNullability collections)
+    private static JsonNode Transform(JsonSchemaExporterContext context, JsonNode node, SchemaNullability nullability)
     {
         var type = context.TypeInfo.Type;
         if (MemberShape.GetReferenceTarget(type) is not null)
@@ -50,7 +50,7 @@ public static partial class ModelSchemaExporter
         }
 
         if (context.PropertyInfo is { } property)
-            AnnotateMember(schema, property, context.TypeInfo, nullability, collections);
+            AnnotateMember(schema, property, context.TypeInfo, nullability);
         AddDescription(schema, type, context.PropertyInfo);
         return schema;
     }
