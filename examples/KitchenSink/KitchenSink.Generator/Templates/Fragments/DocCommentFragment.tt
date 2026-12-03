@@ -1,0 +1,9 @@
+<#@ template language="C#" #>
+<#@ import namespace="KitchenSink.Generator.Shared" #>
+<# if (Text is { } text) { #>
+/// <summary>
+<# foreach (var line in TemplateText.XmlSummaryLines(text)) { #>
+///<#= line.Length == 0 ? "" : " " #><#= line #>
+<# } #>
+/// </summary>
+<# } #>

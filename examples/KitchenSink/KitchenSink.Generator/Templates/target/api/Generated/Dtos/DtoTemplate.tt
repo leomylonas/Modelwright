@@ -1,0 +1,30 @@
+<#@ template language="C#" #>
+<#@ import namespace="KitchenSink.Generator.Shared" #>
+<#@ import namespace="Modelwright.Core" #>
+<# var properties = Entity.Properties; #>
+<#@ include file="../../../../Includes/FileHeader.t4" #>
+
+namespace <#= Namespace #>;
+
+/// <summary>Transfer object for <see cref="<#= Entity.Name #>"/>.</summary>
+<# if (properties.Count == 0) { #>
+public sealed record <#= Entity.Name #>Dto
+<# } else { #>
+public sealed record <#= Entity.Name #>Dto(
+<# for (var i = 0; i < properties.Count; i++) {
+    var property = properties[i];
+#>
+    <#= property.DtoPropertyType() #> <#= CaseConversion.ToPascalCase(property.Name) #><#= i < properties.Count - 1 ? "," : ")" #>
+<# } #>
+<# } #>
+{
+    /// <summary>Copies an entity into its transfer object.</summary>
+<# if (properties.Count == 0) { #>
+    public static <#= Entity.Name #>Dto From(<#= Entity.Name #> entity) => new();
+<# } else { #>
+    public static <#= Entity.Name #>Dto From(<#= Entity.Name #> entity) => new(
+<# for (var i = 0; i < properties.Count; i++) { #>
+        <#= DtoCopyExpression(properties[i]) #><#= i < properties.Count - 1 ? "," : ");" #>
+<# } #>
+<# } #>
+}

@@ -1,0 +1,3 @@
+# Formatter failures are errors (GEN017) and formatters are opt-in
+
+Formatting runs during planning, including `check` and `generate --dry-run`, on temporary candidates only. A formatter that fails, times out or changes a protected-region marker's identity, state, count or order is an error (`GEN017`) that blocks applying the plan, rather than a warning that would write unformatted or damaged output. Nothing is formatted unless the consumer registers a formatter, so generation needs no external tool by default. Because formatting changes hashes, `check` must use the same formatters and versions as `generate`.

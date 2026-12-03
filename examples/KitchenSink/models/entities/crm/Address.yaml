@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=../../../schemas/entity.schema.json
+name: Address
+key: address
+description: A postal address embedded in other entities.
+properties:
+  - name: street
+    type: string
+    required: true
+  - name: city
+    type: string
+    required: true
+  - name: postcode
+    type: string

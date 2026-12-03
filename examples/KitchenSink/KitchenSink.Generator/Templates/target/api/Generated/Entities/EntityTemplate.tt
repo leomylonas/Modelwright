@@ -1,0 +1,43 @@
+<#@ template language="C#" #>
+<#@ import namespace="KitchenSink.Generator.Shared" #>
+<#@ import namespace="Modelwright.Core" #>
+<#@ include file="../../../../Includes/FileHeader.t4" #>
+
+namespace <#= Namespace #>;
+
+<# Write(new DocCommentFragment(Entity.Description).TransformText()); #>
+public partial class <#= Entity.Name #>
+{
+<# foreach (var property in Entity.Properties) {
+    var type = property.EntityPropertyType();
+#>
+<# if (property.Description is { } text) { #>
+    /// <summary>
+<# foreach (var line in TemplateText.XmlSummaryLines(text)) { #>
+    ///<#= line.Length == 0 ? "" : " " #><#= line #>
+<# } #>
+    /// </summary>
+<# } #>
+<# if (type.Initializer is { } initializer) { #>
+    public <#= type.Syntax #> <#= CaseConversion.ToPascalCase(property.Name) #> { get; set; } = <#= initializer #>;
+<# } else { #>
+    public <#= type.Syntax #> <#= CaseConversion.ToPascalCase(property.Name) #> { get; set; }
+<# } #>
+
+<# } #>
+<# foreach (var relationship in Entity.Relationships) {
+    var target = relationship.Target.Value.Name;
+    var name = CaseConversion.ToPascalCase(relationship.Name);
+#>
+    /// <summary>Relationship to <#= target #><# if (relationship.Inverse is { } inverse) { #>, inverse of <#= inverse.Identifier #><# } #>.</summary>
+<# if (relationship.Many) { #>
+    public List<<#= target #>> <#= name #> { get; set; } = [];
+<# } else { #>
+    public <#= target #>? <#= name #> { get; set; }
+<# } #>
+
+<# } #>
+<# foreach (var index in Entity.Indexes) { #>
+    // Index <#= index.Name #> over (<#= IndexMemberNames(index) #>)<# if (index.Unique) { #>, unique<# } #>.
+<# } #>
+}

@@ -1,0 +1,74 @@
+<#@ template language="C#" #>
+<#@ import namespace="KitchenSink.Generator.Shared" #>
+<#@ import namespace="Modelwright.Generation" #>
+<# var name = Entity.Name; #>
+<# var initializers = RequiredInitializers; #>
+<# var validatedFields = ValidatedFields; #>
+<#@ include file="../../../../../Includes/TsHeader.t4" #>
+
+import type { <#= name #> } from <#= StringLiteral.TypeScript($"../types/{name}") #>;
+<# foreach (var enumeration in Enums) { #>
+import { <#= enumeration #>Values, type <#= enumeration #> } from <#= StringLiteral.TypeScript($"../types/{enumeration}") #>;
+<# } #>
+
+export interface <#= name #>FormProps {
+  value: <#= name #>;
+  onChange: (value: <#= name #>) => void;
+}
+
+export function empty<#= name #>(): <#= name #> {
+  return {<# if (initializers.Length > 0) { #> <#= initializers #> <# } #>} as <#= name #>;
+}
+<# if (validatedFields.Length > 0) { #>
+
+<#= Markers.Open("validate") #>
+export function validate<#= name #>(value: <#= name #>): string[] {
+  let errors: string[] = [];
+<# foreach (var property in validatedFields) { #>
+<# var message = ValidationMessage(property); #>
+<# if (property.InputKind() == FormInputKind.Number) { #>
+  if (Number.isNaN(value.<#= property.Name #>)) errors.push(<#= message #>);
+<# } else { #>
+  if (!value.<#= property.Name #>) errors.push(<#= message #>);
+<# } #>
+<# } #>
+  return errors;
+}
+<#= Markers.Close("validate") #>
+<# } #>
+
+export function <#= name #>Form({ value, onChange }: <#= name #>FormProps) {
+  return (
+    <form>
+<# foreach (var property in Fields) { #>
+<# var field = property.Name; #>
+<# var kind = property.InputKind(); #>
+      <label>
+        <#= property.Label() #>
+<# if (kind == FormInputKind.Checkbox) { #>
+        <input type="checkbox" checked={value.<#= field #><# if (!property.Required) { #> ?? false<# } #>} onChange={(event) => onChange({ ...value, <#= field #>: event.target.checked })} />
+<# } else if (kind == FormInputKind.Number) { #>
+        <input type="number" value={value.<#= field #><# if (!property.Required) { #> ?? ""<# } #>} onChange={(event) => onChange({ ...value, <#= field #>: Number(event.target.value) })} />
+<# } else if (kind == FormInputKind.Select) { #>
+<# var type = property.TsElementType(); #>
+        <select value={value.<#= field #><# if (!property.Required) { #> ?? ""<# } #>} onChange={(event) => onChange({ ...value, <#= field #>: <#= SelectValue(property, type) #> })}>
+<# if (!property.Required) { #>
+          <option value="" />
+<# } #>
+          {<#= type #>Values.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </select>
+<# } else { #>
+        <input type="text" value={value.<#= field #><# if (!property.Required) { #> ?? ""<# } #>} onChange={(event) => onChange({ ...value, <#= field #>: event.target.value })} />
+<# } #>
+      </label>
+<# } #>
+      <#= Markers.Open("extra-fields", style: ProtectedRegionStyle.Jsx) #>
+      {/* Add custom fields here. */}
+      <#= Markers.Close("extra-fields", ProtectedRegionStyle.Jsx) #>
+    </form>
+  );
+}

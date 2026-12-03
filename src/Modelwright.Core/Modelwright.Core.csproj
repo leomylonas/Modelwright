@@ -3,4 +3,10 @@
     <IsPackable>true</IsPackable>
     <Description>Model registration, workspace navigation, scoped references, diagnostics, and validation for Modelwright.</Description>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Modelwright.Yaml" />
+    <InternalsVisibleTo Include="Modelwright.Generation" />
+    <InternalsVisibleTo Include="Modelwright.Workspace.Tests" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+  </ItemGroup>
 </Project>

@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=../../../schemas/entity.schema.json
+name: OrderLine
+key: order-line
+description: One product line of an order.
+properties:
+  - name: sku
+    type: string
+    required: true
+  - name: quantity
+    type: int
+    required: true
+  - name: unitPrice
+    type: decimal
+    required: true

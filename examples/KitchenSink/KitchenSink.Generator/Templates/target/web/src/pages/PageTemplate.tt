@@ -1,0 +1,18 @@
+<#@ template language="C#" #>
+<#@ import namespace="Modelwright.Generation" #>
+<# var name = Entity.Name; #>
+<#@ include file="../../../../Includes/TsHeader.t4" #>
+
+import { useState } from "react";
+import { <#= name #>Form, empty<#= name #> } from <#= StringLiteral.TypeScript($"../generated/components/{name}Form") #>;
+import type { <#= name #> } from <#= StringLiteral.TypeScript($"../generated/types/{name}") #>;
+
+export function <#= name #>Page() {
+  const [value, setValue] = useState<<#= name #>>(empty<#= name #>());
+  return (
+    <main>
+      <h1><#= name #></h1>
+      <<#= name #>Form value={value} onChange={setValue} />
+    </main>
+  );
+}

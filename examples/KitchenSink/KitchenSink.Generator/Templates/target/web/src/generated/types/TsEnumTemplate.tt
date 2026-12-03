@@ -1,0 +1,7 @@
+<#@ template language="C#" #>
+<#@ include file="../../../../../Includes/TsHeader.t4" #>
+
+<# Write(new TsDocCommentFragment(Enumeration.Description).TransformText()); #>
+export const <#= Enumeration.Name #>Values = [<#= ValueLiterals #>] as const;
+
+export type <#= Enumeration.Name #> = (typeof <#= Enumeration.Name #>Values)[number];

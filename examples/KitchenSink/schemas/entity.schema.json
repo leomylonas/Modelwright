@@ -1,0 +1,133 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "key": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "A stable key, independent of the name, that keeps the entity's web files and their protected regions through a rename."
+    },
+    "properties": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The camelCase property name."
+          },
+          "type": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S",
+            "description": "The name of a built-in type, enumeration or entity."
+          },
+          "required": {
+            "type": "boolean",
+            "default": false
+          },
+          "collection": {
+            "type": "boolean",
+            "default": false
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "type"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The entity's properties."
+    },
+    "relationships": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The camelCase relationship name."
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "many": {
+            "type": "boolean",
+            "default": false
+          },
+          "inverse": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "pattern": "\\S",
+            "description": "The inverse relationship as Entity.relationship."
+          }
+        },
+        "required": [
+          "name",
+          "target"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Relationships to other entities."
+    },
+    "indexes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "properties": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "\\S"
+            },
+            "description": "Names of properties of this entity."
+          },
+          "unique": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "name",
+          "properties"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Indexes over this entity's properties."
+    },
+    "name": {
+      "type": "string",
+      "description": "The type name, in PascalCase."
+    },
+    "description": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Documentation for the generated type. Multi-line text becomes a multi-line doc comment."
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "additionalProperties": false,
+  "description": "A domain entity, generated as a partial C# class with a DTO."
+}

@@ -1,0 +1,20 @@
+<#@ template language="C#" #>
+<#@ import namespace="KitchenSink.Generator.Shared" #>
+<#@ include file="../../../../Includes/FileHeader.t4" #>
+
+namespace <#= Namespace #>;
+
+<# Write(new DocCommentFragment(Enumeration.Description).TransformText()); #>
+public enum <#= Enumeration.Name #>
+{
+<# foreach (var value in Enumeration.Values) { #>
+<# if (value.Description is { } text) { #>
+    /// <summary>
+<# foreach (var line in TemplateText.XmlSummaryLines(text)) { #>
+    ///<#= line.Length == 0 ? "" : " " #><#= line #>
+<# } #>
+    /// </summary>
+<# } #>
+    <#= value.Name #>,
+<# } #>
+}

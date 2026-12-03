@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../../../schemas/entity.schema.json
+name: Customer
+key: customer
+description: |
+  A person or company that places orders.
+  Customers are never deleted, only suspended.
+properties:
+  - name: name
+    type: string
+    required: true
+    description: The customer's display name.
+  - name: email
+    type: string
+    required: true
+  - name: status
+    type: CustomerStatus
+    required: true
+    description: |
+      Whether the customer may order.
+      Suspended customers keep their history.
+  - name: joinedOn
+    type: datetime
+  - name: billingAddress
+    type: Address
+  - name: tags
+    type: string
+    collection: true
+relationships:
+  - name: orders
+    target: Order
+    many: true
+    inverse: Order.customer
+  - name: referredBy
+    target: Customer
+    inverse: Customer.referrals
+  - name: referrals
+    target: Customer
+    many: true
+    inverse: Customer.referredBy
+indexes:
+  - name: byEmail
+    properties: [email]
+    unique: true
+  - name: byStatus
+    properties: [status, name]

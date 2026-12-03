@@ -1,0 +1,28 @@
+<#@ template language="C#" #>
+<#@ import namespace="KitchenSink.Generator.Shared" #>
+<#@ import namespace="Modelwright.Generation" #>
+<# var importedTypes = Entity.ImportedTypes(); #>
+<#@ include file="../../../../../Includes/TsHeader.t4" #>
+
+<# foreach (var type in importedTypes) { #>
+import type { <#= type #> } from <#= StringLiteral.TypeScript($"./{type}") #>;
+<# } #>
+<# if (importedTypes.Count > 0) { #>
+
+<# } #>
+<# Write(new TsDocCommentFragment(Entity.Description).TransformText()); #>
+export interface <#= Entity.Name #> {
+<# foreach (var property in Entity.Properties) { #>
+<# if (property.Description is { } text) { #>
+  /**
+<# foreach (var line in TemplateText.JsDocLines(text)) { #>
+   *<#= line.Length == 0 ? "" : " " #><#= line #>
+<# } #>
+   */
+<# } #>
+  <#= property.Name #><#= property.TsOptionalMarker() #>: <#= property.TsMemberType() #>;
+<# } #>
+<# foreach (var relationship in Entity.Relationships) { #>
+  <#= relationship.Name #>?: <#= relationship.TsMemberType() #>;
+<# } #>
+}

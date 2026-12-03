@@ -5,6 +5,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Modelwright.Workspace.Tests" />
     <ProjectReference Include="../Modelwright.Core/Modelwright.Core.csproj" />
+    <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 </Project>

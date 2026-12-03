@@ -1,6 +1,9 @@
 name: CI
 
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_call:
 
 permissions:
   contents: read
@@ -18,6 +21,23 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      # The kitchen-sink example's opt-in formatters and TypeScript checks need these; the tests skip, naming them, when absent.
+      - run: npm ci
+        working-directory: examples/KitchenSink/target/web
+      - run: dotnet tool restore
+        working-directory: examples/KitchenSink
+      - run: dotnet tool run csharpier -- --version
+        working-directory: examples/KitchenSink
       - run: dotnet restore
       - run: dotnet build --no-restore --configuration Release -warnaserror
       - run: dotnet test --no-build --configuration Release
+      # Packaging is platform-independent, so one runner confirms all four packages pack; the release workflow publishes them.
+      - name: Pack all four packages
+        if: runner.os == 'Linux'
+        run: |
+          for project in src/*/*.csproj; do
+            dotnet pack "$project" --no-build --configuration Release --output "$RUNNER_TEMP/packages"
+          done

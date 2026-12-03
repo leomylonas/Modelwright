@@ -11,3 +11,6 @@ artifacts/
 .idea/
 *.user
 *.suo
+
+# Node tooling of the kitchen-sink example (restore with `npm ci` in examples/KitchenSink/target/web)
+node_modules/

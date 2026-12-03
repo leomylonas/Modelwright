@@ -1,0 +1,91 @@
+name: Release
+
+# Push a tag such as v0.1.0 (or v0.1.0-rc.1). Nothing is packed or published unless the full CI test matrix passes first.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  package:
+    needs: test
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Check package ID availability on nuget.org
+        run: |
+          if ! scripts/check-package-ids.sh; then
+            echo "::warning::One or more package IDs are claimed or could not be checked on nuget.org. Continuing with GitHub distribution."
+          fi
+      - name: Pack all four packages with the tag's version
+        run: |
+          for project in src/*/*.csproj; do
+            dotnet pack "$project" --configuration Release --output artifacts -p:Version="${{ steps.version.outputs.version }}"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: artifacts/*
+          if-no-files-found: error
+
+  # Restores the kitchen-sink example from a local feed made of exactly the files that will be released.
+  consume:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: ${{ runner.temp }}/feed
+      - run: dotnet test tests/KitchenSink.Tests --configuration Release --filter "FullyQualifiedName~PackageConsumptionTests"
+        env:
+          MODELWRIGHT_PACKAGE_FEED: ${{ runner.temp }}/feed
+
+  publish:
+    needs: [package, consume]
+    runs-on: ubuntu-latest
+    # Only this job can write: packages to GitHub Packages with the workflow token, contents for the release.
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: artifacts
+      # GitHub Packages does not accept .snupkg symbol packages; they are attached to the release only.
+      - name: Publish to GitHub Packages
+        run: dotnet nuget push "artifacts/*.nupkg" --source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" --api-key "$GITHUB_TOKEN" --skip-duplicate
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Create the public release with the packages attached
+        run: |
+          flags=()
+          case "$GITHUB_REF_NAME" in *-*) flags+=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" artifacts/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes --verify-tag "${flags[@]}"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

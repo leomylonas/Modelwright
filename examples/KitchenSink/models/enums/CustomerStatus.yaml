@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=../../schemas/enumeration.schema.json
+name: CustomerStatus
+description: Whether a customer may place orders.
+values:
+  - name: Prospect
+    description: Registered but has not ordered yet.
+  - name: Active
+  - name: Suspended
