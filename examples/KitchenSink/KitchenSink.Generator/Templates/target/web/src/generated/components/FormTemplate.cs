@@ -15,9 +15,18 @@ public partial class FormTemplate(Entity entity)
     /// <summary>The properties the form edits.</summary>
     private IReadOnlyList<Property> Fields { get; } = entity.Properties.Where(property => property.IsField()).ToList();
 
-    private Property[] RequiredFields => Fields.Where(property => property.Required).ToArray();
+    private string RequiredInitializers =>
+        string.Join(", ", Fields.Where(property => property.Required).Select(property => $"{property.Name}: {property.EmptyValue()}"));
 
-    private static Property[] GetValidatedFields(Property[] requiredFields) => requiredFields.Where(property => property.InputKind() != "checkbox").ToArray();
+    private Property[] ValidatedFields => Fields.Where(property => property.Required && property.InputKind() != "checkbox").ToArray();
+
+    private static string ValidationMessage(Property property) => StringLiteral.TypeScript($"{property.Label()} is required");
+
+    private static string SelectValue(Property property, string type)
+    {
+        var value = $"event.target.value as {type}";
+        return property.Required ? value : $"event.target.value === \"\" ? undefined : ({value})";
+    }
 
     /// <summary>The enumerations the fields select from, in name order.</summary>
     private IEnumerable<string> Enums =>

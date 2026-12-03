@@ -28,7 +28,7 @@ builder.AddTransformation("csharp", (workspace, output) =>
 });
 ```
 
-`Emit(path, text | Func<string>, mode, template, stableId)`. Paths are root-relative and distinct (`GEN007` on duplicates; case-only differences conflict). Keep rendering pure and deterministic: sort inputs, use LF, no timestamps, randomness or environment reads. Share naming, type mapping and queries in C# helpers or DI services, and compose templates from fragments with native `Write`, `WriteLine`, `PushIndent`, `PopIndent`. T4 is the documented renderer (setup is in `modelwright-setup`); anything returning a string works. Edit the `.tt`, never its preprocessed output.
+`Emit(path, text | Func<string>, mode, template, stableId)`. Paths are root-relative and distinct (`GEN007` on duplicates; case-only differences conflict). Keep rendering pure and deterministic: sort inputs, use LF, no timestamps, randomness or environment reads. Share naming, type mapping and queries in C# helpers or DI services. Compose fragments with native `Write` and keep output indentation literal in the `.tt` files. T4 is the documented renderer (setup is in `modelwright-setup`); anything returning a string works. Edit the `.tt`, never its preprocessed output.
 
 ## Modes
 

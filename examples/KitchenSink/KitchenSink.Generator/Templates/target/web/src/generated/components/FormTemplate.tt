@@ -2,8 +2,8 @@
 <#@ import namespace="KitchenSink.Generator.Shared" #>
 <#@ import namespace="Modelwright.Generation" #>
 <# var name = Entity.Name; #>
-<# var requiredFields = RequiredFields; #>
-<# var validatedFields = GetValidatedFields(requiredFields); #>
+<# var initializers = RequiredInitializers; #>
+<# var validatedFields = ValidatedFields; #>
 <# Write(new TsHeaderFragment("FormTemplate.tt", "Edit only inside protected regions; everything else is overwritten.").TransformText()); #>
 
 import type { <#= name #> } from <#= StringLiteral.TypeScript($"../types/{name}") #>;
@@ -17,12 +17,7 @@ export interface <#= name #>FormProps {
 }
 
 export function empty<#= name #>(): <#= name #> {
-  return {<#
-    for (var i = 0; i < requiredFields.Length; i++) {
-        var property = requiredFields[i];
-        if (i > 0) { #>,<# } #> <#= property.Name #>: <#= property.EmptyValue() #><#
-    }
-    if (requiredFields.Length > 0) { #> <# } #>} as <#= name #>;
+  return {<# if (initializers.Length > 0) { #> <#= initializers #> <# } #>} as <#= name #>;
 }
 <# if (validatedFields.Length > 0) { #>
 
@@ -30,7 +25,7 @@ export function empty<#= name #>(): <#= name #> {
 export function validate<#= name #>(value: <#= name #>): string[] {
   let errors: string[] = [];
 <# foreach (var property in validatedFields) { #>
-<# var message = StringLiteral.TypeScript($"{property.Label()} is required"); #>
+<# var message = ValidationMessage(property); #>
 <# if (property.InputKind() == "number") { #>
   if (Number.isNaN(value.<#= property.Name #>)) errors.push(<#= message #>);
 <# } else { #>
@@ -46,17 +41,18 @@ export function <#= name #>Form({ value, onChange }: <#= name #>FormProps) {
   return (
     <form>
 <# foreach (var property in Fields) { #>
-<# var field = property.Name; var required = property.Required; var kind = property.InputKind(); #>
+<# var field = property.Name; #>
+<# var kind = property.InputKind(); #>
       <label>
         <#= property.Label() #>
 <# if (kind == "checkbox") { #>
-        <input type="checkbox" checked={value.<#= field #><#= required ? "" : " ?? false" #>} onChange={(event) => onChange({ ...value, <#= field #>: event.target.checked })} />
+        <input type="checkbox" checked={value.<#= field #><# if (!property.Required) { #> ?? false<# } #>} onChange={(event) => onChange({ ...value, <#= field #>: event.target.checked })} />
 <# } else if (kind == "number") { #>
-        <input type="number" value={value.<#= field #><#= required ? "" : " ?? \"\"" #>} onChange={(event) => onChange({ ...value, <#= field #>: Number(event.target.value) })} />
+        <input type="number" value={value.<#= field #><# if (!property.Required) { #> ?? ""<# } #>} onChange={(event) => onChange({ ...value, <#= field #>: Number(event.target.value) })} />
 <# } else if (kind == "select") { #>
 <# var type = property.TsElementType(); #>
-        <select value={value.<#= field #><#= required ? "" : " ?? \"\"" #>} onChange={(event) => onChange({ ...value, <#= field #>: <# if (!required) { #>event.target.value === "" ? undefined : (<# } #>event.target.value as <#= type #><# if (!required) { #>)<# } #> })}>
-<# if (!required) { #>
+        <select value={value.<#= field #><# if (!property.Required) { #> ?? ""<# } #>} onChange={(event) => onChange({ ...value, <#= field #>: <#= SelectValue(property, type) #> })}>
+<# if (!property.Required) { #>
           <option value="" />
 <# } #>
           {<#= type #>Values.map((option) => (
@@ -66,7 +62,7 @@ export function <#= name #>Form({ value, onChange }: <#= name #>FormProps) {
           ))}
         </select>
 <# } else { #>
-        <input type="text" value={value.<#= field #><#= required ? "" : " ?? \"\"" #>} onChange={(event) => onChange({ ...value, <#= field #>: event.target.value })} />
+        <input type="text" value={value.<#= field #><# if (!property.Required) { #> ?? ""<# } #>} onChange={(event) => onChange({ ...value, <#= field #>: event.target.value })} />
 <# } #>
       </label>
 <# } #>

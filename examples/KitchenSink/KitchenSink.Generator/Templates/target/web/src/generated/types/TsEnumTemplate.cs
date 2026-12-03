@@ -1,4 +1,5 @@
 using KitchenSink.Generator.Metamodel;
+using Modelwright.Generation;
 
 namespace KitchenSink.Generator.Templates;
 
@@ -6,4 +7,6 @@ namespace KitchenSink.Generator.Templates;
 public partial class TsEnumTemplate(Enumeration enumeration)
 {
     private Enumeration Enumeration { get; } = enumeration;
+
+    private string ValueLiterals => string.Join(", ", Enumeration.Values.Select(value => StringLiteral.TypeScript(value.Name)));
 }

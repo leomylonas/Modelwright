@@ -1,4 +1,5 @@
 <#@ template language="C#" #>
+<#@ import namespace="KitchenSink.Generator.Shared" #>
 <# Write(new FileHeaderFragment("EnumTemplate.tt").TransformText()); #>
 
 namespace <#= Namespace #>;
@@ -7,7 +8,13 @@ namespace <#= Namespace #>;
 public enum <#= Enumeration.Name #>
 {
 <# foreach (var value in Enumeration.Values) { #>
-<# Write(new DocCommentFragment(value.Description, "    ").TransformText()); #>
+<# if (value.Description is { } text) { #>
+    /// <summary>
+<# foreach (var line in TemplateText.XmlSummaryLines(text)) { #>
+    ///<#= line.Length == 0 ? "" : " " #><#= line #>
+<# } #>
+    /// </summary>
+<# } #>
     <#= value.Name #>,
 <# } #>
 }

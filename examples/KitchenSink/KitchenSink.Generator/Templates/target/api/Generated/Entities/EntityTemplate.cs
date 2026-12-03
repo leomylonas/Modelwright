@@ -10,6 +10,6 @@ public partial class EntityTemplate(Entity entity, string @namespace)
 
     private string Namespace { get; } = @namespace;
 
-    private static IEnumerable<string> IndexMemberNames(EntityIndex index) =>
-        index.Properties.Select(property => CaseConversion.ToPascalCase(property.Value.Name));
+    private static string IndexMemberNames(EntityIndex index) =>
+        string.Join(", ", index.Properties.Select(property => CaseConversion.ToPascalCase(property.Value.Name)));
 }

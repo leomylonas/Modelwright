@@ -8,26 +8,24 @@ namespace <#= Namespace #>;
 <# Write(new DocCommentFragment(Entity.Description).TransformText()); #>
 public partial class <#= Entity.Name #>
 {
-<# foreach (var property in Entity.Properties) { #>
-<#
-    var type = property.EntityElementType();
-    var name = CaseConversion.ToPascalCase(property.Name);
+<# foreach (var property in Entity.Properties) {
+    var type = property.EntityPropertyType();
 #>
-<# Write(new DocCommentFragment(property.Description, "    ").TransformText()); #>
-<# if (property.Collection) { #>
-    public List<<#= type.Syntax #>> <#= name #> { get; set; } = [];
-<# } else if (!property.Required) { #>
-    public <#= type.Syntax #>? <#= name #> { get; set; }
-<# } else if (type.RequiredInitializer is { } initializer) { #>
-    public <#= type.Syntax #> <#= name #> { get; set; } = <#= initializer #>;
+<# if (property.Description is { } text) { #>
+    /// <summary>
+<# foreach (var line in TemplateText.XmlSummaryLines(text)) { #>
+    ///<#= line.Length == 0 ? "" : " " #><#= line #>
+<# } #>
+    /// </summary>
+<# } #>
+<# if (type.Initializer is { } initializer) { #>
+    public <#= type.Syntax #> <#= CaseConversion.ToPascalCase(property.Name) #> { get; set; } = <#= initializer #>;
 <# } else { #>
-    public <#= type.Syntax #> <#= name #> { get; set; }
+    public <#= type.Syntax #> <#= CaseConversion.ToPascalCase(property.Name) #> { get; set; }
 <# } #>
 
 <# } #>
-<#
-foreach (var relationship in Entity.Relationships)
-{
+<# foreach (var relationship in Entity.Relationships) {
     var target = relationship.Target.Value.Name;
     var name = CaseConversion.ToPascalCase(relationship.Name);
 #>
@@ -40,6 +38,6 @@ foreach (var relationship in Entity.Relationships)
 
 <# } #>
 <# foreach (var index in Entity.Indexes) { #>
-    // Index <#= index.Name #> over (<#= string.Join(", ", IndexMemberNames(index)) #>)<# if (index.Unique) { #>, unique<# } #>.
+    // Index <#= index.Name #> over (<#= IndexMemberNames(index) #>)<# if (index.Unique) { #>, unique<# } #>.
 <# } #>
 }

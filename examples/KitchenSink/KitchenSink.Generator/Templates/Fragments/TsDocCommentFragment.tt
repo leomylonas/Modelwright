@@ -1,8 +1,9 @@
 <#@ template language="C#" #>
+<#@ import namespace="KitchenSink.Generator.Shared" #>
 <# if (Text is { } text) { #>
-<#= Indent #>/**
-<# foreach (var line in CommentLines(text)) { #>
-<#= Indent #> *<#= line.Length == 0 ? "" : " " #><#= line #>
+/**
+<# foreach (var line in TemplateText.JsDocLines(text)) { #>
+ *<#= line.Length == 0 ? "" : " " #><#= line #>
 <# } #>
-<#= Indent #> */
+ */
 <# } #>

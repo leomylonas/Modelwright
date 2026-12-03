@@ -15,6 +15,14 @@ public static class KitchenSinkTypeScriptTypes
             var other => other.Name,
         };
 
+    internal static string TsOptionalMarker(this Property property) => property.Required && !property.Collection ? "" : "?";
+
+    internal static string TsMemberType(this Property property) => WithCardinality(property.TsElementType(), property.Collection);
+
+    internal static string TsMemberType(this Relationship relationship) => WithCardinality(relationship.Target.Value.Name, relationship.Many);
+
+    private static string WithCardinality(string elementType, bool many) => many ? elementType + "[]" : elementType;
+
     private static string PrimitiveSyntax(PrimitiveType primitive) =>
         // The web client uses JSON date and date/time strings, not JavaScript Date objects.
         primitive.Name

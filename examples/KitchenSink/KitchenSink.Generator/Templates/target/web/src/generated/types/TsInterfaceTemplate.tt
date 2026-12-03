@@ -13,10 +13,16 @@ import type { <#= type #> } from <#= StringLiteral.TypeScript($"./{type}") #>;
 <# Write(new TsDocCommentFragment(Entity.Description).TransformText()); #>
 export interface <#= Entity.Name #> {
 <# foreach (var property in Entity.Properties) { #>
-<# Write(new TsDocCommentFragment(property.Description, "  ").TransformText()); #>
-  <#= property.Name #><#= property.Required && !property.Collection ? "" : "?" #>: <#= property.TsElementType() #><#= property.Collection ? "[]" : "" #>;
+<# if (property.Description is { } text) { #>
+  /**
+<# foreach (var line in TemplateText.JsDocLines(text)) { #>
+   *<#= line.Length == 0 ? "" : " " #><#= line #>
+<# } #>
+   */
+<# } #>
+  <#= property.Name #><#= property.TsOptionalMarker() #>: <#= property.TsMemberType() #>;
 <# } #>
 <# foreach (var relationship in Entity.Relationships) { #>
-  <#= relationship.Name #>?: <#= relationship.Target.Value.Name #><#= relationship.Many ? "[]" : "" #>;
+  <#= relationship.Name #>?: <#= relationship.TsMemberType() #>;
 <# } #>
 }

@@ -1,18 +1,9 @@
 <#@ template language="C#" #>
-<#
-if (Text is { } text)
-{
-#>
-<#= Indent #>/// <summary>
-<#
-    foreach (var line in SummaryLines(text))
-    {
-#>
-<#= Indent #>///<#= line.Length == 0 ? "" : " " #><#= line #>
-<#
-    }
-#>
-<#= Indent #>/// </summary>
-<#
-}
-#>
+<#@ import namespace="KitchenSink.Generator.Shared" #>
+<# if (Text is { } text) { #>
+/// <summary>
+<# foreach (var line in TemplateText.XmlSummaryLines(text)) { #>
+///<#= line.Length == 0 ? "" : " " #><#= line #>
+<# } #>
+/// </summary>
+<# } #>

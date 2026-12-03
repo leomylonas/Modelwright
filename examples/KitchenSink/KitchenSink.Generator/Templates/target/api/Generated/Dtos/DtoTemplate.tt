@@ -11,18 +11,10 @@ namespace <#= Namespace #>;
 public sealed record <#= Entity.Name #>Dto
 <# } else { #>
 public sealed record <#= Entity.Name #>Dto(
-<# for (var i = 0; i < properties.Count; i++) { #>
-<#
+<# for (var i = 0; i < properties.Count; i++) {
     var property = properties[i];
-    var name = CaseConversion.ToPascalCase(property.Name);
-    var element = property.DtoElementType();
-    var end = i < properties.Count - 1 ? "," : ")";
 #>
-<# if (property.Collection) { #>
-    IReadOnlyList<<#= element #>> <#= name #><#= end #>
-<# } else { #>
-    <#= element #><#= property.Required ? "" : "?" #> <#= name #><#= end #>
-<# } #>
+    <#= property.DtoPropertyType() #> <#= CaseConversion.ToPascalCase(property.Name) #><#= i < properties.Count - 1 ? "," : ")" #>
 <# } #>
 <# } #>
 {
@@ -32,21 +24,7 @@ public sealed record <#= Entity.Name #>Dto(
 <# } else { #>
     public static <#= Entity.Name #>Dto From(<#= Entity.Name #> entity) => new(
 <# for (var i = 0; i < properties.Count; i++) { #>
-<#
-    var property = properties[i];
-    var name = CaseConversion.ToPascalCase(property.Name);
-    var copy = DtoCopy(property);
-    var end = i < properties.Count - 1 ? "," : ");";
-#>
-<# if (copy.Kind == DtoCopyKind.EntityList) { #>
-        entity.<#= name #>.Select(<#= copy.Type #>Dto.From).ToList()<#= end #>
-<# } else if (copy.Kind == DtoCopyKind.Entity) { #>
-        <# if (!property.Required) { #>entity.<#= name #> is null ? null : <# } #><#= copy.Type #>Dto.From(entity.<#= name #>)<#= end #>
-<# } else if (copy.Kind == DtoCopyKind.List) { #>
-        entity.<#= name #>.ToList()<#= end #>
-<# } else { #>
-        entity.<#= name #><#= end #>
-<# } #>
+        <#= DtoCopyExpression(properties[i]) #><#= i < properties.Count - 1 ? "," : ");" #>
 <# } #>
 <# } #>
 }

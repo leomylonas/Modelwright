@@ -110,17 +110,39 @@ public sealed class CliTests
     }
 
     [Fact]
-    public void Multi_line_and_indented_fragments_render_with_native_indentation()
+    public void Comments_preserve_multiline_layout_and_blank_lines_in_csharp_and_typescript()
     {
         using var copy = new ExampleCopy();
-        File.Delete(copy.Path_("target/api/Generated/Entities/Customer.g.cs"));
-        File.Delete(copy.Path_("target/api/Generated/Enums/OrderStatus.g.cs"));
-        copy.Run("generate");
+        const string customerModel = "models/entities/crm/Customer.yaml";
+        copy.Write(
+            customerModel,
+            copy.Read(customerModel).Replace("Whether the customer may order.", "Whether the customer may order.\n", StringComparison.Ordinal)
+        );
+        const string enumModel = "models/enums/OrderStatus.yaml";
+        copy.Write(
+            enumModel,
+            copy.Read(enumModel)
+                .Replace(
+                    "  - name: Draft",
+                    """
+                      - name: Draft
+                        description: |
+                          Not yet placed.
+
+                          Can still be edited.
+                    """,
+                    StringComparison.Ordinal
+                )
+        );
+
+        var generate = copy.Run("generate");
+        Assert.Equal((0, ""), (generate.Code, generate.Err));
 
         var customer = copy.Read("target/api/Generated/Entities/Customer.g.cs");
         var status = copy.Read("target/api/Generated/Enums/OrderStatus.g.cs");
+        var customerType = copy.Read("target/web/src/generated/types/Customer.ts");
 
-        Assert.DoesNotContain('\r', customer + status);
+        Assert.DoesNotContain('\r', customer + status + customerType);
         Assert.Contains(
             """
             /// <summary>
@@ -136,6 +158,7 @@ public sealed class CliTests
             """
                 /// <summary>
                 /// Whether the customer may order.
+                ///
                 /// Suspended customers keep their history.
                 /// </summary>
                 public CustomerStatus Status { get; set; }
@@ -146,12 +169,34 @@ public sealed class CliTests
             """
             public enum OrderStatus
             {
+                /// <summary>
+                /// Not yet placed.
+                ///
+                /// Can still be edited.
+                /// </summary>
                 Draft,
                 Placed,
             """,
             status
         );
         Assert.EndsWith("}\n", status);
+        Assert.Contains(
+            """
+            export interface Customer {
+              /**
+               * The customer's display name.
+               */
+              name: string;
+              email: string;
+              /**
+               * Whether the customer may order.
+               *
+               * Suspended customers keep their history.
+               */
+              status: CustomerStatus;
+            """,
+            customerType
+        );
     }
 
     [Fact]
