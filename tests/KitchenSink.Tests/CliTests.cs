@@ -278,4 +278,28 @@ public sealed class CliTests
 
         Assert.True(build.ExitCode == 0, build.Output);
     }
+
+    [Fact]
+    public void Entity_without_properties_generates_a_usable_dto()
+    {
+        using var copy = new ExampleCopy();
+        copy.Write("models/entities/EmptyEntity.yaml", "name: EmptyEntity\nproperties: []\n");
+        copy.Write(
+            "target/api/EmptyEntityConsumer.cs",
+            """
+            namespace KitchenSink.App;
+
+            internal static class EmptyEntityConsumer
+            {
+                public static EmptyEntityDto Create() => EmptyEntityDto.From(new EmptyEntity());
+            }
+            """
+        );
+
+        var generate = copy.Run("generate");
+        Assert.True(generate.Code == 0, generate.Out + generate.Err);
+
+        var build = Dotnet.Run(copy.Path_("target/api"), "build", "--nologo", "-v", "q");
+        Assert.True(build.ExitCode == 0, build.Output);
+    }
 }

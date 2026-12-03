@@ -1,17 +1,18 @@
 <#@ template language="C#" #>
 <#@ import namespace="Modelwright.Generation" #>
+<# var name = Entity.Name; #>
 <# Write(new TsHeaderFragment("PageTemplate.tt", "Written once; edit freely, it is never overwritten.").TransformText()); #>
 
 import { useState } from "react";
-<# WriteLine($"import {{ {Entity.Name}Form, empty{Entity.Name} }} from {StringLiteral.TypeScript($"../generated/components/{Entity.Name}Form")};"); #>
-<# WriteLine($"import type {{ {Entity.Name} }} from {StringLiteral.TypeScript($"../generated/types/{Entity.Name}")};"); #>
+import { <#= name #>Form, empty<#= name #> } from <#= StringLiteral.TypeScript($"../generated/components/{name}Form") #>;
+import type { <#= name #> } from <#= StringLiteral.TypeScript($"../generated/types/{name}") #>;
 
-export function <#= Entity.Name #>Page() {
-  const [value, setValue] = useState<<#= Entity.Name #>>(empty<#= Entity.Name #>());
+export function <#= name #>Page() {
+  const [value, setValue] = useState<<#= name #>>(empty<#= name #>());
   return (
     <main>
-      <h1><#= Entity.Name #></h1>
-      <<#= Entity.Name #>Form value={value} onChange={setValue} />
+      <h1><#= name #></h1>
+      <<#= name #>Form value={value} onChange={setValue} />
     </main>
   );
 }

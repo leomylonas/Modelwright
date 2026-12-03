@@ -2,46 +2,78 @@
 <#@ import namespace="System.Linq" #>
 <#@ import namespace="KitchenSink.Generator.Shared" #>
 <#@ import namespace="Modelwright.Generation" #>
+<# var name = Entity.Name; #>
+<# var requiredFields = Fields.Where(property => property.Required).ToArray(); #>
+<# var validatedFields = requiredFields.Where(property => property.InputKind() != "checkbox").ToArray(); #>
 <# Write(new TsHeaderFragment("FormTemplate.tt", "Edit only inside protected regions; everything else is overwritten.").TransformText()); #>
 
-<# WriteLine($"import type {{ {Entity.Name} }} from {StringLiteral.TypeScript($"../types/{Entity.Name}")};"); #>
+import type { <#= name #> } from <#= StringLiteral.TypeScript($"../types/{name}") #>;
 <# foreach (var enumeration in Enums) { #>
-<# WriteLine($"import {{ {enumeration}Values, type {enumeration} }} from {StringLiteral.TypeScript($"../types/{enumeration}")};"); #>
+import { <#= enumeration #>Values, type <#= enumeration #> } from <#= StringLiteral.TypeScript($"../types/{enumeration}") #>;
 <# } #>
 
-export interface <#= Entity.Name #>FormProps {
-  value: <#= Entity.Name #>;
-  onChange: (value: <#= Entity.Name #>) => void;
+export interface <#= name #>FormProps {
+  value: <#= name #>;
+  onChange: (value: <#= name #>) => void;
 }
 
-export function empty<#= Entity.Name #>(): <#= Entity.Name #> {
-  return <#= Empty #> as <#= Entity.Name #>;
+export function empty<#= name #>(): <#= name #> {
+  return {<#
+    for (var i = 0; i < requiredFields.Length; i++) {
+        var property = requiredFields[i];
+        if (i > 0) { #>,<# } #> <#= property.Name #>: <#= property.EmptyValue() #><#
+    }
+    if (requiredFields.Length > 0) { #> <# } #>} as <#= name #>;
 }
-<# if (Validated.Count > 0) { #>
+<# if (validatedFields.Length > 0) { #>
 
-<# WriteLine(Markers.Open("validate")); #>
-export function validate<#= Entity.Name #>(value: <#= Entity.Name #>): string[] {
+<#= Markers.Open("validate") #>
+export function validate<#= name #>(value: <#= name #>): string[] {
   let errors: string[] = [];
-<# foreach (var property in Validated) { #>
-<# WriteLine($"  if ({property.MissingCheck()}) errors.push({StringLiteral.TypeScript($"{property.Label()} is required")});"); #>
+<# foreach (var property in validatedFields) { #>
+<# var message = StringLiteral.TypeScript($"{property.Label()} is required"); #>
+<# if (property.InputKind() == "number") { #>
+  if (Number.isNaN(value.<#= property.Name #>)) errors.push(<#= message #>);
+<# } else { #>
+  if (!value.<#= property.Name #>) errors.push(<#= message #>);
+<# } #>
 <# } #>
   return errors;
 }
-<# WriteLine(Markers.Close("validate")); #>
+<#= Markers.Close("validate") #>
 <# } #>
 
-export function <#= Entity.Name #>Form({ value, onChange }: <#= Entity.Name #>FormProps) {
+export function <#= name #>Form({ value, onChange }: <#= name #>FormProps) {
   return (
     <form>
-<# PushIndent("      "); #>
 <# foreach (var property in Fields) { #>
-<# Include(new FieldFragment(property).TransformText()); #>
+<# var field = property.Name; var required = property.Required; var kind = property.InputKind(); #>
+      <label>
+        <#= property.Label() #>
+<# if (kind == "checkbox") { #>
+        <input type="checkbox" checked={value.<#= field #><#= required ? "" : " ?? false" #>} onChange={(event) => onChange({ ...value, <#= field #>: event.target.checked })} />
+<# } else if (kind == "number") { #>
+        <input type="number" value={value.<#= field #><#= required ? "" : " ?? \"\"" #>} onChange={(event) => onChange({ ...value, <#= field #>: Number(event.target.value) })} />
+<# } else if (kind == "select") { #>
+<# var type = property.TsElementType(); #>
+        <select value={value.<#= field #><#= required ? "" : " ?? \"\"" #>} onChange={(event) => onChange({ ...value, <#= field #>: <# if (!required) { #>event.target.value === "" ? undefined : (<# } #>event.target.value as <#= type #><# if (!required) { #>)<# } #> })}>
+<# if (!required) { #>
+          <option value="" />
 <# } #>
-<# WriteLine(Markers.Open("extra-fields", style: ProtectedRegionStyle.Jsx)); #>
-<# WriteLine("{/* Add custom fields here. */}"); #>
-<# WriteLine(Markers.Close("extra-fields", ProtectedRegionStyle.Jsx)); #>
-<# PopIndent(); #>
+          {<#= type #>Values.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </select>
+<# } else { #>
+        <input type="text" value={value.<#= field #><#= required ? "" : " ?? \"\"" #>} onChange={(event) => onChange({ ...value, <#= field #>: event.target.value })} />
+<# } #>
+      </label>
+<# } #>
+      <#= Markers.Open("extra-fields", style: ProtectedRegionStyle.Jsx) #>
+      {/* Add custom fields here. */}
+      <#= Markers.Close("extra-fields", ProtectedRegionStyle.Jsx) #>
     </form>
   );
 }
-<#@ include file="../../../../../Fragments/Include.ttinclude" #>

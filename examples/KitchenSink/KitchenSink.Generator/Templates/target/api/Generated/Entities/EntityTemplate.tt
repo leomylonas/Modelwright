@@ -1,5 +1,6 @@
 <#@ template language="C#" #>
 <#@ import namespace="System.Linq" #>
+<#@ import namespace="KitchenSink.Generator.Shared" #>
 <#@ import namespace="Modelwright.Core" #>
 <# Write(new FileHeaderFragment("EntityTemplate.tt").TransformText()); #>
 
@@ -8,19 +9,40 @@ namespace <#= Namespace #>;
 <# Write(new DocCommentFragment(Entity.Description).TransformText()); #>
 public partial class <#= Entity.Name #>
 {
-<# PushIndent("    "); #>
-<# foreach (var property in Entity.Properties) { #>
-<# Include(new PropertyFragment(property).TransformText()); #>
-<# Write("\n"); #>
+<#
+foreach (var property in Entity.Properties)
+{
+    var type = property.ElementType();
+    var name = CaseConversion.ToPascalCase(property.Name);
+    Write(new DocCommentFragment(property.Description, "    ").TransformText());
+    if (property.Collection)
+    {
+#>
+    public List<<#= type #>> <#= name #> { get; set; } = [];
+<# } else if (!property.Required) { #>
+    public <#= type #>? <#= name #> { get; set; }
+<# } else if (property.IsValueType()) { #>
+    public <#= type #> <#= name #> { get; set; }
+<# } else { #>
+    public <#= type #> <#= name #> { get; set; } = <#= type == "string" ? "string.Empty" : "null!" #>;
 <# } #>
-<# foreach (var relationship in Entity.Relationships) { #>
-<# WriteLine($"/// <summary>Relationship to {relationship.Target.Value.Name}{(relationship.Inverse is null ? "" : ", inverse of " + relationship.Inverse.Identifier)}.</summary>"); #>
-<# WriteLine($"public {(relationship.Many ? $"List<{relationship.Target.Value.Name}>" : relationship.Target.Value.Name + "?")} {CaseConversion.ToPascalCase(relationship.Name)} {{ get; set; }}{(relationship.Many ? " = [];" : "")}"); #>
-<# Write("\n"); #>
+
+<# } #>
+<#
+foreach (var relationship in Entity.Relationships)
+{
+    var target = relationship.Target.Value.Name;
+    var name = CaseConversion.ToPascalCase(relationship.Name);
+#>
+    /// <summary>Relationship to <#= target #><# if (relationship.Inverse is { } inverse) { #>, inverse of <#= inverse.Identifier #><# } #>.</summary>
+<# if (relationship.Many) { #>
+    public List<<#= target #>> <#= name #> { get; set; } = [];
+<# } else { #>
+    public <#= target #>? <#= name #> { get; set; }
+<# } #>
+
 <# } #>
 <# foreach (var index in Entity.Indexes) { #>
-<# WriteLine($"// Index {index.Name} over ({string.Join(", ", index.Properties.Select(property => CaseConversion.ToPascalCase(property.Value.Name)))}){(index.Unique ? ", unique" : "")}."); #>
+    // Index <#= index.Name #> over (<#= string.Join(", ", index.Properties.Select(property => CaseConversion.ToPascalCase(property.Value.Name))) #>)<# if (index.Unique) { #>, unique<# } #>.
 <# } #>
-<# PopIndent(); #>
 }
-<#@ include file="../../../../Fragments/Include.ttinclude" #>

@@ -1,3 +1,0 @@
-<#@ template language="C#" #>
-<#@ import namespace="Modelwright.Generation" #>
-<# Write(TypeScriptDocComments.Format(Text)); #>

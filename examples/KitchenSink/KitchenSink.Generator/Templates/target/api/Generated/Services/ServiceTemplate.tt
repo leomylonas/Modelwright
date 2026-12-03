@@ -1,5 +1,5 @@
 <#@ template language="C#" #>
-<#@ import namespace="KitchenSink.Generator.Shared" #>
+<# var entity = Service.Entity.Value.Name; #>
 <# Write(new FileHeaderFragment("ServiceTemplate.tt").TransformText()); #>
 
 namespace <#= Namespace #>;
@@ -7,18 +7,28 @@ namespace <#= Namespace #>;
 /// <summary>Operations of <#= Service.Name #>.</summary>
 public interface I<#= Service.Name #>
 {
-<# PushIndent("    "); #>
-<# Include(new ServiceMethodFragment(Service.Entity.Value.Name, Service.ReadOnly, implementation: false).TransformText()); #>
-<# PopIndent(); #>
+    /// <summary>Lists every <#= entity #>.</summary>
+    Task<IReadOnlyList<<#= entity #>Dto>> ListAsync(CancellationToken cancellationToken = default);
+<# if (!Service.ReadOnly) { #>
+
+    /// <summary>Adds one <#= entity #> and returns its transfer object.</summary>
+    Task<<#= entity #>Dto> CreateAsync(<#= entity #> entity, CancellationToken cancellationToken = default);
+<# } #>
 }
 
 /// <summary>An in-memory <see cref="I<#= Service.Name #>"/> for tests and samples.</summary>
 public sealed class InMemory<#= Service.Name #> : I<#= Service.Name #>
 {
-<# PushIndent("    "); #>
-<# WriteLine($"private readonly List<{Service.Entity.Value.Name}> items = [];"); #>
-<# Write("\n"); #>
-<# Include(new ServiceMethodFragment(Service.Entity.Value.Name, Service.ReadOnly, implementation: true).TransformText()); #>
-<# PopIndent(); #>
+    private readonly List<<#= entity #>> items = [];
+
+    public Task<IReadOnlyList<<#= entity #>Dto>> ListAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<<#= entity #>Dto>>(items.Select(<#= entity #>Dto.From).ToList());
+<# if (!Service.ReadOnly) { #>
+
+    public Task<<#= entity #>Dto> CreateAsync(<#= entity #> entity, CancellationToken cancellationToken = default)
+    {
+        items.Add(entity);
+        return Task.FromResult(<#= entity #>Dto.From(entity));
+    }
+<# } #>
 }
-<#@ include file="../../../../Fragments/Include.ttinclude" #>

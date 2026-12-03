@@ -1,8 +1,9 @@
 <#@ template language="C#" #>
+<#@ import namespace="System.Linq" #>
 <#@ import namespace="Modelwright.Generation" #>
 <# Write(new TsHeaderFragment("TsEnumTemplate.tt", "Changes are overwritten.").TransformText()); #>
 
-<# Write(new TsDocFragment(Enumeration.Description).TransformText()); #>
+<# Write(TypeScriptDocComments.Format(Enumeration.Description)); #>
 export const <#= Enumeration.Name #>Values = [<#= string.Join(", ", Enumeration.Values.Select(value => StringLiteral.TypeScript(value.Name))) #>] as const;
 
 export type <#= Enumeration.Name #> = (typeof <#= Enumeration.Name #>Values)[number];

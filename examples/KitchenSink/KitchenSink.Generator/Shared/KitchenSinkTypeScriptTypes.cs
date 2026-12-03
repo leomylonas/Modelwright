@@ -23,10 +23,6 @@ public static class KitchenSinkTypeScriptTypes
             ? "string"
             : ModelDataTypes.ToTypeScript(primitive.Name);
 
-    /// <summary>The interface member declaration of a property, optional unless required.</summary>
-    public static string Member(this Property property) =>
-        $"{property.Name}{(property.Required && !property.Collection ? "" : "?")}: {property.TsElementType()}{(property.Collection ? "[]" : "")};";
-
     /// <summary>The types a file must import to declare the entity's members, excluding the entity itself, in name order.</summary>
     public static IReadOnlyList<string> ImportedTypes(this Entity entity) =>
         entity
@@ -68,14 +64,5 @@ public static class KitchenSinkTypeScriptTypes
             "checkbox" => "false",
             "select" => $"{property.TsElementType()}Values[0]",
             _ => "\"\"",
-        };
-
-    /// <summary>The JavaScript expression that is true when a required field has no usable value, or null when it cannot be missing.</summary>
-    public static string? MissingCheck(this Property property) =>
-        property.InputKind() switch
-        {
-            "checkbox" => null,
-            "number" => $"Number.isNaN(value.{property.Name})",
-            _ => $"!value.{property.Name}",
         };
 }

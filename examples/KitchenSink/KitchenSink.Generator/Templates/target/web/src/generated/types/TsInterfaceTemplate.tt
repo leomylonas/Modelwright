@@ -1,23 +1,25 @@
 <#@ template language="C#" #>
-<#@ import namespace="System.Linq" #>
+<#@ import namespace="System" #>
 <#@ import namespace="KitchenSink.Generator.Shared" #>
 <#@ import namespace="Modelwright.Generation" #>
+<# var importedTypes = Entity.ImportedTypes(); #>
 <# Write(new TsHeaderFragment("TsInterfaceTemplate.tt", "Changes are overwritten.").TransformText()); #>
 
-<# foreach (var type in Entity.ImportedTypes()) { #>
-<# WriteLine($"import type {{ {type} }} from {StringLiteral.TypeScript($"./{type}")};"); #>
+<# foreach (var type in importedTypes) { #>
+import type { <#= type #> } from <#= StringLiteral.TypeScript($"./{type}") #>;
 <# } #>
-<# if (Entity.ImportedTypes().Count > 0) { Write("\n"); } #>
-<# Write(new TsDocFragment(Entity.Description).TransformText()); #>
+<# if (importedTypes.Count > 0) { #>
+
+<# } #>
+<# Write(TypeScriptDocComments.Format(Entity.Description)); #>
 export interface <#= Entity.Name #> {
-<# PushIndent("  "); #>
 <# foreach (var property in Entity.Properties) { #>
-<# Include(new TsDocFragment(property.Description).TransformText()); #>
-<# WriteLine(property.Member()); #>
+<# foreach (var line in TypeScriptDocComments.Format(property.Description).Split('\n', StringSplitOptions.RemoveEmptyEntries)) { #>
+  <#= line #>
+<# } #>
+  <#= property.Name #><#= property.Required && !property.Collection ? "" : "?" #>: <#= property.TsElementType() #><#= property.Collection ? "[]" : "" #>;
 <# } #>
 <# foreach (var relationship in Entity.Relationships) { #>
-<# WriteLine($"{relationship.Name}?: {relationship.Target.Value.Name}{(relationship.Many ? "[]" : "")};"); #>
+  <#= relationship.Name #>?: <#= relationship.Target.Value.Name #><#= relationship.Many ? "[]" : "" #>;
 <# } #>
-<# PopIndent(); #>
 }
-<#@ include file="../../../../../Fragments/Include.ttinclude" #>

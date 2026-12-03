@@ -1,3 +1,24 @@
 <#@ template language="C#" #>
 <#@ import namespace="Modelwright.Generation" #>
-<# Write(CSharpDocComments.FormatSummary(Text)); #>
+<#
+if (Text is not null)
+{
+    var lines = Text.ReplaceLineEndings("\n").AsSpan().TrimEnd();
+#>
+<#= Indent #>/// <summary>
+<#
+    if (!lines.IsEmpty)
+    {
+        foreach (var range in lines.Split('\n'))
+        {
+            var line = lines[range].TrimEnd();
+#>
+<#= Indent #>///<#= line.IsEmpty ? "" : " " #><#= CSharpDocComments.EscapeXmlText(line) #>
+<#
+        }
+    }
+#>
+<#= Indent #>/// </summary>
+<#
+}
+#>

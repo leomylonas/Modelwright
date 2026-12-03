@@ -11,9 +11,13 @@ public static class CSharpDocComments
     /// The unindented block ends with an LF. Trailing whitespace on each line and trailing blank lines are omitted.
     /// Characters that XML 1.0 cannot represent are replaced with U+FFFD.
     /// </remarks>
-    public static string FormatSummary(string? text) => DocCommentBlock.Format(text, "/// <summary>", "///", "/// </summary>", AppendXmlText);
+    public static string FormatSummary(string? text) =>
+        DocCommentBlock.Format(text, "/// <summary>", "///", "/// </summary>", static (comment, line) => AppendXmlText(comment, line));
 
-    private static void AppendXmlText(StringBuilder comment, ReadOnlySpan<char> line)
+    /// <summary>Escapes plain text for XML documentation, replacing characters that XML 1.0 cannot represent with U+FFFD.</summary>
+    public static string EscapeXmlText(ReadOnlySpan<char> text) => AppendXmlText(null, text)?.ToString() ?? text.ToString();
+
+    private static StringBuilder? AppendXmlText(StringBuilder? comment, ReadOnlySpan<char> line)
     {
         var start = 0;
         for (var i = 0; i < line.Length; i++)
@@ -37,10 +41,12 @@ public static class CSharpDocComments
             if (escaped is null)
                 continue;
 
+            comment ??= new StringBuilder(line.Length);
+
             comment.Append(line[start..i]).Append(escaped);
             start = i + 1;
         }
 
-        comment.Append(line[start..]);
+        return comment?.Append(line[start..]);
     }
 }
