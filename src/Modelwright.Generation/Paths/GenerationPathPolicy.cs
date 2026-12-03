@@ -98,9 +98,37 @@ public sealed partial class GenerationPathPolicy
         return true;
     }
 
-    /// <summary>Checks a destination for creation, update or deletion, independent of ownership.</summary>
+    /// <summary>Checks an emitted output destination for creation, update or deletion, independent of ownership.</summary>
     /// <remarks>Destination names use Unicode NFC to avoid visually identical filesystem aliases.</remarks>
-    public bool TryValidate(
+    public bool TryValidateOutput(
+        string? path,
+        [NotNullWhen(true)] out ValidatedGenerationPath? destination,
+        [NotNullWhen(false)] out Diagnostic? diagnostic
+    ) => TryValidate(path, GenerationDestinationKind.Output, out destination, out diagnostic);
+
+    /// <summary>Checks that a path is a registered schema destination and is safe to write.</summary>
+    public bool TryValidateSchema(
+        string? path,
+        [NotNullWhen(true)] out ValidatedGenerationPath? destination,
+        [NotNullWhen(false)] out Diagnostic? diagnostic
+    ) => TryValidate(path, GenerationDestinationKind.Schema, out destination, out diagnostic);
+
+    /// <summary>Checks that a path is the configured ownership manifest destination and is safe to write.</summary>
+    public bool TryValidateManifest(
+        string? path,
+        [NotNullWhen(true)] out ValidatedGenerationPath? destination,
+        [NotNullWhen(false)] out Diagnostic? diagnostic
+    ) => TryValidate(path, GenerationDestinationKind.Manifest, out destination, out diagnostic);
+
+    /// <summary>Checks a manifest entry's destination under the role its mode and registration give it.</summary>
+    internal bool TryValidateOwned(
+        ManifestEntry entry,
+        [NotNullWhen(true)] out ValidatedGenerationPath? destination,
+        [NotNullWhen(false)] out Diagnostic? diagnostic
+    ) => TryValidate(entry.Path, OwnedKind(entry), out destination, out diagnostic);
+
+    /// <summary>Describes a destination under a role and inspects it on disk.</summary>
+    private bool TryValidate(
         string? path,
         GenerationDestinationKind kind,
         [NotNullWhen(true)] out ValidatedGenerationPath? destination,

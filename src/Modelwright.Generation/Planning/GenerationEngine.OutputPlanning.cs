@@ -12,12 +12,15 @@ public sealed partial class GenerationEngine
         internal bool UseCrLf { get; } = useCrLf;
         internal bool SchemaOnly { get; } = schemaOnly;
         internal List<Diagnostic> Diagnostics { get; } = diagnostics;
+
+        /// <summary>
+        /// The owned outputs by root-relative path, matched ignoring case so an emitted path that differs from an owned path only by case
+        /// finds it and is rejected as an alias. <see cref="OutputIdentities"/> compares paths and stable IDs exactly: by then aliases
+        /// are rejected, and a stable ID is an opaque identifier.
+        /// </summary>
         internal Dictionary<string, OwnedOutput> Owned { get; } = new(StringComparer.OrdinalIgnoreCase);
         internal List<PlannedFile> Files { get; } = [];
         internal List<ManifestEntry> Entries { get; } = [];
-
-        /// <summary>Writes that must wait until every move has written its new destination, so a move's source stays intact.</summary>
-        internal List<PlannedFile>? WritesAfterMoves { get; set; }
 
         /// <summary>The root-relative path being planned, reported if an I/O failure interrupts planning.</summary>
         internal string? CurrentPath { get; set; }
@@ -41,9 +44,6 @@ public sealed partial class GenerationEngine
             if (await PlanOutputAsync(state, path, emission, identities, cancellationToken).ConfigureAwait(false) is { } error)
                 return error;
         }
-
-        if (state.WritesAfterMoves is not null)
-            state.Files.AddRange(state.WritesAfterMoves);
         return null;
     }
 
@@ -59,28 +59,31 @@ public sealed partial class GenerationEngine
         var currentPath = state.CurrentPath = path.RelativePath;
         if (identities.Match(currentPath, emission, out var previous, out var atDestination) is { } conflict)
             return conflict;
-        if (atDestination is null && GenerationFileSystem.GetAttributesIfPresent(path.FullPath) is not null)
+        var decision = OutputDecision.Decide(
+            currentPath,
+            emission,
+            previous,
+            atDestination,
+            unownedFileAtDestination: atDestination is null && GenerationFileSystem.GetAttributesIfPresent(path.FullPath) is not null
+        );
+        switch (decision.Action)
         {
-            if (emission.Mode != OutputMode.CreateOnly)
-                return GenerationDiagnostics.UnownedDestination(currentPath, emission.Transformation);
-            state.Files.Add(PlannedFile.SkipUnowned(path));
-            return null;
+            case OutputAction.Reject:
+                return decision.Error;
+            case OutputAction.SkipUnowned:
+                state.Files.Add(PlannedFile.SkipUnowned(path));
+                return null;
+            case OutputAction.Release:
+                // Taking an existing managed file out of ownership preserves its content, including any custom bodies.
+                if (atDestination?.Regions is { } released)
+                    foreach (var region in released.Regions)
+                        if (region.Enabled)
+                            state.Diagnostics.Add(GenerationDiagnostics.RegionUnmanaged(currentPath, region.Id, emission.Transformation));
+                state.Files.Add(new(path, GenerationDestinationKind.Output, atDestination!.Content, atDestination.Content));
+                return null;
         }
 
         var existing = atDestination?.Content;
-        var moveFrom = previous is not null && previous.Path.RelativePath != currentPath ? previous.Path.RelativePath : null;
-
-        if (emission.Mode == OutputMode.CreateOnly && existing is not null)
-        {
-            // Taking an existing managed file out of ownership preserves its content, including any custom bodies.
-            if (atDestination?.Regions is { } released)
-                foreach (var region in released.Regions)
-                    if (region.Enabled)
-                        state.Diagnostics.Add(GenerationDiagnostics.RegionUnmanaged(currentPath, region.Id, emission.Transformation));
-            state.Files.Add(new(path, GenerationDestinationKind.Output, existing, existing));
-            return null;
-        }
-
         string text;
         try
         {
@@ -131,9 +134,9 @@ public sealed partial class GenerationEngine
             previous?.Regions?.WarnOfResetRegions(previous.Entry, entry, state.Diagnostics);
         }
 
-        // Keep the move's source intact until its new destination has been written.
-        var writes = previous is null && atDestination is not null ? state.WritesAfterMoves ??= [] : state.Files;
-        writes.Add(new(path, GenerationDestinationKind.Output, existing, content, moveFrom));
+        state.Files.Add(
+            new(path, GenerationDestinationKind.Output, existing, content, decision.MoveFrom) { ReplacesOwnedInPlace = decision.ReplacesOwnedInPlace }
+        );
         state.Entries.Add(entry);
         return null;
     }

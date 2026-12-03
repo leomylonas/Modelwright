@@ -112,24 +112,23 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
         if (workspace is { IsValid: false })
             return new(diagnostics);
 
-        string? currentPath = root ?? defaultRoot;
-        PlanState? state = null;
+        if (
+            !OwnershipSession.TryOpen(
+                workspace is null ? paths : WithLoadedDocuments(paths, workspace),
+                root,
+                defaultRoot,
+                inspectOwnedPaths: true,
+                cancellationToken,
+                out var session,
+                out var openError
+            )
+        )
+            return Failure(openError);
+
+        var state = new PlanState(session.Policy, session.CanonicalRoot, useCrLf, workspace is null, diagnostics) { CurrentPath = paths.ManifestPath };
         try
         {
-            var canonicalRoot = GenerationRoot.Resolve(root, defaultRoot);
-            if (
-                !GenerationPathPolicy.TryCreate(canonicalRoot, workspace is null ? paths : WithLoadedDocuments(paths, workspace), out var policy, out var error)
-            )
-                return Failure(error);
-            currentPath = paths.ManifestPath;
-            if (!policy.TryValidate(currentPath, GenerationDestinationKind.Manifest, out var manifestPath, out error))
-                return Failure(error);
-
-            if (!GenerationManifest.TryLoad(policy, manifestPath, inspectOwnedPaths: true, cancellationToken, out var manifest, out error))
-                return Failure(error);
-
-            state = new(policy, canonicalRoot, useCrLf, workspace is null, diagnostics) { CurrentPath = currentPath };
-            if (LoadOwned(state, manifestPath, manifest, cancellationToken) is { } ownershipError)
+            if (LoadOwned(state, session, cancellationToken) is { } ownershipError)
                 return Failure(ownershipError);
 
             var emissions = new List<GenerationEmission>();
@@ -155,12 +154,12 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
 
             PlanUnclaimedOwnedFiles(state, identities);
             state.Entries.Sort((left, right) => StringComparer.Ordinal.Compare(left.Path, right.Path));
-            state.Files.Add(new(manifestPath, GenerationDestinationKind.Manifest, manifest.Content, GenerationManifest.Write(state.Entries)));
-            return new(diagnostics, policy, state.Files);
+            state.Files.Add(new(session.ManifestPath, GenerationDestinationKind.Manifest, session.Manifest.Content, GenerationManifest.Write(state.Entries)));
+            return new(diagnostics, session.Policy, state.Files);
         }
         catch (Exception exception) when (GenerationFiles.IsIoFailure(exception))
         {
-            return Failure(GenerationDiagnostics.IoError(state?.CurrentPath ?? currentPath, exception));
+            return Failure(GenerationDiagnostics.IoError(state.CurrentPath, exception));
         }
 
         // A blocked plan keeps diagnostics but never exposes partially planned writes.
@@ -168,14 +167,9 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
     }
 
     /// <summary>Reads and checks every file named by the manifest, skipping the unrelated ones when only schemas are planned.</summary>
-    private static Diagnostic? LoadOwned(
-        PlanState state,
-        ValidatedGenerationPath manifestPath,
-        GenerationManifest.LoadedManifest manifest,
-        CancellationToken cancellationToken
-    )
+    private static Diagnostic? LoadOwned(PlanState state, OwnershipSession session, CancellationToken cancellationToken)
     {
-        var (_, entries, ownedPaths) = manifest;
+        var (_, entries, ownedPaths) = session.Manifest;
         for (var index = 0; index < entries.Length; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -189,8 +183,9 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
                 continue;
             }
 
-            if (OwnedFileIntegrity.ReadAndCheck(entry, manifestPath, path, out var existing, out var regions) is { } integrityError)
-                return integrityError;
+            var (existing, regions, error) = session.Read(index);
+            if (error is not null)
+                return error;
             state.Owned.Add(path.RelativePath, new(path, existing, entry, regions));
         }
         return null;
@@ -230,7 +225,7 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
         foreach (var emission in emissions)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!state.Policy.TryValidate(emission.Path, GenerationDestinationKind.Output, out var path, out var error))
+            if (!state.Policy.TryValidateOutput(emission.Path, out var path, out var error))
                 return (destinations, error with { Transformation = emission.Transformation });
             destinations.Add((path, emission));
         }
@@ -269,6 +264,4 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
             .ToArray();
         return options with { ModelDocuments = documents };
     }
-
-    private sealed record OwnedOutput(ValidatedGenerationPath Path, byte[]? Content, ManifestEntry Entry, RegionOutput? Regions);
 }

@@ -15,8 +15,8 @@ public static partial class ModelSchemaExporter
     {
         if (property.AttributeProvider is not PropertyInfo clr)
             return;
-        if (typeInfo.Kind is JsonTypeInfoKind.Enumerable or JsonTypeInfoKind.Dictionary)
-            AllowNullElements(schema, typeInfo.Kind, new NullabilityInfoContext().Create(clr));
+        if (YamlModelContract.GetMember(property.DeclaringType, property.Name)?.Member.Shape is { IsCollection: true } shape)
+            AllowNullElements(schema, shape);
 
         var isString = HasType(schema, "string");
         var isNumber = HasType(schema, "integer") || HasType(schema, "number");

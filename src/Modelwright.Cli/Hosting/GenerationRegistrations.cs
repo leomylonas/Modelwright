@@ -11,19 +11,29 @@ internal sealed class GenerationRegistrations
     internal List<(IGenerationFormatter Formatter, FormatterStage Stage)> Formatters { get; } = [];
 
     /// <summary>Registered model patterns and schema destinations are protected or reserved without being repeated.</summary>
-    internal static GenerationPathOptions Expand(GenerationPathOptions options, YamlWorkspaceBuilder yaml, IReadOnlyList<ModelSchema> schemas) =>
+    private static GenerationPathOptions Expand(GenerationPathOptions options, YamlWorkspaceBuilder yaml, IEnumerable<string> schemaPaths) =>
         options with
         {
             ModelPatterns = [.. options.ModelPatterns, .. yaml.Registrations.Select(registration => registration.Pattern)],
-            SchemaPaths = [.. options.SchemaPaths, .. schemas.Select(schema => schema.Path)],
+            SchemaPaths = [.. options.SchemaPaths, .. schemaPaths],
             ProtectedPaths = [.. options.ProtectedPaths, RootConfiguration.FileName],
         };
+
+    /// <summary>
+    /// The expansion for commands that only need paths: schema destinations come from the registrations without rendering any schema text.
+    /// Shared destinations fail exactly as the schema export does.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Different root types share one schema destination.</exception>
+    internal static GenerationPathOptions ExpandPaths(GenerationPathOptions options, YamlWorkspaceBuilder yaml)
+    {
+        return Expand(options, yaml, ModelSchemaExporter.Paths(yaml));
+    }
 
     /// <summary>Creates an engine whose schema candidates are the registered models' exported schemas.</summary>
     internal GenerationEngine CreateEngine(YamlWorkspaceBuilder yaml, GenerationPathOptions options, string root, GenerationLineEnding lineEnding)
     {
         var schemas = ModelSchemaExporter.Export(yaml);
-        var engine = new GenerationEngine(Expand(options, yaml, schemas), root) { LineEnding = lineEnding };
+        var engine = new GenerationEngine(Expand(options, yaml, schemas.Select(schema => schema.Path)), root) { LineEnding = lineEnding };
         foreach (var schema in schemas)
             engine.RegisterSchema(schema.Path, schema.Text);
         foreach (var (name, run) in Transformations)

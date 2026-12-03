@@ -16,9 +16,9 @@ internal static class SchemaCommand
             .Generation.CreateEngine(context.Yaml, context.Options, context.Root, context.LineEnding)
             .PlanSchemas(context.Root, context.CancellationToken);
         var diagnostics = plan.Apply(context.CancellationToken);
-        var (errors, _) = DiagnosticFormat.Write(diagnostics, error);
-        if (errors != 0)
-            return CliHost.Failure;
+        var report = DiagnosticReport.Write(diagnostics, error);
+        if (report.Failed)
+            return report.ExitCode;
 
         var schemaCount = plan.SchemaChanges.Count;
         var written = 0;
@@ -26,10 +26,9 @@ internal static class SchemaCommand
         {
             if (change.Kind == GenerationChangeKind.Unchanged)
                 continue;
-            output.WriteLine($"  {GenerateCommand.Describe(change)}");
+            output.WriteLine($"  {PlanReport.Describe(change)}");
             written++;
         }
-        output.WriteLine($"schema: {schemaCount} schemas, {written} written, {schemaCount - written} unchanged, 0 errors");
-        return CliHost.Success;
+        return report.Complete(output, $"schema: {schemaCount} schemas, {written} written, {schemaCount - written} unchanged, 0 errors");
     }
 }

@@ -1,21 +1,19 @@
-using System.Reflection;
 using System.Text.Json.Nodes;
-using System.Text.Json.Serialization.Metadata;
+using Modelwright.Core;
 
 namespace Modelwright.Yaml;
 
 public static partial class ModelSchemaExporter
 {
     /// <summary>Aligns item and dictionary value nullability, including nested collections, with the loader's contract.</summary>
-    private static void AllowNullElements(JsonObject schema, JsonTypeInfoKind collection, NullabilityInfo nullability)
+    private static void AllowNullElements(JsonObject schema, MemberShape collection)
     {
-        var keyword = collection == JsonTypeInfoKind.Dictionary ? "additionalProperties" : "items";
-        var element = YamlModelContract.GetItemNullability(nullability);
-        if (element is null || schema[keyword] is not JsonObject child)
+        var keyword = collection.Kind == ShapeKind.Map ? "additionalProperties" : "items";
+        if (collection.Item is not { Nullability: not ShapeNullability.Unknown } element || schema[keyword] is not JsonObject child)
             return;
         if (child["$ref"] is { } reference)
         {
-            if (element.WriteState == NullabilityState.NotNull)
+            if (element.Nullability == ShapeNullability.NotNull)
             {
                 // The shared target may have been made nullable at its first use.
                 child.Remove("$ref");
@@ -29,10 +27,9 @@ public static partial class ModelSchemaExporter
             return;
         }
 
-        var elementKind = YamlModelContract.Options.GetTypeInfo(element.Type).Kind;
-        if (elementKind is JsonTypeInfoKind.Enumerable or JsonTypeInfoKind.Dictionary)
-            AllowNullElements(child, elementKind, element);
-        if (element.WriteState != NullabilityState.NotNull)
+        if (element.IsCollection)
+            AllowNullElements(child, element);
+        if (element.Nullability != ShapeNullability.NotNull)
             AllowNull(child);
     }
 

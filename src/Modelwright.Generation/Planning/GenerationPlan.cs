@@ -31,6 +31,12 @@ public sealed record GenerationChange(string Path, GenerationChangeKind Kind)
 }
 
 /// <summary>A read-only plan for the complete workspace, including its manifest.</summary>
+/// <remarks>
+/// Files are applied, listed and checked in one fixed order, whatever order planning produced them in:
+/// outputs that are new or moved, then outputs that replace a file the manifest already owns in place, then schemas,
+/// then deletions, and the manifest last. A move's old path is never touched before its new path is written, and a replaced file
+/// that a move vacates is rewritten only after every move has landed. The manifest is last so a failure never advances it.
+/// </remarks>
 public sealed class GenerationPlan
 {
     private readonly GenerationPathPolicy? policy;
@@ -40,7 +46,7 @@ public sealed class GenerationPlan
     internal GenerationPlan(IEnumerable<Diagnostic> diagnostics, GenerationPathPolicy? policy = null, IReadOnlyList<PlannedFile>? files = null)
     {
         this.policy = policy;
-        this.files = files ?? [];
+        this.files = files is null ? [] : files.OrderBy(file => file.ApplyStage).ToArray();
         Diagnostics = Diagnostic.Sorted(diagnostics);
         IsValid = !Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
         Changes = ChangesOf(file => true);
@@ -99,7 +105,8 @@ public sealed class GenerationPlan
         foreach (var file in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!policy!.TryValidate(file.Path.RelativePath, file.Kind, out var path, out var diagnostic))
+            var path = file.Path;
+            if (policy!.Inspect(path) is { } diagnostic)
                 return Failure(diagnostic);
 
             try
@@ -126,7 +133,8 @@ public sealed class GenerationPlan
             {
                 // Recheck path safety immediately before each operation, even after preflight.
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!policy!.TryValidate(file.Path.RelativePath, file.Kind, out var path, out var diagnostic))
+                var path = file.Path;
+                if (policy!.Inspect(path) is { } diagnostic)
                     return Failure(diagnostic);
 
                 if (file.Change == GenerationChangeKind.Delete)
@@ -164,6 +172,17 @@ internal sealed record PlannedFile(ValidatedGenerationPath Path, GenerationDesti
                         : GenerationChangeKind.Update;
 
     internal bool SkipsUnowned { get; private init; }
+
+    /// <summary>Whether this write replaces the file the manifest already owns at its destination, which a move may be vacating.</summary>
+    internal bool ReplacesOwnedInPlace { get; init; }
+
+    /// <summary>The position in the fixed application order documented on <see cref="GenerationPlan"/>; equal stages keep planning order.</summary>
+    internal int ApplyStage =>
+        Kind == GenerationDestinationKind.Manifest ? 4
+        : Desired is null && !SkipsUnowned ? 3
+        : Kind == GenerationDestinationKind.Schema ? 2
+        : ReplacesOwnedInPlace ? 1
+        : 0;
 
     /// <summary>Records an existing unowned create-only destination without reading or claiming its content.</summary>
     internal static PlannedFile SkipUnowned(ValidatedGenerationPath path) =>

@@ -62,12 +62,7 @@ public sealed class WorkspaceBuilder
     {
         if (!Enum.IsDefined(policy))
             throw new ArgumentOutOfRangeException(nameof(policy));
-        var member = MetamodelDescriptor
-            .For(typeof(T))
-            .Members.SingleOrDefault(member => member.ReferenceTargetType is not null && StringComparer.Ordinal.Equals(member.Property.Name, memberName));
-        if (member is null)
-            throw new ArgumentException($"'{typeof(T)}' has no reference property named '{memberName}'.", nameof(memberName));
-        references.SetPolicy(typeof(T), member.Property, policy);
+        references.SetPolicy(typeof(T), memberName, policy);
         return this;
     }
 
@@ -76,12 +71,7 @@ public sealed class WorkspaceBuilder
     public WorkspaceBuilder SetContainment<T>(string memberName, bool isContainment)
         where T : class
     {
-        var member = MetamodelDescriptor
-            .For(typeof(T))
-            .Members.SingleOrDefault(member => member.CanContain && StringComparer.Ordinal.Equals(member.Property.Name, memberName));
-        if (member is null)
-            throw new ArgumentException($"'{typeof(T)}' has no property named '{memberName}' that can hold model elements.", nameof(memberName));
-        references.SetContainment(typeof(T), member.Property, isContainment);
+        references.SetContainment(typeof(T), memberName, isContainment);
         return this;
     }
 
@@ -110,7 +100,7 @@ public sealed class WorkspaceBuilder
         where T : class
     {
         ArgumentNullException.ThrowIfNull(strategy);
-        references.IndexStrategies.Add((typeof(T), (element, context) => strategy((T)element, context)));
+        references.AddIndexStrategy(strategy);
         return this;
     }
 
@@ -132,20 +122,15 @@ public sealed class WorkspaceBuilder
     /// <summary>Creates and validates a snapshot from fresh invocations of the registered factories.</summary>
     public WorkspaceSnapshot Build(CancellationToken cancellationToken) => BuildSnapshot(CreateProgrammaticModels(cancellationToken), cancellationToken);
 
-    /// <summary>Builds from successfully loaded documents and fresh programmatic roots while retaining load diagnostics.</summary>
-    internal WorkspaceSnapshot BuildDocuments(
-        List<WorkspaceDocument> documents,
-        List<Diagnostic> diagnostics,
-        WorkspaceSourceMap? sourceMap,
-        CancellationToken cancellationToken,
-        IServiceProvider? services
-    ) =>
+    /// <summary>Builds from a loader's documents and fresh programmatic roots, retaining the loader's diagnostics.</summary>
+    internal WorkspaceSnapshot BuildDocuments(LoadedDocuments loaded, CancellationToken cancellationToken, IServiceProvider? services) =>
         BuildSnapshot(
-            documents.Where(document => document.Root is not null).Select(document => document.Root!).Concat(CreateProgrammaticModels(cancellationToken)),
+            loaded
+                .Documents.Where(document => document.Root is not null)
+                .Select(document => document.Root!)
+                .Concat(CreateProgrammaticModels(cancellationToken)),
             cancellationToken,
-            documents,
-            diagnostics,
-            sourceMap,
+            loaded,
             services
         );
 
@@ -153,14 +138,12 @@ public sealed class WorkspaceBuilder
     private WorkspaceSnapshot BuildSnapshot(
         IEnumerable<object> candidates,
         CancellationToken cancellationToken,
-        List<WorkspaceDocument>? documents = null,
-        List<Diagnostic>? documentDiagnostics = null,
-        WorkspaceSourceMap? sourceMap = null,
+        LoadedDocuments? loaded = null,
         IServiceProvider? services = null
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var workspace = new WorkspaceSnapshot(candidates, references, sourceMap, documents, documentDiagnostics);
+        var workspace = new WorkspaceSnapshot(candidates, references, loaded);
         validators.Run(workspace, Services, cancellationToken, services);
         cancellationToken.ThrowIfCancellationRequested();
         return workspace;

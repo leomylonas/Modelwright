@@ -11,7 +11,7 @@ public sealed partial class GenerationEngine
         foreach (var (schemaPath, render) in schemas)
         {
             state.CurrentPath = schemaPath;
-            if (!state.Policy.TryValidate(schemaPath, GenerationDestinationKind.Schema, out var path, out var error))
+            if (!state.Policy.TryValidateSchema(schemaPath, out var path, out var error))
                 return error;
             candidates.Add((path, render));
         }

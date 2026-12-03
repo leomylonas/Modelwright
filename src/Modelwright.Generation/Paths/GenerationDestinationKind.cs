@@ -1,7 +1,7 @@
 namespace Modelwright.Generation;
 
 /// <summary>The engine role authorised to mutate a destination.</summary>
-public enum GenerationDestinationKind
+internal enum GenerationDestinationKind
 {
     /// <summary>A managed or create-only output, including moves and stale deletions.</summary>
     Output,

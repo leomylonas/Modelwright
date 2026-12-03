@@ -18,6 +18,7 @@ public sealed class MetamodelDescriptor
     /// <summary>Reflects the model type once and groups its members for containment, indexing and reference traversal.</summary>
     private MetamodelDescriptor(Type type)
     {
+        Type = type;
         OpensScope = type.IsDefined(typeof(ModelScopeAttribute), inherit: true);
         var members = Describe(type);
         Members = Array.AsReadOnly(members);
@@ -26,6 +27,9 @@ public sealed class MetamodelDescriptor
         referenceMembers = members.Where(member => member.ReferenceTargetType is not null).ToArray();
         IdentifierMembers = members.Where(member => member.IsIdentifier).ToArray();
     }
+
+    /// <summary>The described CLR type.</summary>
+    public Type Type { get; }
 
     /// <summary>The serialisable properties, ordered by ordinal CLR name.</summary>
     public IReadOnlyList<ModelMember> Members { get; }
@@ -38,6 +42,27 @@ public sealed class MetamodelDescriptor
 
     internal ModelMember[] IdentifierMembers { get; }
 
+    /// <summary>Finds the member that describes a CLR property, ignoring the type through which the property was reflected.</summary>
+    internal ModelMember? FindMember(PropertyInfo property) =>
+        Members.FirstOrDefault(member => member.Property.DeclaringType == property.DeclaringType && member.Property.HasSameMetadataDefinitionAs(property));
+
+    /// <summary>Finds a member by CLR name that fills a role in workspace overrides, rejecting names that do not qualify.</summary>
+    /// <exception cref="ArgumentException">No member of that name has the role.</exception>
+    internal ModelMember RequireMember(string memberName, MemberRole role)
+    {
+        var member = Members.SingleOrDefault(member =>
+            StringComparer.Ordinal.Equals(member.Property.Name, memberName)
+            && (role == MemberRole.Reference ? member.ReferenceTargetType is not null : member.CanContain)
+        );
+        return member
+            ?? throw new ArgumentException(
+                role == MemberRole.Reference
+                    ? $"'{Type}' has no reference property named '{memberName}'."
+                    : $"'{Type}' has no property named '{memberName}' that can hold model elements.",
+                nameof(memberName)
+            );
+    }
+
     /// <summary>Enumerates immediate contained model instances using workspace overrides when present.</summary>
     internal IEnumerable<object> GetChildren(object element, ReferenceConfiguration configuration)
     {
@@ -48,14 +73,14 @@ public sealed class MetamodelDescriptor
                 continue;
 
             var value = member.Property.GetValue(element);
-            if (value is null || IsNonModel(value.GetType()))
+            if (value is null || MemberShape.IsScalar(value.GetType()))
                 continue;
 
             if (value is IEnumerable collection)
             {
                 var items = value is IDictionary map ? map.Values : collection;
                 foreach (var item in items)
-                    if (item is not null && !IsNonModel(item.GetType()))
+                    if (item is not null && !MemberShape.IsScalar(item.GetType()))
                         yield return item;
             }
             else
@@ -75,10 +100,10 @@ public sealed class MetamodelDescriptor
             var value = member.Property.GetValue(element);
             if (value is IModelReference scalar)
                 yield return (scalar, member, default, []);
-            else if (value is not null && member.ReferenceCollection is { } collection)
+            else if (value is not null && member.Shape is { IsCollection: true, ReachesReference: true } collection)
             {
                 // Only nested collections need a path buffer; flat collections already have a complete item position.
-                List<ReferenceItem>? path = collection.Item!.Item is null ? null : [];
+                List<ReferenceItem>? path = collection.Item!.IsCollection ? [] : null;
                 foreach (var (reference, item, nestedItemPath) in GetCollectionReferences(value, collection, path))
                     yield return (reference, member, item, nestedItemPath);
             }
@@ -88,7 +113,7 @@ public sealed class MetamodelDescriptor
     /// <summary>Walks a cached collection shape, preserving all positions for references nested more than one level deep.</summary>
     private static IEnumerable<(IModelReference Reference, ReferenceItem Item, ImmutableArray<ReferenceItem> NestedItemPath)> GetCollectionReferences(
         object value,
-        ReferenceShape collection,
+        MemberShape collection,
         List<ReferenceItem>? path
     )
     {
@@ -99,7 +124,7 @@ public sealed class MetamodelDescriptor
                 continue;
 
             path?.Add(item);
-            if (itemShape.Item is not null)
+            if (itemShape.IsCollection)
             {
                 foreach (var occurrence in GetCollectionReferences(itemValue, itemShape, path))
                     yield return occurrence;
@@ -114,6 +139,7 @@ public sealed class MetamodelDescriptor
     private static ModelMember[] Describe(Type type)
     {
         // A read-only property can still belong to the serialisation contract if a constructor supplies its value.
+        var nullability = new NullabilityInfoContext();
         var parameters = type.GetConstructors().SelectMany(constructor => constructor.GetParameters()).ToArray();
         return type.GetProperties(BindingFlags.Instance | BindingFlags.Public)
             .Where(property =>
@@ -131,112 +157,28 @@ public sealed class MetamodelDescriptor
             .OrderBy(property => property.Name, StringComparer.Ordinal)
             .Select(property =>
             {
-                var memberType = property.PropertyType;
-                var shape = DescribeReference(memberType);
-                var collection = shape?.Item is not null;
-                var canContain = shape is null && !IsNonModel(memberType);
+                var shape = MemberShape.Of(property, nullability);
                 var declared = property.GetCustomAttribute<ModelContainmentAttribute>(inherit: true)?.IsContainment;
-                if (declared == true && !canContain)
+                if (declared == true && !shape.CanContain)
                     throw new InvalidOperationException(
                         $"'{property.DeclaringType}.{property.Name}' cannot be containment: references and scalar values are never containment."
                     );
                 return new ModelMember(
                     property,
-                    canContain && declared != false,
+                    shape.CanContain && declared != false,
                     property.GetCustomAttribute<ModelIdentifierAttribute>(inherit: true) is not null,
-                    shape?.Target,
-                    collection,
+                    shape.ReferenceTarget,
+                    shape.IsCollection && shape.ReachesReference,
                     property.GetCustomAttribute<ReferenceScopeAttribute>(inherit: true)?.Policy,
-                    shape?.KeyType
+                    shape.ReachesReference ? shape.KeyType : null
                 )
                 {
-                    ReferenceCollection = collection ? shape : null,
+                    Shape = shape,
                     DeclaredContainment = declared,
-                    CanContain = canContain,
                 };
             })
             .ToArray();
     }
-
-    /// <summary>Describes a reference or a collection whose values eventually reach a reference.</summary>
-    private static ReferenceShape? DescribeReference(Type type, HashSet<Type>? ancestors = null)
-    {
-        if (GetReferenceTarget(type) is { } target)
-            return new(target);
-        if (type == typeof(string) || !typeof(IEnumerable).IsAssignableFrom(type))
-            return null;
-
-        // A collection interface can name its own type as the element type; stop on cycles in the active chain.
-        ancestors ??= [];
-        if (!ancestors.Add(type))
-            return null;
-        try
-        {
-            var contracts = type.GetInterfaces().Prepend(type);
-            // Dictionary values are collection items; the enumerable key/value pairs are not.
-            foreach (var contract in contracts)
-            {
-                if (!contract.IsGenericType)
-                    continue;
-                var genericType = contract.GetGenericTypeDefinition();
-                if (genericType != typeof(IDictionary<,>) && genericType != typeof(IReadOnlyDictionary<,>))
-                    continue;
-                var arguments = contract.GenericTypeArguments;
-                if (DescribeReference(arguments[1], ancestors) is { } item)
-                    return new(item.Target, item, CreateItemReader(nameof(ReadMap), arguments), arguments[0]);
-            }
-
-            foreach (var contract in contracts)
-                if (
-                    contract.IsGenericType
-                    && contract.GetGenericTypeDefinition() == typeof(IEnumerable<>)
-                    && DescribeReference(contract.GenericTypeArguments[0], ancestors) is { } item
-                )
-                    return new(item.Target, item, CreateItemReader(nameof(ReadSequence), contract.GenericTypeArguments));
-            return null;
-        }
-        finally
-        {
-            ancestors.Remove(type);
-        }
-    }
-
-    /// <summary>Closes a generic item reader once per collection shape for reuse across model instances.</summary>
-    private static Func<object, IEnumerable<(ReferenceItem Item, object? Value)>> CreateItemReader(string method, Type[] arguments) =>
-        typeof(MetamodelDescriptor)
-            .GetMethod(method, BindingFlags.NonPublic | BindingFlags.Static)!
-            .MakeGenericMethod(arguments)
-            .CreateDelegate<Func<object, IEnumerable<(ReferenceItem, object?)>>>();
-
-    /// <summary>Uses dictionary keys as reference positions and returns values as potential references.</summary>
-    private static IEnumerable<(ReferenceItem, object?)> ReadMap<TKey, TValue>(object value)
-    {
-        foreach (var (key, item) in (IEnumerable<KeyValuePair<TKey, TValue>>)value)
-            yield return (new(null, key), item);
-    }
-
-    /// <summary>Uses enumeration order to assign zero-based positions to sequence items.</summary>
-    private static IEnumerable<(ReferenceItem, object?)> ReadSequence<T>(object value)
-    {
-        var index = 0;
-        foreach (var item in (IEnumerable<T>)value)
-            yield return (new(index++, null), item);
-    }
-
-    internal sealed record ReferenceShape(
-        Type Target,
-        ReferenceShape? Item = null,
-        Func<object, IEnumerable<(ReferenceItem Item, object? Value)>>? ReadItems = null,
-        Type? KeyType = null
-    );
-
-    /// <summary>The target type of a <see cref="ModelReference{T}"/> type, otherwise null.</summary>
-    internal static Type? GetReferenceTarget(Type type) =>
-        type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ModelReference<>) ? type.GenericTypeArguments[0] : null;
-
-    /// <summary>Recognises scalars and reference wrappers that must never be traversed as contained models.</summary>
-    private static bool IsNonModel(Type type) =>
-        type.IsValueType || type == typeof(string) || type == typeof(Uri) || type == typeof(Version) || typeof(IModelReference).IsAssignableFrom(type);
 }
 
 /// <summary>Static modelling metadata for a serialisable property.</summary>
@@ -260,8 +202,19 @@ public sealed record ModelMember(
     /// <summary>The <see cref="ModelContainmentAttribute"/> value, or null when containment follows the property's type.</summary>
     public bool? DeclaredContainment { get; init; }
 
-    // Whether the property's type can hold model elements, whatever its declared or overridden containment.
-    internal bool CanContain { get; init; }
+    /// <summary>The member's structure and nullability, computed once from its CLR type.</summary>
+    internal MemberShape Shape { get; init; } = null!;
 
-    internal MetamodelDescriptor.ReferenceShape? ReferenceCollection { get; init; }
+    // Whether the property's type can hold model elements, whatever its declared or overridden containment.
+    internal bool CanContain => Shape.CanContain;
+}
+
+/// <summary>The part a member plays in a workspace override.</summary>
+internal enum MemberRole
+{
+    /// <summary>The member is, or collects, references.</summary>
+    Reference,
+
+    /// <summary>The member can hold model elements.</summary>
+    Containable,
 }

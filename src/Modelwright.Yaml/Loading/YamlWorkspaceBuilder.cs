@@ -31,14 +31,14 @@ public sealed class YamlWorkspaceBuilder
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceIdentity);
         ArgumentNullException.ThrowIfNull(text);
-        return Build([(sourceIdentity, text, null)], [], cancellationToken);
+        return Build([new(sourceIdentity, text, null)], [], cancellationToken);
     }
 
     /// <summary>Builds a workspace from provider text without consulting the filesystem.</summary>
     public WorkspaceSnapshot Build(IModelDocumentProvider provider, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(provider);
-        return Build(provider.GetDocuments().Select(document => (document.Identity, (string?)document.Text, document.RootType)), [], cancellationToken);
+        return Build(provider.GetDocuments().Select(document => new DocumentInput(document.Identity, document.Text, document.RootType)), [], cancellationToken);
     }
 
     /// <summary>Discovers and reads matching files in a repository directory without following symbolic links.</summary>
@@ -49,7 +49,7 @@ public sealed class YamlWorkspaceBuilder
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(repositoryDirectory);
         var root = Path.GetFullPath(repositoryDirectory);
-        List<(string Identity, string? Text, Type? RootType)> inputs = [];
+        List<DocumentInput> inputs = [];
         List<Diagnostic> diagnostics = [];
         try
         {
@@ -75,7 +75,7 @@ public sealed class YamlWorkspaceBuilder
                     diagnostics.Add(YamlDiagnostics.DocumentReadFailed(identity, exception));
                 }
                 // A discovered but unreadable file still counts towards its registration's cardinality.
-                inputs.Add((identity, text, null));
+                inputs.Add(new(identity, text, null));
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -87,88 +87,30 @@ public sealed class YamlWorkspaceBuilder
 
     /// <summary>Selects one registration per input identity and builds a snapshot with typed documents and source locations.</summary>
     private WorkspaceSnapshot Build(
-        IEnumerable<(string Identity, string? Text, Type? RootType)> inputs,
+        IEnumerable<DocumentInput> inputs,
         List<Diagnostic> diagnostics,
         CancellationToken cancellationToken,
         IServiceProvider? services = null
     )
     {
+        var selection = DocumentSelection.Select(registrations, inputs, cancellationToken);
+        diagnostics.AddRange(selection.Diagnostics);
         var sourceMap = new WorkspaceSourceMapBuilder();
-        ReportRegistrationConflicts(diagnostics);
         List<WorkspaceDocument> documents = [];
-        Dictionary<ModelDocumentRegistration, int> counts = [];
-        HashSet<ModelDocumentRegistration> uncertain = [];
-        foreach (var group in inputs.GroupBy(document => document.Identity, StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal))
+        foreach (var (identity, text, registration) in selection.Documents)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var identity = group.Key;
-            var input = group.First();
-            if (group.Skip(1).Any())
-            {
-                diagnostics.Add(YamlDiagnostics.RepeatedIdentity(identity));
-                uncertain.UnionWith(registrations.Where(registration => registration.Matches(identity)));
-                documents.Add(new(identity, Text: null, RootType: null, Root: null));
-                continue;
-            }
-
-            var matches = registrations
-                .Where(registration => registration.Matches(identity) && (input.RootType is null || input.RootType == registration.RootType))
-                .ToArray();
-            if (matches.Length != 1)
-            {
-                diagnostics.Add(
-                    matches.Length == 0 ? YamlDiagnostics.NoRegistration(identity, input.RootType) : YamlDiagnostics.AmbiguousRegistration(identity, matches)
-                );
-                uncertain.UnionWith(registrations.Where(registration => registration.Matches(identity)));
-                documents.Add(new(identity, input.Text, RootType: null, Root: null));
-                continue;
-            }
-
-            var selected = matches[0];
-            counts[selected] = counts.GetValueOrDefault(selected) + 1;
             documents.Add(
-                input.Text is { } text
-                    ? YamlJsonDocument.Read(identity, text, selected.RootType, diagnostics, sourceMap)
-                    : new(identity, Text: null, selected.RootType, Root: null)
+                registration is null ? new(identity, text, RootType: null, Root: null)
+                : text is null ? new(identity, Text: null, registration.RootType, Root: null)
+                : YamlJsonDocument.Read(identity, text, registration.RootType, diagnostics, sourceMap)
             );
         }
 
-        // Ambiguous identities may account for a missing singleton; report their primary error instead.
-        foreach (var registration in registrations)
-        {
-            var count = counts.GetValueOrDefault(registration);
-            if (registration.Cardinality == DocumentCardinality.Singleton && (count > 1 || count == 0 && !uncertain.Contains(registration)))
-                diagnostics.Add(YamlDiagnostics.SingletonCardinality(registration, count));
-        }
-        return Workspace.BuildDocuments(documents, diagnostics, sourceMap.Build(), cancellationToken, services);
-    }
-
-    /// <summary>Reports duplicate root registrations and schema destinations reused by different root types.</summary>
-    private void ReportRegistrationConflicts(List<Diagnostic> diagnostics)
-    {
-        foreach (var group in registrations.GroupBy(registration => registration.RootType))
-            if (group.Skip(1).Any())
-                diagnostics.Add(YamlDiagnostics.RepeatedRegistration(group.Key));
-
-        foreach (var (path, message) in SchemaDestinationConflicts())
-            diagnostics.Add(YamlDiagnostics.SharedSchemaDestination(path, message));
-    }
-
-    /// <summary>Finds schema destinations shared by different types, ignoring case to keep generated paths portable.</summary>
-    internal IEnumerable<(string Path, string Message)> SchemaDestinationConflicts()
-    {
-        foreach (
-            var group in registrations
-                .GroupBy(registration => registration.SchemaPath, StringComparer.OrdinalIgnoreCase)
-                .OrderBy(group => group.Min(registration => registration.SchemaPath), StringComparer.Ordinal)
-        )
-        {
-            var types = group.Select(registration => registration.RootType).Distinct().Select(type => type.ToString()).Order(StringComparer.Ordinal).ToArray();
-            if (types.Length > 1)
-                yield return (
-                    group.Select(registration => registration.SchemaPath).Min(StringComparer.Ordinal)!,
-                    YamlDiagnostics.SharedSchemaDestinationMessage(types)
-                );
-        }
+        // A failed document may have held the target of a reference, so unresolved and wrong-type targets prove nothing.
+        Func<Diagnostic, bool>? keep = documents.Exists(static document => document.Root is null)
+            ? static diagnostic => diagnostic.Code is not (ModelDiagnostics.UnresolvedReferenceCode or ModelDiagnostics.WrongReferenceTypeCode)
+            : null;
+        return Workspace.BuildDocuments(new(documents, diagnostics, sourceMap.Build(), keep), cancellationToken, services);
     }
 }

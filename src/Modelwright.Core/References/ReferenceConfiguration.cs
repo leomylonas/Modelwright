@@ -46,11 +46,17 @@ internal sealed class ReferenceConfiguration
         model.OpensScope = opensScope;
     }
 
-    /// <summary>Registers a resolution policy against a property slot so an override also applies to inherited implementations.</summary>
-    internal void SetPolicy(Type type, PropertyInfo property, ReferencePolicy policy)
+    /// <summary>Registers a resolution policy against a reference property slot so an override also applies to inherited implementations.</summary>
+    /// <exception cref="ArgumentException">The type has no reference property of that name.</exception>
+    internal void SetPolicy(Type type, string memberName, ReferencePolicy policy)
     {
-        SetRule(GetOrAdd(type).Policies, type, property, policy, "a different reference policy override");
+        var member = MetamodelDescriptor.For(type).RequireMember(memberName, MemberRole.Reference);
+        SetRule(GetOrAdd(type).Policies, type, member.Property, policy, "a different reference policy override");
     }
+
+    /// <summary>Adds a strategy contributing extra index entries for elements assignable to <typeparamref name="T"/>.</summary>
+    internal void AddIndexStrategy<T>(Func<T, ModelIndexContext, IEnumerable<ModelIndexEntry>> strategy)
+        where T : class => IndexStrategies.Add((typeof(T), (element, context) => strategy((T)element, context)));
 
     /// <summary>Finds the most specific registered identifier selector, or null to use declared metadata.</summary>
     internal Func<object, string?>? GetIdentifier(Type type)
@@ -76,10 +82,12 @@ internal sealed class ReferenceConfiguration
 
     internal bool HasContainmentOverrides { get; private set; }
 
-    /// <summary>Overrides containment for a property slot and enables override lookup during traversal.</summary>
-    internal void SetContainment(Type type, PropertyInfo property, bool isContainment)
+    /// <summary>Overrides containment for a property slot that can hold model elements and enables override lookup during traversal.</summary>
+    /// <exception cref="ArgumentException">The type has no such property of that name.</exception>
+    internal void SetContainment(Type type, string memberName, bool isContainment)
     {
-        SetRule(GetOrAdd(type).Containment, type, property, isContainment, "a contradictory containment override");
+        var member = MetamodelDescriptor.For(type).RequireMember(memberName, MemberRole.Containable);
+        SetRule(GetOrAdd(type).Containment, type, member.Property, isContainment, "a contradictory containment override");
         HasContainmentOverrides = true;
     }
 

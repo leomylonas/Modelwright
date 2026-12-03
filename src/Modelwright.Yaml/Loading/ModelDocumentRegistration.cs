@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using Modelwright.Core;
 
 namespace Modelwright.Yaml;
 
@@ -42,6 +43,35 @@ public sealed class ModelDocumentRegistration
 
     /// <summary>Tests a slash-separated document identity against the registration's case-sensitive glob.</summary>
     internal bool Matches(string identity) => matcher.IsMatch(identity);
+
+    /// <summary>Reports duplicate root registrations and schema destinations reused by different root types.</summary>
+    internal static IEnumerable<Diagnostic> Conflicts(IReadOnlyList<ModelDocumentRegistration> registrations)
+    {
+        foreach (var group in registrations.GroupBy(registration => registration.RootType))
+            if (group.Skip(1).Any())
+                yield return YamlDiagnostics.RepeatedRegistration(group.Key);
+
+        foreach (var (path, message) in SchemaDestinationConflicts(registrations))
+            yield return YamlDiagnostics.SharedSchemaDestination(path, message);
+    }
+
+    /// <summary>Finds schema destinations shared by different types, ignoring case to keep generated paths portable.</summary>
+    internal static IEnumerable<(string Path, string Message)> SchemaDestinationConflicts(IEnumerable<ModelDocumentRegistration> registrations)
+    {
+        foreach (
+            var group in registrations
+                .GroupBy(registration => registration.SchemaPath, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(group => group.Min(registration => registration.SchemaPath), StringComparer.Ordinal)
+        )
+        {
+            var types = group.Select(registration => registration.RootType).Distinct().Select(type => type.ToString()).Order(StringComparer.Ordinal).ToArray();
+            if (types.Length > 1)
+                yield return (
+                    group.Select(registration => registration.SchemaPath).Min(StringComparer.Ordinal)!,
+                    YamlDiagnostics.SharedSchemaDestinationMessage(types)
+                );
+        }
+    }
 
     /// <summary>Requires repository-relative path segments without traversal or platform-specific separators.</summary>
     internal static void ValidatePath(string path, string parameter)

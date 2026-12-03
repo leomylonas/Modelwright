@@ -6,13 +6,7 @@ public sealed class WorkspaceSnapshot
     private readonly Dictionary<object, ElementPlacement> placements = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>Indexes containment in depth-first order, then resolves references against the completed model tree.</summary>
-    internal WorkspaceSnapshot(
-        IEnumerable<object> candidates,
-        ReferenceConfiguration configuration,
-        WorkspaceSourceMap? sourceMap = null,
-        List<WorkspaceDocument>? documents = null,
-        List<Diagnostic>? documentDiagnostics = null
-    )
+    internal WorkspaceSnapshot(IEnumerable<object> candidates, ReferenceConfiguration configuration, LoadedDocuments? loaded = null)
     {
         var roots = new List<object>();
         var elements = new List<object>();
@@ -20,7 +14,7 @@ public sealed class WorkspaceSnapshot
         var pending = new Stack<(object Element, IEnumerator<object> Children)>();
 
         // Document loaders can supply locations keyed by the same instances used for containment.
-        SourceMap = sourceMap ?? WorkspaceSourceMap.Empty;
+        SourceMap = loaded?.SourceMap ?? WorkspaceSourceMap.Empty;
 
         // Reserve every root first so an earlier root cannot claim a later root as a child.
         foreach (var candidate in candidates)
@@ -55,13 +49,12 @@ public sealed class WorkspaceSnapshot
 
         Roots = roots.AsReadOnly();
         Elements = elements.AsReadOnly();
-        Documents = documents?.AsReadOnly() ?? (IReadOnlyList<WorkspaceDocument>)[];
+        Documents = loaded?.Documents.AsReadOnly() ?? (IReadOnlyList<WorkspaceDocument>)[];
         Registry = new ModelRegistry(this, configuration, diagnostics);
-        // Index and resolve what loaded, but missing/wrong-type targets may be in a failed document.
-        if (documents?.Exists(static document => document.Root is null) == true)
-            diagnostics.RemoveAll(static diagnostic => diagnostic.Code is ModelDiagnostics.UnresolvedReferenceCode or ModelDiagnostics.WrongReferenceTypeCode);
-        if (documentDiagnostics is not null)
-            diagnostics.AddRange(documentDiagnostics);
+        if (loaded?.KeepIndexDiagnostic is { } keep)
+            diagnostics.RemoveAll(diagnostic => !keep(diagnostic));
+        if (loaded is not null)
+            diagnostics.AddRange(loaded.Diagnostics);
         Diagnostics = Diagnostic.Sorted(diagnostics);
         IsValid = !Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
 

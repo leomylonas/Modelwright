@@ -64,13 +64,21 @@ public static partial class ModelSchemaExporter
         return document.ToJsonString(WriterOptions) + "\n";
     }
 
+    /// <summary>Lists the registered schema destinations in ordinal order without rendering any schema text.</summary>
+    /// <exception cref="InvalidOperationException">Different root types share one schema destination.</exception>
+    public static IReadOnlyList<string> Paths(YamlWorkspaceBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        foreach (var (_, message) in ModelDocumentRegistration.SchemaDestinationConflicts(builder.Registrations))
+            throw new InvalidOperationException(message);
+        return builder.Registrations.Select(registration => registration.SchemaPath).Distinct().Order(StringComparer.Ordinal).ToArray();
+    }
+
     /// <summary>Exports every registered schema, ordered by destination so output never depends on registration order.</summary>
     /// <exception cref="InvalidOperationException">Different root types share one schema destination.</exception>
     public static IReadOnlyList<ModelSchema> Export(YamlWorkspaceBuilder builder)
     {
-        ArgumentNullException.ThrowIfNull(builder);
-        foreach (var (_, message) in builder.SchemaDestinationConflicts())
-            throw new InvalidOperationException(message);
+        Paths(builder);
         var destinations = builder
             .Registrations.Select(registration => (registration.SchemaPath, registration.RootType))
             .Distinct()

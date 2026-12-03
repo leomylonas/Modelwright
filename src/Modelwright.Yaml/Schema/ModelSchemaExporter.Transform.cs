@@ -13,7 +13,7 @@ public static partial class ModelSchemaExporter
     private static JsonNode Transform(JsonSchemaExporterContext context, JsonNode node)
     {
         var type = context.TypeInfo.Type;
-        if (IsReference(type))
+        if (MemberShape.Of(type).Kind == ShapeKind.Reference)
             return ReferenceSchema(null, context.PropertyInfo is { IsGetNullable: true } or { IsSetNullable: true });
         if (node is not JsonObject schema)
             return node;
@@ -35,7 +35,7 @@ public static partial class ModelSchemaExporter
             case JsonTypeInfoKind.Object when schema["properties"] is JsonObject members:
                 foreach (var member in context.TypeInfo.Properties)
                 {
-                    if (!IsReference(member.PropertyType) || members[member.Name] is not JsonObject slot)
+                    if (MemberShape.Of(member.PropertyType).Kind != ShapeKind.Reference || members[member.Name] is not JsonObject slot)
                         continue;
                     if (!slot.ContainsKey("type"))
                         members[member.Name] = slot = ReferenceSchema(slot, member is { IsGetNullable: true } or { IsSetNullable: true });
@@ -44,7 +44,7 @@ public static partial class ModelSchemaExporter
                 break;
             case JsonTypeInfoKind.Enumerable or JsonTypeInfoKind.Dictionary:
                 var keyword = context.TypeInfo.Kind == JsonTypeInfoKind.Dictionary ? "additionalProperties" : "items";
-                if (ElementType(type) is { } elementType && IsReference(elementType) && !schema.ContainsKey(keyword))
+                if (MemberShape.Of(type).Item is { Kind: ShapeKind.Reference } && !schema.ContainsKey(keyword))
                     schema[keyword] = ReferenceSchema(null, false);
                 break;
         }
@@ -68,15 +68,6 @@ public static partial class ModelSchemaExporter
         )
             schema["description"] = description.Description;
     }
-
-    /// <summary>Recognises model reference wrappers, whose schema describes the identifier rather than the target.</summary>
-    private static bool IsReference(Type type) => MetamodelDescriptor.GetReferenceTarget(type) is not null;
-
-    /// <summary>Gets the array item or the last generic argument, which is the value type for a dictionary.</summary>
-    private static Type? ElementType(Type collection) =>
-        collection.IsArray ? collection.GetElementType()
-        : collection.IsGenericType ? collection.GenericTypeArguments[^1]
-        : null;
 
     /// <summary>Describes a nonblank identifier while retaining keywords such as a constructor default.</summary>
     private static JsonObject ReferenceSchema(JsonObject? existing, bool nullable)

@@ -47,7 +47,7 @@ internal static class YamlJsonDocument
         var buffer = new ArrayBufferWriter<byte>();
         List<TokenLocation> locations = [];
         using (var writer = new Utf8JsonWriter(buffer))
-            tree = WriteValue(parser, writer, locations, lines, rootType, null, 0);
+            tree = WriteValue(parser, writer, locations, lines, MemberShape.Of(rootType), 0);
         parser.Consume<DocumentEnd>();
         parser.Consume<StreamEnd>();
 
@@ -79,13 +79,11 @@ internal static class YamlJsonDocument
         Utf8JsonWriter writer,
         List<TokenLocation> locations,
         YamlSourceLines lines,
-        Type? type,
-        NullabilityInfo? nullability,
+        MemberShape? shape,
         int depth
     )
     {
         var current = parser.Current!;
-        var contract = type is null ? null : YamlModelContract.Options.GetTypeInfo(type);
         const int maxDepth = 64;
         if (depth == maxDepth)
             throw Error(current, YamlDiagnostics.NestingLimitExceeded(maxDepth));
@@ -112,19 +110,13 @@ internal static class YamlJsonDocument
                         throw Error(key, YamlDiagnostics.DuplicateMappingKey(key.Value));
                     writer.WritePropertyName(key.Value);
                     Track(writer, locations, key.Start, key.End);
-                    var member = contract?.Kind switch
+                    var value = shape?.Kind switch
                     {
-                        JsonTypeInfoKind.Object => YamlModelContract.GetMember(contract, key.Value),
-                        JsonTypeInfoKind.Dictionary => new(contract.ElementType, YamlModelContract.GetItemNullability(nullability)),
-                        _ => default,
+                        ShapeKind.Model => YamlModelContract.GetMember(shape.Type, key.Value)?.Member.Shape,
+                        ShapeKind.Map => shape.Item,
+                        _ => null,
                     };
-                    entries.Add(
-                        new(
-                            key.Value,
-                            lines.Range(key.Start, key.End),
-                            WriteValue(parser, writer, locations, lines, member.Type, member.Nullability, depth + 1)
-                        )
-                    );
+                    entries.Add(new(key.Value, lines.Range(key.Start, key.End), WriteValue(parser, writer, locations, lines, value, depth + 1)));
                 }
                 var mappingEnd = parser.Consume<MappingEnd>();
                 writer.WriteEndObject();
@@ -143,11 +135,10 @@ internal static class YamlJsonDocument
                 parser.MoveNext();
                 writer.WriteStartArray();
                 Track(writer, locations, current.Start, current.End);
-                var elementType = contract?.Kind == JsonTypeInfoKind.Enumerable ? contract.ElementType : null;
-                var elementNullability = YamlModelContract.GetItemNullability(nullability);
+                var element = shape?.Kind == ShapeKind.Sequence ? shape.Item : null;
                 List<YamlNode> items = [];
                 while (!parser.Accept<SequenceEnd>(out _))
-                    items.Add(WriteValue(parser, writer, locations, lines, elementType, elementNullability, depth + 1));
+                    items.Add(WriteValue(parser, writer, locations, lines, element, depth + 1));
                 var sequenceEnd = parser.Consume<SequenceEnd>();
                 writer.WriteEndArray();
                 Track(writer, locations, current.Start, sequenceEnd.End);
@@ -159,10 +150,10 @@ internal static class YamlJsonDocument
                 parser.MoveNext();
                 // Only plain scalars are eligible for non-string JSON types; quoted values retain their spelling.
                 var scalarKind = scalar.Style == ScalarStyle.Plain ? YamlScalar.Classify(scalar.Value) : JsonTokenType.String;
-                if (scalarKind == JsonTokenType.Null && (depth == 0 || nullability?.WriteState == NullabilityState.NotNull))
+                if (scalarKind == JsonTokenType.Null && (depth == 0 || shape?.Nullability == ShapeNullability.NotNull))
                     throw new DocumentContractException(YamlDiagnostics.NonNullValueRequired, lines.Range(scalar.Start, scalar.End));
                 // The JSON enum converter also accepts case-insensitive names, which this contract forbids.
-                var enumType = type is null ? null : Nullable.GetUnderlyingType(type) ?? type;
+                var enumType = shape is null ? null : Nullable.GetUnderlyingType(shape.Type) ?? shape.Type;
                 if (
                     enumType?.IsEnum == true
                     && scalarKind != JsonTokenType.Null

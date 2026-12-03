@@ -19,9 +19,6 @@ public sealed class CliHost
     /// <summary>Exit code for a usage error.</summary>
     public const int UsageError = 2;
 
-    /// <summary>Maps a command's error count to its exit code.</summary>
-    internal static int ExitCode(int errors) => errors == 0 ? Success : Failure;
-
     private readonly YamlWorkspaceBuilder yaml;
     private readonly string? defaultRoot;
     private readonly Func<GenerationPathOptions> paths;

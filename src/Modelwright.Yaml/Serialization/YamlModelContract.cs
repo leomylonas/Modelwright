@@ -11,7 +11,7 @@ namespace Modelwright.Yaml;
 
 internal static class YamlModelContract
 {
-    private static readonly ConcurrentDictionary<Type, Dictionary<string, Member>> Members = new();
+    private static readonly ConcurrentDictionary<Type, Dictionary<string, ContractMember>> Members = new();
     private static readonly ConcurrentDictionary<Type, EnumNames> Enums = new();
     private static readonly ConcurrentDictionary<Type, Func<string, object>> DictionaryKeys = new();
 
@@ -33,26 +33,19 @@ internal static class YamlModelContract
         return options;
     }
 
-    /// <summary>Looks up a serialized member's CLR type and nullability without resolving by CLR property name.</summary>
-    internal static Member GetMember(JsonTypeInfo contract, string key) =>
+    /// <summary>Looks up a serialized member by its contract name, without resolving by CLR property name.</summary>
+    internal static ContractMember? GetMember(Type type, string key) =>
         Members
-            .GetOrAdd(contract.Type, _ =>
+            .GetOrAdd(type, static type =>
             {
-                var nullability = new NullabilityInfoContext();
-                return contract.Properties.ToDictionary(
-                    property => property.Name,
-                    property => new Member(
-                        property.PropertyType,
-                        property.AttributeProvider is PropertyInfo clrProperty ? nullability.Create(clrProperty) : null
-                    ),
-                    StringComparer.Ordinal
-                );
+                var descriptor = MetamodelDescriptor.For(type);
+                var members = new Dictionary<string, ContractMember>(StringComparer.Ordinal);
+                foreach (var property in Options.GetTypeInfo(type).Properties)
+                    if (property.AttributeProvider is PropertyInfo clr && descriptor.FindMember(clr) is { } member)
+                        members[property.Name] = new(property, member);
+                return members;
             })
             .GetValueOrDefault(key);
-
-    /// <summary>Gets nullability for an array item, a sequence item or a dictionary value.</summary>
-    internal static NullabilityInfo? GetItemNullability(NullabilityInfo? nullability) =>
-        nullability?.ElementType ?? (nullability?.GenericTypeArguments.Length > 0 ? nullability.GenericTypeArguments[^1] : null);
 
     /// <summary>Tests exact enum spelling when the converter publishes a finite list of names.</summary>
     internal static bool MatchesEnumSpelling(Type type, string name) =>
@@ -105,29 +98,24 @@ internal static class YamlModelContract
             return;
 
         contract.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow;
-        var members = MetamodelDescriptor.For(contract.Type).Members;
+        var descriptor = MetamodelDescriptor.For(contract.Type);
         for (var i = contract.Properties.Count - 1; i >= 0; i--)
         {
             var property = contract.Properties[i];
-            if (
-                property.IsExtensionData
-                || property.AttributeProvider is not PropertyInfo clrProperty
-                || !members.Any(member =>
-                    member.Property.DeclaringType == clrProperty.DeclaringType && member.Property.HasSameMetadataDefinitionAs(clrProperty)
-                )
-            )
+            if (property.IsExtensionData || property.AttributeProvider is not PropertyInfo clr || descriptor.FindMember(clr) is null)
                 contract.Properties.RemoveAt(i);
         }
     }
 
-    internal readonly record struct Member(Type? Type, NullabilityInfo? Nullability);
+    /// <summary>A serialised property paired with the descriptor member it was derived from.</summary>
+    internal sealed record ContractMember(JsonPropertyInfo Json, ModelMember Member);
 
     private readonly record struct EnumNames(HashSet<string>? Names);
 
     private sealed class ModelReferenceConverterFactory : JsonConverterFactory
     {
         /// <summary>Handles only model reference wrappers, not arbitrary types that have an identifier.</summary>
-        public override bool CanConvert(Type typeToConvert) => MetamodelDescriptor.GetReferenceTarget(typeToConvert) is not null;
+        public override bool CanConvert(Type typeToConvert) => MemberShape.GetReferenceTarget(typeToConvert) is not null;
 
         /// <summary>Creates a converter closed over the target CLR type of the reference.</summary>
         public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options) =>

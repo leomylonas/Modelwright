@@ -5,24 +5,8 @@ namespace Modelwright.Generation;
 
 internal static class OwnedFileIntegrity
 {
-    /// <summary>Reads an owned file and checks its structure if present, leaving missing-file handling to the caller.</summary>
-    internal static Diagnostic? ReadAndCheck(
-        ManifestEntry entry,
-        ValidatedGenerationPath manifestPath,
-        ValidatedGenerationPath path,
-        out byte[]? content,
-        out RegionOutput? regions
-    )
-    {
-        content = GenerationFiles.Read(path.FullPath);
-        if (content is not null)
-            return Check(entry, manifestPath, content, out regions);
-        regions = null;
-        return null;
-    }
-
     /// <summary>Verifies the content against its manifest entry and returns parsed regions for preserved-region outputs.</summary>
-    private static Diagnostic? Check(ManifestEntry entry, ValidatedGenerationPath manifestPath, byte[] content, out RegionOutput? regions)
+    internal static Diagnostic? Check(ManifestEntry entry, ValidatedGenerationPath manifestPath, byte[] content, out RegionOutput? regions)
     {
         regions = null;
         string text;

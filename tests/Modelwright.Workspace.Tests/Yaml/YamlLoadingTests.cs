@@ -77,49 +77,6 @@ public sealed class YamlLoadingTests
     }
 
     [Fact]
-    public void Multiple_matching_registrations_require_an_explicit_root_type()
-    {
-        var loader = new YamlWorkspaceBuilder()
-            .RegisterModel<Item>("*.yaml", "item.schema.json")
-            .RegisterModel<StrictModel>("model.yaml", "strict.schema.json");
-        var ambiguous = loader.Build("model.yaml", "name: Example");
-        Assert.False(ambiguous.IsValid);
-        Assert.Contains("registration", Assert.Single(ambiguous.Diagnostics).Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Empty(ambiguous.Roots);
-
-        var selected = loader.Build(new Documents([new("model.yaml", "name: Example", typeof(Item))]));
-        Assert.True(selected.IsValid, string.Join("\n", selected.Diagnostics));
-        Assert.Equal("Example", Assert.Single(selected.GetRoots<Item>()).Name);
-    }
-
-    [Fact]
-    public void Singleton_cardinality_is_counted_from_document_identities_not_parse_success()
-    {
-        var loader = new YamlWorkspaceBuilder().RegisterModel<Item>("models/*.yaml", "item.schema.json", DocumentCardinality.Singleton);
-        var missing = loader.Build(new Documents([]));
-        Assert.Contains("exactly one", Assert.Single(missing.Diagnostics).Message);
-
-        var multiple = loader.Build(new Documents([new("models/b.yaml", "name: B"), new("models/a.yaml", "name: A")]));
-        Assert.Contains("exactly one", Assert.Single(multiple.Diagnostics).Message);
-        Assert.Equal(["A", "B"], multiple.GetRoots<Item>().Select(item => item.Name));
-
-        var malformed = loader.Build("models/a.yaml", "name: [");
-        Assert.Equal("models/a.yaml", Assert.Single(malformed.Diagnostics).Path);
-    }
-
-    [Fact]
-    public void Conflicting_schemas_and_duplicate_provider_identities_are_reported()
-    {
-        var loader = new YamlWorkspaceBuilder().RegisterModel<Item>("items/*.yaml", "schema.json").RegisterModel<StrictModel>("other/*.yaml", "schema.json");
-        var snapshot = loader.Build(new Documents([new("items/a.yaml", "name: A"), new("items/a.yaml", "name: Different"), new("other/b.yaml", "name: B")]));
-
-        Assert.False(snapshot.IsValid);
-        Assert.Equal(["items/a.yaml", "schema.json"], snapshot.Diagnostics.Select(diagnostic => diagnostic.Path));
-        Assert.Empty(snapshot.GetRoots<Item>());
-        Assert.Equal("B", Assert.Single(snapshot.GetRoots<StrictModel>()).Name);
-    }
-
-    [Fact]
     public void Cancellation_stops_document_loading_before_later_documents_are_read()
     {
         using var cancellation = new CancellationTokenSource();

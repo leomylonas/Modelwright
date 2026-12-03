@@ -16,20 +16,4 @@ internal static class DiagnosticFormat
         var message = diagnostic.Message.ReplaceLineEndings(" ");
         return $"{prefix}{severity} {diagnostic.Code}: {message}{suffix}";
     }
-
-    /// <summary>Writes one line per sorted diagnostic and counts errors and warnings separately for the command summary.</summary>
-    internal static (int Errors, int Warnings) Write(IEnumerable<Diagnostic> diagnostics, TextWriter error)
-    {
-        int errors = 0,
-            warnings = 0;
-        foreach (var diagnostic in Diagnostic.Sorted(diagnostics))
-        {
-            error.WriteLine(Format(diagnostic));
-            if (diagnostic.Severity == DiagnosticSeverity.Error)
-                errors++;
-            else if (diagnostic.Severity == DiagnosticSeverity.Warning)
-                warnings++;
-        }
-        return (errors, warnings);
-    }
 }

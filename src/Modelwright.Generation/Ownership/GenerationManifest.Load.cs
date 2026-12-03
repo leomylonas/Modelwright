@@ -49,7 +49,7 @@ internal sealed partial record GenerationManifest
             ValidatedGenerationPath? path;
             if (inspectOwnedPaths)
             {
-                if (!policy.TryValidate(entry.Path, policy.OwnedKind(entry), out path, out error))
+                if (!policy.TryValidateOwned(entry, out path, out error))
                 {
                     if (!GenerationPathPolicy.TryNormalizeFilePath(entry.Path, out _))
                         error = InvalidOwnedPath(manifestPath, entry.Path, error);

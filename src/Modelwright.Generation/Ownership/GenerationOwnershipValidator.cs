@@ -12,28 +12,9 @@ public sealed class GenerationOwnershipValidator(GenerationPathOptions paths, st
     public GenerationOwnershipValidationResult ValidateOwnership(string? file = null, string? root = null, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ValidatedGenerationPath manifestPath;
-        GenerationPathPolicy policy;
-        string? currentPath = root ?? defaultRoot;
-        try
-        {
-            var canonicalRoot = GenerationRoot.Resolve(root, defaultRoot);
-            if (!GenerationPathPolicy.TryCreate(canonicalRoot, paths, out var createdPolicy, out var error))
-                return new([error]);
-            policy = createdPolicy;
-            currentPath = paths.ManifestPath;
-            if (!policy.TryValidate(currentPath, GenerationDestinationKind.Manifest, out var validatedManifest, out error))
-                return new([error]);
-            manifestPath = validatedManifest;
-        }
-        catch (Exception exception) when (GenerationFiles.IsIoFailure(exception))
-        {
-            return new([GenerationDiagnostics.IoError(currentPath, exception)]);
-        }
-
-        if (!GenerationManifest.TryLoad(policy, manifestPath, inspectOwnedPaths: false, cancellationToken, out var manifest, out var manifestError))
-            return new([manifestError]);
-        var (_, entries, ownedPaths) = manifest;
+        if (!OwnershipSession.TryOpen(paths, root, defaultRoot, inspectOwnedPaths: false, cancellationToken, out var session, out var error))
+            return new([error]);
+        var (_, entries, ownedPaths) = session.Manifest;
 
         string? selectedPath = null;
         if (file is not null && !GenerationPathPolicy.TryNormalizeFilePath(file, out selectedPath))
@@ -45,7 +26,7 @@ public sealed class GenerationOwnershipValidator(GenerationPathOptions paths, st
             cancellationToken.ThrowIfCancellationRequested();
             if (selectedPath is not null && ownedPaths[index].RelativePath != selectedPath)
                 continue;
-            CheckFile(policy, manifestPath, ownedPaths[index], entries[index], diagnostics, cancellationToken);
+            CheckFile(session, index, diagnostics, cancellationToken);
             if (selectedPath is not null)
                 return new(diagnostics);
         }
@@ -53,42 +34,25 @@ public sealed class GenerationOwnershipValidator(GenerationPathOptions paths, st
     }
 
     /// <summary>Validates a selected file's destination, generated structure and disabled-region defaults.</summary>
-    private static void CheckFile(
-        GenerationPathPolicy policy,
-        ValidatedGenerationPath manifestPath,
-        ValidatedGenerationPath path,
-        ManifestEntry entry,
-        List<Diagnostic> diagnostics,
-        CancellationToken cancellationToken
-    )
+    private static void CheckFile(OwnershipSession session, int index, List<Diagnostic> diagnostics, CancellationToken cancellationToken)
     {
-        if (policy.Inspect(path) is { } pathError)
+        var entry = session.Manifest.Entries[index];
+        if (session.Policy.Inspect(session.Manifest.OwnedPaths[index]) is { } pathError)
         {
             diagnostics.Add(pathError);
             return;
         }
 
-        byte[]? content;
-        RegionOutput? regions;
-        Diagnostic? integrityError;
-        try
+        var (content, regions, error) = session.Read(index);
+        if (error is not null)
         {
-            integrityError = OwnedFileIntegrity.ReadAndCheck(entry, manifestPath, path, out content, out regions);
-        }
-        catch (Exception exception) when (GenerationFiles.IsIoFailure(exception))
-        {
-            diagnostics.Add(GenerationDiagnostics.IoError(path.RelativePath, exception));
+            diagnostics.Add(error);
             return;
         }
         // Planning can recreate a missing managed file, but standalone validation reports it as an error.
         if (content is null)
         {
             diagnostics.Add(GenerationDiagnostics.OwnedFileMissing(entry));
-            return;
-        }
-        if (integrityError is not null)
-        {
-            diagnostics.Add(integrityError);
             return;
         }
         if (regions is null)
