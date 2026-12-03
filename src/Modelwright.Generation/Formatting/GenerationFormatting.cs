@@ -17,8 +17,8 @@ internal sealed class GenerationFormatting
         formatters.Add((formatter, stage));
     }
 
-    /// <summary>Runs the applicable formatters for one stage and returns the last accepted candidate and the first failure, if any.</summary>
-    internal async ValueTask<(RegionOutput Candidate, Diagnostic? Error)> ApplyAsync(
+    /// <summary>Runs the applicable formatters for one stage and reports whether any ran, along with the candidate and first failure.</summary>
+    internal async ValueTask<(RegionOutput Candidate, bool Applied, Diagnostic? Error)> ApplyAsync(
         RegionOutput candidate,
         FormatterStage stage,
         GenerationFormattingContext context,
@@ -27,6 +27,7 @@ internal sealed class GenerationFormatting
         bool markersAreOperative = true
     )
     {
+        var applied = false;
         foreach (var (formatter, registeredStage) in formatters)
         {
             if (registeredStage != stage)
@@ -37,7 +38,8 @@ internal sealed class GenerationFormatting
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!formatter.AppliesTo(context.DestinationPath))
                     continue;
-                var text = await formatter.FormatAsync(candidate.Text, context, cancellationToken).ConfigureAwait(false)
+                applied = true;
+                var text = await formatter.FormatAsync(TextLines.NormalizeLf(candidate.Text), context, cancellationToken).ConfigureAwait(false)
                     ?? throw new InvalidOperationException(GenerationDiagnostics.FormattingReturnedNull);
                 cancellationToken.ThrowIfCancellationRequested();
                 text = TextLines.NormalizeLf(text);
@@ -68,10 +70,10 @@ internal sealed class GenerationFormatting
                 return Failure(formatter, exception.Message);
             }
         }
-        return (candidate, null);
+        return (candidate, applied, null);
 
-        (RegionOutput, Diagnostic) Failure(IGenerationFormatter formatter, string message) =>
-            (candidate, GenerationDiagnostics.FormatterFailed(stage, formatter.GetType().Name, context.DestinationPath, transformation, message));
+        (RegionOutput, bool, Diagnostic) Failure(IGenerationFormatter formatter, string message) =>
+            (candidate, applied, GenerationDiagnostics.FormatterFailed(stage, formatter.GetType().Name, context.DestinationPath, transformation, message));
     }
 
     /// <summary>Checks that formatting preserved the region IDs, enabled states and comment styles in order.</summary>

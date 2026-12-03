@@ -5,6 +5,6 @@
 ## Consequences
 
 - Git is the only backup of custom code; the manifest cannot restore it.
-- A damaged manifest is an error (`GEN012`) and is never rebuilt from file names.
+- A damaged manifest is an error (`GEN012`, or `GEN016` for a stable ID repeated in the manifest) and is never rebuilt from file names.
 - Create-only files are never in the manifest, so they are never validated or deleted.
 - Formatters that change generated structure change the hashes, so use the same formatters for `check` and `generate`.

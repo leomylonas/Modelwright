@@ -12,7 +12,7 @@ Columns: **models** = `validate models`, **schema** = `schema`, **files** = `val
 | `MOD004` | error | - | - | error | error | error | A containment cycle, or an element with more than one parent |
 | `MOD005` | error | - | - | error | error | error | Several compatible targets are visible, or a shared wrapper resolves differently |
 | `MOD007` | error | - | - | error | error | error | An identifier is empty or contains `.` |
-| `MOD008` | error | - | - | error | error | error | A consumer validator threw an exception |
+| `MOD008` | error | - | - | error | error | error | A consumer validator or custom reference resolver threw an exception |
 | `YAML001` | error | - | - | error | error | error | The YAML is invalid or uses an unsupported feature |
 | `YAML002` | error | - | - | error | error | error | The data is incompatible with the registered type (unknown, duplicate or missing member, wrong type) |
 | `YAML003` | error | - | - | error | error | error | A registration or identity conflict |
@@ -24,7 +24,7 @@ Columns: **models** = `validate models`, **schema** = `schema`, **files** = `val
 | `GEN004` | - | - | error | error | error | error | A region ID is duplicated in a file |
 | `GEN005` | - | - | - | warning | warning | warning | An enabled region is removed, or released by switching to `CreateOnly` |
 | `GEN006` | - | - | error | - | - | - | An owned file is missing (`generate` recreates it silently) |
-| `GEN007` | - | error | - | error | error | error | Duplicate destination or stable ID, or a conflicting path or schema destination |
+| `GEN007` | - | error | - | error | error | error | Duplicate destination, or a conflicting path or schema destination |
 | `GEN008` | - | error | - | error | error | error | A destination exists and is not owned |
 | `GEN009` | - | - | - | error | - | - | An output, schema or the manifest is out of date (`check` only) |
 | `GEN010` | - | - | - | warning | warning | warning | A stale file with enabled regions will be deleted |
@@ -33,7 +33,7 @@ Columns: **models** = `validate models`, **schema** = `schema`, **files** = `val
 | `GEN013` | - | error | error | error | error | error | A filesystem read or write failed |
 | `GEN014` | - | - | - | error | error | error | A transformation or template threw |
 | `GEN015` | - | error | - | - | - | error | A file changed between planning and applying |
-| `GEN016` | - | error | error | error | error | error | A stable ID appears twice in the manifest |
+| `GEN016` | - | error | error | error | error | error | A stable ID is claimed twice, by two emitted outputs or in the manifest |
 | `GEN017` | - | - | - | error | error | error | A formatter failed, timed out or damaged a marker |
 | `CLI001` | error | error | error | error | error | error | A usage error (exit code 2): unknown command, bad or repeated option |
 | `CLI002` | error | error | error | error | error | error | The operation was cancelled |

@@ -21,15 +21,16 @@ internal static class GenerateCommand
         cancellationToken.ThrowIfCancellationRequested();
         WorkspaceSnapshot workspace;
         GenerationPlan plan;
-        // Validation and transformation resolve services from the same per-run scope.
+        // Validation, transformations and formatters share the same per-run scope.
         using (var provider = context.Yaml.Workspace.Services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true }))
         using (var scope = provider.CreateScope())
         {
             var services = scope.ServiceProvider;
             workspace = context.Yaml.BuildFromDirectory(context.Root, cancellationToken, services);
-            plan = context
-                .Generation.CreateEngine(context.Yaml, context.Options, context.Root, context.LineEnding)
-                .Plan(workspace, context.Root, cancellationToken, services);
+            var engine = context.Generation.CreateEngine(context.Yaml, context.Options, context.Root, context.LineEnding);
+            if (workspace.IsValid)
+                context.Generation.RegisterExtensions(engine, services);
+            plan = engine.Plan(workspace, context.Root, cancellationToken, services);
         }
 
         var diagnostics = mode switch

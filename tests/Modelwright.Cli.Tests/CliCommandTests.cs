@@ -222,6 +222,29 @@ public sealed class CliCommandTests : IDisposable
     }
 
     [Fact]
+    public void Generate_injects_shared_scoped_services_into_typed_transformations_and_formatters_in_registration_order()
+    {
+        var root = Repo();
+        var builder = new CliBuilder()
+            .RegisterModel<Shelf>("models/*.yaml", "schemas/shelf.schema.json")
+            .AddValidator<Book, RememberBookValidator>()
+            .AddTransformation("prepare-catalogue", (_, output) => output.Services!.GetRequiredService<ValidatedBook>().Name += " (prepared)")
+            .AddTransformation<CatalogueTransformation>()
+            .AddFormatter(new AppendFormatter(" | before"))
+            .AddFormatter<CatalogueFormatter>()
+            .AddFormatter(new AppendFormatter(" | after"));
+        builder.Services.AddScoped<ValidatedBook>();
+
+        var result = Run(builder, "generate", "--root", root);
+
+        Assert.Equal(0, result.Code);
+        Assert.Equal(
+            "Validated book: Hobbit (prepared) | before | formatted: Hobbit (prepared) | after",
+            File.ReadAllText(Path.Combine(root, "catalogue.txt"))
+        );
+    }
+
+    [Fact]
     public void Apply_failure_does_not_print_uncompleted_changes_as_success()
     {
         var root = Repo();
@@ -339,6 +362,20 @@ public sealed class CliCommandTests : IDisposable
         Assert.Equal(1, Run(Builder(), "validate", "files", "../escape.txt", "--root", root).Code);
         File.Delete(Path.Combine(root, "custom/Hobbit.txt"));
         Assert.Contains("GEN006", Run(Builder(), "validate", "files", "--root", root).Err);
+    }
+
+    [Fact]
+    public void Validate_files_checks_an_owned_file_selected_with_different_casing()
+    {
+        var root = Repo();
+        Assert.Equal(0, Run(Builder(), "generate", "--root", root).Code);
+        File.WriteAllText(Path.Combine(root, "out/Hobbit.txt"), "edited");
+
+        var selected = Run(Builder(), "validate", "files", "OUT/HOBBIT.TXT", "--root", root);
+
+        Assert.Equal(1, selected.Code);
+        Assert.Contains("out/Hobbit.txt: error GEN001", selected.Err);
+        Assert.DoesNotContain("not owned", selected.Out);
     }
 
     [Fact]
@@ -485,6 +522,23 @@ public sealed class CliCommandTests : IDisposable
     private sealed class RememberBookValidator(ValidatedBook book) : IModelValidator<Book>
     {
         public void Validate(Book element, ValidationContext context) => book.Name = element.Name;
+    }
+
+    private sealed class CatalogueTransformation(ValidatedBook book) : IGenerationTransformation
+    {
+        public void Emit(WorkspaceSnapshot workspace, GenerationEmissionContext context) => context.Emit("catalogue.txt", book.Render());
+    }
+
+    private sealed class CatalogueFormatter(ValidatedBook book) : IGenerationFormatter
+    {
+        public ValueTask<string> FormatAsync(string text, GenerationFormattingContext context, CancellationToken cancellationToken) =>
+            ValueTask.FromResult($"{text} | formatted: {book.Name}");
+    }
+
+    private sealed class AppendFormatter(string suffix) : IGenerationFormatter
+    {
+        public ValueTask<string> FormatAsync(string text, GenerationFormattingContext context, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(text + suffix);
     }
 
     private sealed class CountingValidator(CliCommandTests tests) : IModelValidator<Book>

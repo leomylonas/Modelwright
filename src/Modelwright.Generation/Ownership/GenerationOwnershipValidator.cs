@@ -24,7 +24,7 @@ public sealed class GenerationOwnershipValidator(GenerationPathOptions paths, st
         {
             cancellationToken.ThrowIfCancellationRequested();
             var described = ownership.Describe(index);
-            if (selectedPath is not null && described.Path.RelativePath != selectedPath)
+            if (selectedPath is not null && !GenerationPathPolicy.PathAliasComparer.Equals(described.Path.RelativePath, selectedPath))
                 continue;
             CheckFile(ownership, described, diagnostics, cancellationToken);
             if (selectedPath is not null)

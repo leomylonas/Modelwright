@@ -71,6 +71,21 @@ public sealed class GenerationOwnershipValidatorTests : IDisposable
     }
 
     [Fact]
+    public void CaseAliasSelectionReportsOwnershipErrorsAgainstTheManifestPath()
+    {
+        var options = new GenerationPathOptions(Manifest);
+        Generate(options, output => output.Emit(Output, "generated"));
+        File.WriteAllText(Absolute(Output), "edited");
+
+        var selected = new GenerationOwnershipValidator(options, root).ValidateOwnership(file: "GENERATED/Output.txt");
+
+        Assert.Null(selected.UnownedPath);
+        var error = Assert.Single(selected.Diagnostics);
+        Assert.Equal("GEN001", error.Code);
+        Assert.Equal(Output, error.Path);
+    }
+
+    [Fact]
     public void MalformedMarkersAddedToAnOverwriteFileAreReported()
     {
         var options = new GenerationPathOptions(Manifest);

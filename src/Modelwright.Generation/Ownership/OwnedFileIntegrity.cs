@@ -22,7 +22,6 @@ internal static class OwnedFileIntegrity
         string hash;
         if (entry.Mode == ManifestMode.PreserveRegions)
         {
-            text = TextLines.NormalizeLf(text);
             var parsed = ProtectedRegionParser.Parse(text, entry.Path);
             if (parsed.Diagnostics.Count != 0)
                 return parsed.Diagnostics[0] with { Transformation = entry.Transformation };

@@ -17,7 +17,20 @@ public sealed partial class ModelRegistry
         foreach (var (reference, member, item, nestedItemPath) in MetamodelDescriptor.For(element.GetType()).GetReferences(element))
         {
             var query = new ReferenceQuery(reference.Identifier, reference.TargetType, configuration.GetPolicy(element.GetType(), member), scopes[element]);
-            var match = Lookup(query);
+            var location = workspace.SourceMap.GetReferenceLocation(element, member.Property, item, nestedItemPath);
+            CandidateMatch match;
+            var resolverFailed = false;
+            try
+            {
+                match = Lookup(query);
+            }
+            catch (Exception exception)
+                when (query.Policy == ReferencePolicy.Custom && customResolver is { } resolver && exception is not OperationCanceledException)
+            {
+                diagnostics.Add(ModelDiagnostics.ReferenceResolverFailed(resolver, query, member.Property.Name, location, exception));
+                match = default;
+                resolverFailed = true;
+            }
             var target = match.Multiple is null ? match.First?.Target : null;
             if (!wrappers.TryAdd(reference, (references.Count, null)))
             {
@@ -26,14 +39,13 @@ public sealed partial class ModelRegistry
                     wrappers[reference] = (first, repeated = []);
                 repeated.Add(references.Count);
             }
-            var location = workspace.SourceMap.GetReferenceLocation(element, member.Property, item, nestedItemPath);
             references.Add(new(query, element, member.Property, item, target, location?.Range) { NestedItemPath = nestedItemPath });
             if (match.Multiple is { } candidates)
                 foreach (var candidate in candidates)
                     AddCandidateReference(candidate.Target);
             else if (match.First is { } single)
                 AddCandidateReference(single.Target);
-            if (target is null)
+            if (target is null && !resolverFailed)
                 diagnostics.Add(ModelDiagnostics.ReferenceNotResolved(query, member.Property.Name, location, match.Multiple is not null, match.WrongType));
 
             // Keep offsets rather than copies so candidate lookups see occurrences after shared-wrapper invalidation.

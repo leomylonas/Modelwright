@@ -18,7 +18,7 @@ public sealed partial class GenerationEngine
         /// finds it and is rejected as an alias. <see cref="OutputIdentities"/> compares paths and stable IDs exactly: by then aliases
         /// are rejected, and a stable ID is an opaque string.
         /// </summary>
-        internal Dictionary<string, OwnedOutput> Owned { get; } = new(StringComparer.OrdinalIgnoreCase);
+        internal Dictionary<string, OwnedOutput> Owned { get; } = new(GenerationPathPolicy.PathAliasComparer);
         internal List<PlannedFile> Files { get; } = [];
         internal List<ManifestEntry> Entries { get; } = [];
 
@@ -26,8 +26,8 @@ public sealed partial class GenerationEngine
         internal string? CurrentPath { get; set; }
     }
 
-    /// <summary>The formatted candidate before merging and the final text after merging and formatting.</summary>
-    private readonly record struct FormattedOutput(RegionOutput Candidate, RegionOutput Final);
+    /// <summary>The staged candidate, final text and bodies exempt from CRLF conversion.</summary>
+    private readonly record struct FormattedOutput(RegionOutput Candidate, RegionOutput Final, List<int>? PreservedBodies);
 
     /// <summary>Plans every emitted output in destination order, adding its file, manifest entry and warnings to the state.</summary>
     private async Task<Diagnostic?> PlanOutputsAsync(
@@ -154,17 +154,21 @@ public sealed partial class GenerationEngine
         if (formatError is not null)
             return formatError;
 
-        var canonical = GenerationManifest.Utf8.GetBytes(formatted.Final.Text);
-        var content = WithOutputLineEndings(canonical, state.UseCrLf);
+        byte[] content;
         ManifestEntry entry;
         if (emission.Mode == OutputMode.Overwrite)
         {
+            var canonical = GenerationManifest.Utf8.GetBytes(formatted.Final.Text);
+            content = WithOutputLineEndings(canonical, state.UseCrLf);
             entry = GenerationManifest.Overwrite(currentPath, emission, canonical);
             if (previous?.Regions is { } replaced)
                 RegionOutput.WarnOfRemovedRegions(replaced.Regions, currentPath, emission.Transformation, state.Diagnostics);
         }
         else
         {
+            content = formatted.PreservedBodies is { } preserved
+                ? GenerationManifest.Utf8.GetBytes(formatted.Final.WithCrLfOutside(preserved))
+                : WithOutputLineEndings(GenerationManifest.Utf8.GetBytes(formatted.Final.Text), state.UseCrLf);
             // The structure is final, but the pre-merge candidate supplies defaults for enabled regions.
             entry = GenerationManifest.PreserveRegions(currentPath, emission, formatted.Final.StructuralHash(), formatted.Final.Baselines(formatted.Candidate));
             previous?.Regions?.WarnOfResetRegions(previous.Entry, entry, state.Diagnostics);
@@ -188,16 +192,17 @@ public sealed partial class GenerationEngine
         // Create-only output is unmanaged, so marker text has no special meaning to its formatters.
         var markersAreOperative = emission.Mode != OutputMode.CreateOnly;
         var context = new GenerationFormattingContext(currentPath, state.CanonicalRoot);
-        var (candidate, beforeError) = await formatting
+        var (candidate, _, beforeError) = await formatting
             .ApplyAsync(rendered, FormatterStage.BeforeMerge, context, emission.Transformation, cancellationToken, markersAreOperative)
             .ConfigureAwait(false);
         if (beforeError is not null)
             return (default, beforeError);
 
         var merged = candidate;
+        List<int>? preservedBodies = null;
         if (emission.Mode == OutputMode.PreserveRegions && previous?.Regions is { } oldRegions)
         {
-            var mergedText = candidate.Merge(oldRegions, currentPath, emission.Transformation, state.Diagnostics);
+            var mergedText = candidate.Merge(oldRegions, currentPath, emission.Transformation, state.Diagnostics, state.UseCrLf, out preservedBodies);
             if (mergedText != candidate.Text)
             {
                 // Splicing bodies or changing enabled tokens shifts ranges needed by formatting and hashing.
@@ -208,9 +213,9 @@ public sealed partial class GenerationEngine
             }
         }
 
-        var (final, afterError) = await formatting
+        var (final, afterApplied, afterError) = await formatting
             .ApplyAsync(merged, FormatterStage.AfterMerge, context, emission.Transformation, cancellationToken, markersAreOperative)
             .ConfigureAwait(false);
-        return (new(candidate, final), afterError);
+        return (new(candidate, final, afterApplied ? null : preservedBodies), afterError);
     }
 }

@@ -40,19 +40,50 @@ public sealed class ContractShapeTests
     }
 
     [Fact]
-    public void Schema_for_a_nongeneric_reference_list_does_not_fill_in_missing_items()
+    public void Schema_for_a_nongeneric_reference_list_describes_string_items()
     {
         var list = JsonNode.Parse(ModelSchemaExporter.Export(typeof(ReferenceHolder)))!["properties"]!["references"]!.AsObject();
 
         Assert.Equal("array", list["type"]!.GetValue<string>());
-        Assert.False(list.ContainsKey("items"));
+        Assert.Equal("string", list["items"]!["type"]!.GetValue<string>());
+        Assert.Equal(1, list["items"]!["minLength"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void Object_registration_exports_an_unconstrained_draft_07_schema()
+    {
+        var builder = new YamlWorkspaceBuilder().RegisterModel<object>("object.yaml", "object.schema.json");
+        var schema = Assert.Single(ModelSchemaExporter.Export(builder));
+
+        Assert.Equal("object.schema.json", schema.Path);
+        var dialect = Assert.Single(JsonNode.Parse(schema.Text)!.AsObject());
+        Assert.Equal("$schema", dialect.Key);
+        Assert.Equal("http://json-schema.org/draft-07/schema#", dialect.Value!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("text", 4)]
+    [InlineData("[text]", 6)]
+    [InlineData("null", 4)]
+    public void Documents_require_a_root_mapping(string text, int end)
+    {
+        var snapshot = new YamlWorkspaceBuilder().RegisterModel<string>("text.yaml", "text.schema.json").Build("text.yaml", text);
+
+        Assert.Empty(snapshot.GetRoots<string>());
+        var diagnostic = Assert.Single(snapshot.Diagnostics);
+        Assert.Equal("YAML002", diagnostic.Code);
+        Assert.Contains("root must be a mapping", diagnostic.Message);
+        Assert.Equal(new SourceRange(new(0, 0), new(0, end)), diagnostic.Range);
     }
 
     [Theory]
     [InlineData("pair: {pick: large}", true)]
     [InlineData("pair: {pick: Large}", false)]
     [InlineData("pair: {pick: LARGE}", false)]
-    [InlineData("optionalPair: {pick: Large}", true)]
+    [InlineData("optionalPair: {pick: large}", true)]
+    [InlineData("optionalPair: {pick: Large}", false)]
+    [InlineData("optionalPair: {inner: {pick: Large}}", false)]
+    [InlineData("optionalPair: null", true)]
     [InlineData("pair: {label: null}", false)]
     [InlineData("pair: {nullableLabel: null}", true)]
     [InlineData("pair: {inner: {pick: Large}}", false)]

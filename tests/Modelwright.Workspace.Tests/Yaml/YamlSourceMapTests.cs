@@ -78,6 +78,52 @@ public sealed class YamlSourceMapTests
     }
 
     [Fact]
+    public void Generic_only_dictionary_values_have_locations_by_key()
+    {
+        var snapshot = new YamlWorkspaceBuilder()
+            .RegisterModel<DynamicEntries>("*.yaml", "dynamic.schema.json")
+            .Build("dynamic.yaml", "entries:\n  second: 20\n  first: 10\n");
+
+        Assert.True(snapshot.IsValid, string.Join("\n", snapshot.Diagnostics));
+        var root = Assert.Single(snapshot.GetRoots<DynamicEntries>());
+        Assert.Equal(
+            new SourceLocation("dynamic.yaml", Range(2, 9, 11), "$.entries.first"),
+            snapshot.SourceMap.GetItemLocation(root, nameof(DynamicEntries.Entries), "first")
+        );
+        Assert.Equal(
+            new SourceLocation("dynamic.yaml", Range(1, 10, 12), "$.entries.second"),
+            snapshot.SourceMap.GetItemLocation(root, nameof(DynamicEntries.Entries), "second")
+        );
+    }
+
+    [Theory]
+    [InlineData("standard")]
+    [InlineData("concurrent")]
+    [InlineData("immutable")]
+    public void Stack_reference_diagnostics_use_the_scalar_occurrence_not_the_enumeration_position(string member)
+    {
+        var snapshot = new YamlWorkspaceBuilder()
+            .RegisterModel<StackEntries>("*.yaml", "stack.schema.json")
+            .Build("stack.yaml", $"{member}:\n  - First\n  - Second\n");
+
+        Assert.Collection(
+            snapshot.Diagnostics.OrderBy(diagnostic => diagnostic.Range?.Start.Line),
+            diagnostic =>
+            {
+                Assert.Equal("MOD001", diagnostic.Code);
+                Assert.Contains("First", diagnostic.Message);
+                Assert.Equal(Range(1, 4, 9), diagnostic.Range);
+            },
+            diagnostic =>
+            {
+                Assert.Equal("MOD001", diagnostic.Code);
+                Assert.Contains("Second", diagnostic.Message);
+                Assert.Equal(Range(2, 4, 10), diagnostic.Range);
+            }
+        );
+    }
+
+    [Fact]
     public void Equal_valued_records_map_to_different_locations()
     {
         var snapshot = new YamlWorkspaceBuilder()
@@ -129,6 +175,14 @@ public sealed class YamlSourceMapTests
     }
 
     public sealed record FeaturedBooks(IReadOnlyDictionary<BookSlot, ModelReference<Book>> Featured);
+
+    public sealed record DynamicEntries(System.Dynamic.ExpandoObject Entries);
+
+    public sealed record StackEntries(
+        Stack<ModelReference<Book>>? Standard = null,
+        System.Collections.Concurrent.ConcurrentStack<ModelReference<Book>>? Concurrent = null,
+        System.Collections.Immutable.ImmutableStack<ModelReference<Book>>? Immutable = null
+    );
 
     public sealed record Book(
         [property: ModelIdentifier] string Title,

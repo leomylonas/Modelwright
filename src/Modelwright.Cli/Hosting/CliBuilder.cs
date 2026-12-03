@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Modelwright.Core;
 using Modelwright.Generation;
 using Modelwright.Yaml;
@@ -27,7 +28,7 @@ public sealed class CliBuilder
     /// <summary>Configures YAML model registration, programmatic models and workspace behaviour.</summary>
     public YamlWorkspaceBuilder Yaml { get; } = new();
 
-    /// <summary>Registers services shared by validators and transformations within each CLI planning scope.</summary>
+    /// <summary>Registers services shared by validators, transformations and formatters within each CLI planning scope.</summary>
     public IServiceCollection Services => Yaml.Workspace.Services;
 
     /// <summary>Registers a root type with a document discovery pattern and schema destination.</summary>
@@ -64,11 +65,30 @@ public sealed class CliBuilder
         return this;
     }
 
+    /// <summary>Registers a scoped, DI-resolved transformation in registration order.</summary>
+    /// <param name="name">The name recorded for its outputs. Defaults to the transformation type's simple name.</param>
+    public CliBuilder AddTransformation<T>(string? name = null)
+        where T : class, IGenerationTransformation
+    {
+        AddTransformation(name ?? typeof(T).Name, static (workspace, context) => context.Services!.GetRequiredService<T>().Emit(workspace, context));
+        Services.TryAddScoped<T>();
+        return this;
+    }
+
     /// <summary>Registers a formatter applied while planning, in registration order within its stage.</summary>
     public CliBuilder AddFormatter(IGenerationFormatter formatter, FormatterStage stage = FormatterStage.AfterMerge)
     {
         ArgumentNullException.ThrowIfNull(formatter);
-        generation.Formatters.Add((formatter, stage));
+        generation.Formatters.Add((_ => formatter, stage));
+        return this;
+    }
+
+    /// <summary>Registers a scoped, DI-resolved formatter applied during planning, in registration order within its stage.</summary>
+    public CliBuilder AddFormatter<T>(FormatterStage stage = FormatterStage.AfterMerge)
+        where T : class, IGenerationFormatter
+    {
+        Services.TryAddScoped<T>();
+        generation.Formatters.Add((static services => services.GetRequiredService<T>(), stage));
         return this;
     }
 

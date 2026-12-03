@@ -46,10 +46,13 @@ internal static class YamlJsonDocument
             throw Error(document, YamlDiagnostics.DirectivesNotSupported);
         var buffer = new ArrayBufferWriter<byte>();
         List<TokenLocation> locations = [];
+        var shape = parser.Current is MappingStart ? MemberShape.Of(rootType) : null;
         using (var writer = new Utf8JsonWriter(buffer))
-            tree = WriteValue(parser, writer, locations, lines, MemberShape.Of(rootType), 0);
+            tree = WriteValue(parser, writer, locations, lines, shape, 0);
         parser.Consume<DocumentEnd>();
         parser.Consume<StreamEnd>();
+        if (tree is not YamlMappingNode)
+            throw new DocumentContractException(YamlDiagnostics.RootMustBeMapping, tree.Range);
 
         try
         {
@@ -113,7 +116,9 @@ internal static class YamlJsonDocument
                     var value = shape?.Kind switch
                     {
                         // Structs are scalars to containment but objects to the JSON contract, so their members keep their shapes.
-                        ShapeKind.Model or ShapeKind.Scalar => YamlModelContract.GetMember(shape.Type, key.Value)?.Shape,
+                        ShapeKind.Model or ShapeKind.Scalar => YamlModelContract
+                            .GetMember(Nullable.GetUnderlyingType(shape.Type) ?? shape.Type, key.Value)
+                            ?.Shape,
                         ShapeKind.Map => shape.Item,
                         _ => null,
                     };
@@ -151,7 +156,7 @@ internal static class YamlJsonDocument
                 parser.MoveNext();
                 // Only plain scalars are eligible for non-string JSON types; quoted values retain their spelling.
                 var scalarKind = scalar.Style == ScalarStyle.Plain ? YamlScalar.Classify(scalar.Value) : JsonTokenType.String;
-                if (scalarKind == JsonTokenType.Null && (depth == 0 || shape?.Nullability == ShapeNullability.NotNull))
+                if (scalarKind == JsonTokenType.Null && shape?.Nullability == ShapeNullability.NotNull)
                     throw new DocumentContractException(YamlDiagnostics.NonNullValueRequired, lines.Range(scalar.Start, scalar.End));
                 // The JSON enum converter also accepts case-insensitive names, which this contract forbids.
                 var enumType = shape is null ? null : Nullable.GetUnderlyingType(shape.Type) ?? shape.Type;

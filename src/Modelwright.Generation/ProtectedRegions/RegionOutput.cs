@@ -42,8 +42,16 @@ internal sealed record RegionOutput(string Text, IReadOnlyList<ProtectedRegion> 
     }
 
     /// <summary>Carries prior states and enabled bodies into matching template regions and warns about removed enabled regions.</summary>
-    internal string Merge(RegionOutput previous, string path, string transformation, List<Diagnostic> diagnostics)
+    internal string Merge(
+        RegionOutput previous,
+        string path,
+        string transformation,
+        List<Diagnostic> diagnostics,
+        bool trackPreservedBodies,
+        out List<int>? preservedBodies
+    )
     {
+        preservedBodies = null;
         if (previous.Regions.Count == 0)
             return Text;
 
@@ -51,13 +59,16 @@ internal sealed record RegionOutput(string Text, IReadOnlyList<ProtectedRegion> 
         var byId = previous.Regions.ToDictionary(region => region.Id, StringComparer.Ordinal);
         StringBuilder? merged = null;
         var offset = 0;
-        foreach (var region in Regions)
+        for (var i = 0; i < Regions.Count; i++)
         {
+            var region = Regions[i];
             if (!byId.Remove(region.Id, out var existing))
                 continue;
 
             var defaultBody = Text.AsSpan()[region.Body];
             var body = existing.Enabled ? previous.Text.AsSpan()[existing.Body] : defaultBody;
+            if (trackPreservedBodies && existing.Enabled && body.Contains('\n'))
+                (preservedBodies ??= []).Add(i);
 
             if (existing.Enabled == region.Enabled && body.SequenceEqual(defaultBody))
                 continue;
@@ -74,6 +85,48 @@ internal sealed record RegionOutput(string Text, IReadOnlyList<ProtectedRegion> 
 
         WarnOfRemovedRegions(byId.Values, path, transformation, diagnostics);
         return merged is null ? Text : merged.Append(Text.AsSpan(offset)).ToString();
+    }
+
+    /// <summary>Expands generated line endings to CRLF without touching the retained bodies.</summary>
+    internal string WithCrLfOutside(List<int> preservedBodies)
+    {
+        var offset = 0;
+        var added = 0;
+        foreach (var index in preservedBodies)
+        {
+            var body = Regions[index].Body;
+            added += Text.AsSpan(offset, body.Start.Value - offset).Count('\n');
+            offset = body.End.Value;
+        }
+        added += Text.AsSpan(offset).Count('\n');
+        return string.Create(Text.Length + added, (Output: this, PreservedBodies: preservedBodies), static (destination, state) =>
+        {
+            var (output, preserved) = state;
+            var read = 0;
+            var written = 0;
+            foreach (var index in preserved)
+            {
+                var body = output.Regions[index].Body;
+                written += CopyWithCrLf(output.Text.AsSpan(read, body.Start.Value - read), destination[written..]);
+                var original = output.Text.AsSpan()[body];
+                original.CopyTo(destination[written..]);
+                written += original.Length;
+                read = body.End.Value;
+            }
+            CopyWithCrLf(output.Text.AsSpan(read), destination[written..]);
+        });
+
+        static int CopyWithCrLf(ReadOnlySpan<char> source, Span<char> destination)
+        {
+            var offset = 0;
+            foreach (var character in source)
+            {
+                if (character == '\n')
+                    destination[offset++] = '\r';
+                destination[offset++] = character;
+            }
+            return offset;
+        }
     }
 
     /// <summary>Warns when an edited disabled body is replaced with the new generated default.</summary>

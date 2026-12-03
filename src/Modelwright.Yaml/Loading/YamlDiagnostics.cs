@@ -9,6 +9,7 @@ internal static class YamlDiagnostics
 
     internal const string DirectivesNotSupported = "YAML directives are not supported.";
     internal const string RootCannotBeNull = "The document root cannot be null.";
+    internal const string RootMustBeMapping = "The document root must be a mapping.";
     internal const string AliasesNotSupported = "YAML aliases are not supported.";
     internal const string InvalidMappingKey = "Mapping keys must be strings; YAML merge keys are not supported.";
     internal const string NonNullValueRequired = "A non-null value is required.";

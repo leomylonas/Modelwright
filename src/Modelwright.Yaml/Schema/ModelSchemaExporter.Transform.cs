@@ -44,7 +44,7 @@ public static partial class ModelSchemaExporter
                 break;
             case JsonTypeInfoKind.Enumerable or JsonTypeInfoKind.Dictionary:
                 var keyword = context.TypeInfo.Kind == JsonTypeInfoKind.Dictionary ? "additionalProperties" : "items";
-                if (!schema.ContainsKey(keyword) && DeclaredElementType(type) is { } element && MemberShape.GetReferenceTarget(element) is not null)
+                if (!schema.ContainsKey(keyword) && context.TypeInfo.ElementType is { } element && MemberShape.GetReferenceTarget(element) is not null)
                     schema[keyword] = ReferenceSchema(null, false);
                 break;
         }
@@ -68,12 +68,6 @@ public static partial class ModelSchemaExporter
         )
             schema["description"] = description.Description;
     }
-
-    // Fill only for declared array elements or generic arguments, not items inferred from collection interfaces.
-    private static Type? DeclaredElementType(Type collection) =>
-        collection.IsArray ? collection.GetElementType()
-        : collection.IsGenericType ? collection.GenericTypeArguments[^1]
-        : null;
 
     /// <summary>Describes a nonblank identifier while retaining keywords such as a constructor default.</summary>
     private static JsonObject ReferenceSchema(JsonObject? existing, bool nullable)

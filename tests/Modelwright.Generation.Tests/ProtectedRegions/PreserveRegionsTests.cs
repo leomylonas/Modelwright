@@ -33,9 +33,9 @@ public sealed class PreserveRegionsTests : IDisposable
         Write(Output, customised);
         var plan = engine.Plan(workspace);
 
-        Assert.Equal([new(Output, GenerationChangeKind.Update), new(Manifest, GenerationChangeKind.Unchanged)], plan.Changes);
+        Assert.Equal([new(Output, GenerationChangeKind.Unchanged), new(Manifest, GenerationChangeKind.Unchanged)], plan.Changes);
         Assert.Empty(plan.Apply());
-        Assert.Equal("before\n" + Region("body", "  user content\n\t\n", enabled: true) + "after\n", Read(Output));
+        Assert.Equal(customised, Read(Output));
         Assert.Equal(manifest, Read(Manifest));
     }
 
@@ -218,7 +218,8 @@ public sealed class PreserveRegionsTests : IDisposable
         Assert.Empty(plan.Apply());
 
         Assert.Equal(manifest, Read(Manifest));
-        Assert.Equal(custom, Read(Output));
+        var preserved = Region("enabled", "first" + newline + "second" + newline, enabled: true) + Region("disabled", "default\n");
+        Assert.Equal(preserved, Read(Output));
     }
 
     [Theory]

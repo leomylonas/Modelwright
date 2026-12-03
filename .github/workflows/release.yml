@@ -28,8 +28,11 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#v}"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-      - name: Package IDs must be unclaimed on nuget.org
-        run: scripts/check-package-ids.sh
+      - name: Check package ID availability on nuget.org
+        run: |
+          if ! scripts/check-package-ids.sh; then
+            echo "::warning::One or more package IDs are claimed or could not be checked on nuget.org. Continuing with GitHub distribution."
+          fi
       - name: Pack all four packages with the tag's version
         run: |
           for project in src/*/*.csproj; do

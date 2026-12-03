@@ -89,21 +89,37 @@ public sealed class LineEndingTests : IDisposable
     [Theory]
     [InlineData(GenerationLineEnding.Lf, "\n")]
     [InlineData(GenerationLineEnding.CrLf, "\r\n")]
-    public void RewritesAnExistingCrLfEnabledRegionWithoutChangingItsContent(GenerationLineEnding style, string newline)
+    public void RewritesGeneratedLinesWithoutChangingExistingEnabledBodyEndings(GenerationLineEnding style, string newline)
     {
         var engine = new GenerationEngine(options, root) { LineEnding = GenerationLineEnding.CrLf };
         var heading = "before";
         engine.RegisterTransformation("test", (_, output) => output.Emit(Output, () => heading + "\n" + Region("default\n"), OutputMode.PreserveRegions));
         Assert.Empty(engine.Plan(workspace).Apply());
-        var custom = Region("custom one\ncustom two\n", enabled: true);
-        File.WriteAllText(Absolute(Output), "before\r\n" + custom.Replace("\n", "\r\n", StringComparison.Ordinal));
+        const string customBody = "custom one\r\ncustom two\ncustom three\r";
+        File.WriteAllText(Absolute(Output), "before\r\n" + Region(customBody, enabled: true, newline: "\r\n"));
 
         heading = "after";
         engine.LineEnding = style;
         Assert.Empty(engine.Plan(workspace).Apply());
 
-        Assert.Equal("after" + newline + custom.Replace("\n", newline, StringComparison.Ordinal), Read(Output));
+        Assert.Equal("after" + newline + Region(customBody, enabled: true, newline), Read(Output));
         Assert.Empty(engine.Plan(workspace).Check());
+    }
+
+    [Fact]
+    public void EditingOnlyAnEnabledBodyToCrLfDoesNotMakeAnLfOutputStale()
+    {
+        var engine = new GenerationEngine(options, root) { LineEnding = GenerationLineEnding.Lf }.RegisterTransformation("test", (_, output) =>
+            output.Emit(Output, Region("default\n"), OutputMode.PreserveRegions)
+        );
+        Assert.Empty(engine.Plan(workspace).Apply());
+        var edited = Region("  custom one\r\n\r\ncustom two  \r\n", enabled: true);
+        File.WriteAllText(Absolute(Output), edited);
+
+        var plan = engine.Plan(workspace);
+        Assert.Empty(plan.Check());
+        Assert.Empty(plan.Apply());
+        Assert.Equal(edited, Read(Output));
     }
 
     [Fact]
@@ -141,7 +157,8 @@ public sealed class LineEndingTests : IDisposable
             })
             .RegisterSchema(Schema, "{\r\n  \"value\": 1\r}\n");
 
-    private static string Region(string body, bool enabled = false) => $"{Markers.Open("body", enabled)}\n{body}{Markers.Close("body")}\n";
+    private static string Region(string body, bool enabled = false, string newline = "\n") =>
+        $"{Markers.Open("body", enabled)}{newline}{body}{Markers.Close("body")}{newline}";
 
     private string Read(string path) => File.ReadAllText(Absolute(path));
 

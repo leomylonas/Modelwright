@@ -8,7 +8,7 @@ namespace Modelwright.Cli;
 internal sealed class GenerationRegistrations
 {
     internal List<(string Name, Action<WorkspaceSnapshot, GenerationEmissionContext> Run)> Transformations { get; } = [];
-    internal List<(IGenerationFormatter Formatter, FormatterStage Stage)> Formatters { get; } = [];
+    internal List<(Func<IServiceProvider, IGenerationFormatter> Resolve, FormatterStage Stage)> Formatters { get; } = [];
 
     /// <summary>Registered model patterns and schema destinations are protected or reserved without being repeated.</summary>
     private static GenerationPathOptions Expand(GenerationPathOptions options, YamlWorkspaceBuilder yaml, IEnumerable<string> schemaPaths) =>
@@ -34,10 +34,15 @@ internal sealed class GenerationRegistrations
         var engine = new GenerationEngine(Expand(options, yaml, schemas.Select(schema => schema.Path)), root) { LineEnding = lineEnding };
         foreach (var schema in schemas)
             engine.RegisterSchema(schema.Path, schema.Text);
+        return engine;
+    }
+
+    /// <summary>Registers full-workspace generation extensions using the invocation's service scope.</summary>
+    internal void RegisterExtensions(GenerationEngine engine, IServiceProvider services)
+    {
         foreach (var (name, run) in Transformations)
             engine.RegisterTransformation(name, run);
-        foreach (var (formatter, stage) in Formatters)
-            engine.RegisterFormatter(formatter, stage);
-        return engine;
+        foreach (var (resolve, stage) in Formatters)
+            engine.RegisterFormatter(resolve(services), stage);
     }
 }

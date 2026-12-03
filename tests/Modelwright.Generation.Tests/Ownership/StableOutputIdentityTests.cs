@@ -35,7 +35,7 @@ public sealed class StableOutputIdentityTests : IDisposable
         Assert.Equal(manifestBefore, File.ReadAllText(Absolute(Manifest)));
         Assert.Empty(plan.Apply());
         Assert.False(File.Exists(Absolute(OldPath)));
-        Assert.Equal("new header\n" + Region("  user content\n", enabled: true), File.ReadAllText(Absolute(NewPath)));
+        Assert.Equal("new header\n" + Region("  user content\r\n", enabled: true), File.ReadAllText(Absolute(NewPath)));
         using var manifest = JsonDocument.Parse(File.ReadAllText(Absolute(Manifest)));
         var entry = Assert.Single(manifest.RootElement.GetProperty("entries").EnumerateArray());
         Assert.Equal(NewPath, entry.GetProperty("path").GetString());

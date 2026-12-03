@@ -149,6 +149,24 @@ public sealed class CliHostTests : IDisposable
     }
 
     [Fact]
+    public void Validate_models_reports_custom_resolver_failures_at_the_reference()
+    {
+        var root = Repo();
+        File.WriteAllText(Path.Combine(root, "models/shelf.yaml"), "title: T\nbooks:\n  - name: A\n    next: Invalid\n");
+        var builder = Builder();
+        builder
+            .Yaml.Workspace.SetReferencePolicy<Book>(nameof(Book.Next), ReferencePolicy.Custom)
+            .SetCustomReferenceResolver((_, _) => throw new FormatException("Invalid selector"));
+
+        var result = Run(builder.Build(), "validate", "models", "--root", root);
+
+        Assert.Equal(1, result.Code);
+        Assert.Contains("models/shelf.yaml:4:11: error MOD008: ", result.Err);
+        Assert.Contains("reference 'Invalid' on 'Next': FormatException: Invalid selector", result.Err);
+        Assert.Contains("0 warnings, 1 errors", result.Out);
+    }
+
+    [Fact]
     public void Validate_models_exits_zero_with_warnings_only()
     {
         var builder = Builder().AddValidator<Book, WarningValidator>();

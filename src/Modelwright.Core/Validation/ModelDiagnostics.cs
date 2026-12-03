@@ -6,7 +6,7 @@ internal static class ModelDiagnostics
     internal const string WrongReferenceTypeCode = "MOD003";
     private const string InvalidContainmentCode = "MOD004";
     private const string AmbiguousReferenceCode = "MOD005";
-    private const string ValidatorFailedCode = "MOD008";
+    private const string ConsumerFailureCode = "MOD008";
 
     internal static Diagnostic ReferenceNotResolved(ReferenceQuery query, string member, SourceLocation? location, bool multiple, bool wrongType)
     {
@@ -49,10 +49,22 @@ internal static class ModelDiagnostics
         Error("MOD007", $"The {site} must be a nonempty string and cannot contain '.'.", location, identifier);
 
     internal static Diagnostic WorkspaceValidatorFailed(Type validator, Exception exception) =>
-        Error(ValidatorFailedCode, $"Validator '{validator}' failed for the workspace: {ExceptionDetail(exception)}");
+        Error(ConsumerFailureCode, $"Validator '{validator}' failed for the workspace: {ExceptionDetail(exception)}");
 
     internal static Diagnostic ElementValidatorFailed(Type validator, Type element, string name, Exception exception, SourceLocation? location) =>
-        Error(ValidatorFailedCode, $"Validator '{validator}' failed for '{element}' element '{name}': {ExceptionDetail(exception)}", location, name);
+        Error(ConsumerFailureCode, $"Validator '{validator}' failed for '{element}' element '{name}': {ExceptionDetail(exception)}", location, name);
+
+    internal static Diagnostic ReferenceResolverFailed(Delegate resolver, ReferenceQuery query, string member, SourceLocation? location, Exception exception)
+    {
+        var method = resolver.Method;
+        var identity = method.DeclaringType is { } type ? $"{type}.{method.Name}" : method.Name;
+        return Error(
+            ConsumerFailureCode,
+            $"Custom reference resolver '{identity}' failed for reference '{query.Identifier}' on '{member}': {ExceptionDetail(exception)}",
+            location,
+            query.Identifier
+        );
+    }
 
     private static string ExceptionDetail(Exception exception) => $"{exception.GetType().Name}: {exception.Message}";
 

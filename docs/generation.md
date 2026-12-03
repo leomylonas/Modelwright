@@ -92,7 +92,7 @@ Templates in subfolders need their output directory created before preprocessing
 
 ## Generation API
 
-A transformation is `Action<WorkspaceSnapshot, GenerationEmissionContext>`. It reads the model and calls `context.Emit(path, text, mode, template, stableId)` for each output file; `text` can be a string or a `Func<string>` that is run during planning. The CLI registers transformations by name in order. The kitchen sink's web transformation emits a TypeScript file for each enumeration:
+A transformation reads the workspace snapshot and calls `context.Emit(path, text, mode, template, stableId)` for each output file. `text` can be a string or a `Func<string>` that is run during planning. The kitchen sink's web transformation emits a TypeScript file for each enumeration:
 
 <!-- example: examples/KitchenSink/KitchenSink.Generator/Transformations/WebTransformation.cs -->
 ```csharp
@@ -105,9 +105,11 @@ A transformation is `Action<WorkspaceSnapshot, GenerationEmissionContext>`. It r
             );
 ```
 
-Paths are root-relative with forward slashes. Render errors, duplicate destinations and unsafe paths fail planning before any file is touched (`GEN014`, `GEN007`, `GEN011`).
+Paths are root-relative with forward slashes. Render errors, duplicate destinations and unsafe paths fail planning before any file is touched (`GEN014`, `GEN007`, `GEN016`, `GEN011`).
 
-When the CLI runs a transformation, `context.Services` exposes the same scoped service provider that validators use. The scope stays open during planning, so deferred renderers can use those services too.
+Register a delegate with `CliBuilder.AddTransformation(name, action)`, or implement `IGenerationTransformation.Emit` and register the type with `AddTransformation<T>(name)`. With no name, the CLI uses the type's simple name. Both forms run in registration order.
+
+Register constructor dependencies in `CliBuilder.Services`. The CLI resolves typed transformations and typed formatters in the same per-invocation scope as validators. Transformations can also access that scope through `context.Services`. It stays open during planning, so deferred renderers can use those services too.
 
 Outside the CLI, use `GenerationEngine(paths, defaultRoot)`: `RegisterTransformation`, `RegisterSchema`, `RegisterFormatter`, then `Plan(snapshot, root)` (or `PlanAsync`) which returns a `GenerationPlan` without touching disk. `plan.Changes` (and `plan.SchemaChanges` for schemas only) lists creates, updates, moves and deletes (the manifest is last); `plan.Diagnostics` and `plan.IsValid` report problems; `plan.Check()` returns diagnostics for anything out of date; `plan.Apply()` writes only changed files and fails with `GEN015` if a file changed after planning. `GenerationEngine.PlanSchemas` plans schemas alone. `GenerationOwnershipValidator` validates the manifest against files without loading models.
 
@@ -205,7 +207,7 @@ A managed output is identified by its root-relative path unless it has a *stable
     private static string? StableId(Entity entity, string output) => entity.Key is null ? null : $"{entity.Key}.{output}";
 ```
 
-Renaming an entity that has a `key` keeps its custom form code; renaming one without a `key` does not. Two outputs claiming one ID or one path are `GEN007`; a repeated ID in the manifest is `GEN016`. Moves into a path owned by another identity (including swaps) are rejected. Renaming a region ID is a removal plus an addition. Stable IDs do not refactor your custom code.
+Renaming an entity that has a `key` keeps its custom form code; renaming one without a `key` does not. Two outputs claiming one path are `GEN007`; two outputs claiming one ID, or a repeated ID in the manifest, are `GEN016`. Moves into a path owned by another identity (including swaps) are rejected. Renaming a region ID is a removal plus an addition. Stable IDs do not refactor your custom code.
 
 ## Manifest ownership
 
@@ -230,7 +232,7 @@ The hash is SHA-256 over the text with CRLF normalised to LF. For `PreserveRegio
 Consequences:
 
 - An edit to generated structure is `GEN001`, and generation refuses to proceed rather than discard it.
-- An unowned file at a managed destination is `GEN008`; the framework never adopts or overwrites it.
+- An unowned file at a managed destination is `GEN008`; the framework never adopts or overwrites it. The one exception is a registered schema destination whose existing content is identical to the derived schema, which is adopted.
 - A missing owned file is `GEN006` in `validate files`, but `generate` quietly recreates it (custom code in it cannot be restored from hashes).
 - The manifest is written last and only if its bytes change. A missing manifest is valid for a fresh repository; a corrupt or unsupported one is `GEN012`.
 - Formatters that change generated structure change the hashes; that is legitimate once the manifest is regenerated.
@@ -256,6 +258,8 @@ This is an accident guard, not a sandbox: a trusted extension can still write an
 ## Formatting
 
 Nothing is formatted unless you register formatters. Implement `IGenerationFormatter` (`AppliesTo(path)`, `FormatAsync`) or use `ExternalProcessFormatter(executable, arguments, pathPattern, workingDirectory, timeout)`. External formatters run on an isolated temporary copy of the candidate; one argument must contain `{candidate}`; arguments are passed as discrete values, never through a shell; the default timeout is 30 seconds. A failure, timeout or marker corruption is `GEN017`.
+
+In the CLI, use `AddFormatter(formatter, stage)` for a preconstructed formatter or `AddFormatter<T>(stage)` for a formatter with constructor injection. Both forms run in registration order within their stage.
 
 Each formatter has a stage. `BeforeMerge` formats only template output and default bodies, leaving the text in enabled bodies intact apart from [line-ending conversion](#line-endings). `AfterMerge` (the default) formats the whole merged file, including enabled bodies, and exact preservation is then not guaranteed. Markers must survive formatting unchanged in identity, state, count and order. Formatters run during `check` and `generate --dry-run` too, so use identical formatter configuration for `check` and `generate`, with the same tool versions.
 

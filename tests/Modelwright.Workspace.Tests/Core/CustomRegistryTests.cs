@@ -50,6 +50,56 @@ public class CustomRegistryTests
     }
 
     [Fact]
+    public void ResolverFailureRecordsAnUnresolvedOccurrenceAndDiscardsPartialMatches()
+    {
+        var item = new Item("First");
+        var broken = new ModelReference<Item>("broken");
+        var valid = new ModelReference<Item>("First");
+        var owner = new Owner([item], new Other("Other"), [broken, valid]);
+        var snapshot = new WorkspaceBuilder()
+            .AddProgrammaticModel(() => owner)
+            .SetReferencePolicy<Owner>(nameof(Owner.Links), ReferencePolicy.Custom)
+            .SetCustomReferenceResolver(FindItems)
+            .Build();
+
+        Assert.False(snapshot.IsValid);
+        var diagnostic = Assert.Single(snapshot.Diagnostics);
+        Assert.Equal(("MOD008", DiagnosticSeverity.Error, "broken"), (diagnostic.Code, diagnostic.Severity, diagnostic.Identifier));
+        Assert.Contains(nameof(FindItems), diagnostic.Message);
+        Assert.Contains(nameof(Owner.Links), diagnostic.Message);
+        Assert.Contains("FormatException: Invalid selector", diagnostic.Message);
+        Assert.Null(diagnostic.Range);
+
+        var occurrence = Assert.Single(snapshot.Registry.References, reference => reference.Query.Identifier == "broken");
+        Assert.Same(owner, occurrence.Owner);
+        Assert.Equal(nameof(Owner.Links), occurrence.Member.Name);
+        Assert.Null(occurrence.Target);
+        Assert.False(broken.IsResolved);
+        Assert.Same(item, valid.Value);
+        Assert.Equal("First", Assert.Single(snapshot.Registry.GetCandidateReferences(item)).Query.Identifier);
+
+        static IEnumerable<ModelSymbol> FindItems(ModelRegistry registry, ReferenceQuery query)
+        {
+            yield return registry.Symbols.Single(symbol => symbol.Identifier == "First");
+            if (query.Identifier == "broken")
+                throw new FormatException("Invalid selector");
+        }
+    }
+
+    [Fact]
+    public void ResolverCancellationPropagates()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var builder = new WorkspaceBuilder()
+            .AddProgrammaticModel(() => new GlobalLink(new("First")))
+            .SetReferencePolicy<GlobalLink>(nameof(GlobalLink.Link), ReferencePolicy.Custom)
+            .SetCustomReferenceResolver((_, _) => throw new OperationCanceledException(cancellation.Token));
+
+        var exception = Assert.ThrowsAny<OperationCanceledException>(() => builder.Build(cancellation.Token));
+        Assert.Equal(cancellation.Token, exception.CancellationToken);
+    }
+
+    [Fact]
     public void IndexStrategyCanUseMemberMetadataAndExposeNestedSymbolsGlobally()
     {
         var item = new Item("Local");
