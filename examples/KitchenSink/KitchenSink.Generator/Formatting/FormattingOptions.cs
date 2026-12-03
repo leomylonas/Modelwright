@@ -17,10 +17,10 @@ public sealed record FormattingOptions
     /// <summary>Format generated C# with CSharpier (local .NET tool, see <c>.config/dotnet-tools.json</c>).</summary>
     public bool CSharpier { get; init; }
 
-    /// <summary>Format generated TypeScript and TSX with Prettier (npm, see <c>web/package.json</c>).</summary>
+    /// <summary>Format generated TypeScript and TSX with Prettier (npm, see <c>target/web/package.json</c>).</summary>
     public bool Prettier { get; init; }
 
-    /// <summary>Apply ESLint fixes to generated TypeScript and TSX after Prettier (npm, see <c>web/package.json</c>).</summary>
+    /// <summary>Apply ESLint fixes to generated TypeScript and TSX after Prettier (npm, see <c>target/web/package.json</c>).</summary>
     public bool Eslint { get; init; }
 
     /// <summary>

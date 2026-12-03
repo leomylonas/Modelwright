@@ -1,4 +1,4 @@
-// Optional second formatter: applies only fixable rules, after Prettier. See ../README.md.
+// Optional second formatter: applies only fixable rules, after Prettier. See ../../README.md.
 import tseslint from "typescript-eslint";
 
 export default tseslint.config({

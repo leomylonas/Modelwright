@@ -26,7 +26,7 @@ jobs:
           node-version: 22
       # The kitchen-sink example's opt-in formatters and TypeScript checks need these; the tests skip, naming them, when absent.
       - run: npm ci
-        working-directory: examples/KitchenSink/web
+        working-directory: examples/KitchenSink/target/web
       - run: dotnet tool restore
         working-directory: examples/KitchenSink
       - run: dotnet tool run csharpier -- --version

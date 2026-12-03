@@ -2,97 +2,6 @@
   "version": 1,
   "entries": [
     {
-      "path": "app/KitchenSink.App/Generated/Dtos/AddressDto.g.cs",
-      "mode": "overwrite",
-      "transformation": "csharp",
-      "template": "DtoTemplate.tt",
-      "structuralHash": "sha256:11335d1517cc39cf66fbab4914d6586509407b2ac153317d57855346229172b2"
-    },
-    {
-      "path": "app/KitchenSink.App/Generated/Dtos/CustomerDto.g.cs",
-      "mode": "overwrite",
-      "transformation": "csharp",
-      "template": "DtoTemplate.tt",
-      "structuralHash": "sha256:de1f8f5d3d796606f36b0a0f015e2d16395e6433a7c606ff51242d2053e3d46d"
-    },
-    {
-      "path": "app/KitchenSink.App/Generated/Dtos/OrderDto.g.cs",
-      "mode": "overwrite",
-      "transformation": "csharp",
-      "template": "DtoTemplate.tt",
-      "structuralHash": "sha256:3d11626f07afdb3338443deda12bea3d462d3d740d3df460f68bcb1dd3cbf123"
-    },
-    {
-      "path": "app/KitchenSink.App/Generated/Dtos/OrderLineDto.g.cs",
-      "mode": "overwrite",
-      "transformation": "csharp",
-      "template": "DtoTemplate.tt",
-      "structuralHash": "sha256:6ac4f40026fb62be175eb577ac2ef36158b3606815b650b7f61f31846c7d536a"
-    },
-    {
-      "path": "app/KitchenSink.App/Generated/Entities/Address.g.cs",
-      "mode": "overwrite",
-      "transformation": "csharp",
-      "template": "EntityTemplate.tt",
-      "structuralHash": "sha256:bc5f9f57a278fe1e14239ebadf5f696a50656f74e40a912b59513a9162058779"
-    },
-    {
-      "path": "app/KitchenSink.App/Generated/Entities/Customer.g.cs",
-      "mode": "overwrite",
-      "transformation": "csharp",
-      "template": "EntityTemplate.tt",
-      "structuralHash": "sha256:5fbae27b8858ab1df477b864b647b6c90d0329094a409dd0794bf37b7bb9aa01"
-    },
-    {
-      "path": "app/KitchenSink.App/Generated/Entities/Order.g.cs",
-      "mode": "overwrite",
-      "transformation": "csharp",
-      "template": "EntityTemplate.tt",
-      "structuralHash": "sha256:e1461e5bb36bdb718b7032eee9348c0a896457372cc377d14ee5b417e581536e"
-    },
-    {
-      "path": "app/KitchenSink.App/Generated/Entities/OrderLine.g.cs",
-      "mode": "overwrite",
-      "transformation": "csharp",
-      "template": "EntityTemplate.tt",
-      "structuralHash": "sha256:c86b73386dc6abe1edb63d302b34d4d74bdc164c13578f199cdf37a220e1161f"
-    },
-    {
-      "path": "app/KitchenSink.App/Generated/Enums/CustomerStatus.g.cs",
-      "mode": "overwrite",
-      "transformation": "csharp",
-      "template": "EnumTemplate.tt",
-      "structuralHash": "sha256:f2a6be94aa5d7a5e673cbf535dd9fdce037dde0f731b1381106d3836daf5a84a"
-    },
-    {
-      "path": "app/KitchenSink.App/Generated/Enums/OrderStatus.g.cs",
-      "mode": "overwrite",
-      "transformation": "csharp",
-      "template": "EnumTemplate.tt",
-      "structuralHash": "sha256:36f029737dfcfd25f8d7385face710b44d5a3460bd19871cc2549ef3aa7d5197"
-    },
-    {
-      "path": "app/KitchenSink.App/Generated/Services/CustomerService.g.cs",
-      "mode": "overwrite",
-      "transformation": "csharp",
-      "template": "ServiceTemplate.tt",
-      "structuralHash": "sha256:eb0d4db653d9c07b4e14ce22ab4fbc55209920a73917de1276166c17f6171922"
-    },
-    {
-      "path": "app/KitchenSink.App/Generated/Services/OrderLineLookup.g.cs",
-      "mode": "overwrite",
-      "transformation": "csharp",
-      "template": "ServiceTemplate.tt",
-      "structuralHash": "sha256:13bcb7b58fd17cd79e83cd449b3616fca98d754b960c3e9c1c27558f6088888d"
-    },
-    {
-      "path": "app/KitchenSink.App/Generated/Services/OrderService.g.cs",
-      "mode": "overwrite",
-      "transformation": "csharp",
-      "template": "ServiceTemplate.tt",
-      "structuralHash": "sha256:a010445934dd6a5dee555e01df20552bb67aada810d6ead4a0d045ac86f8a5f9"
-    },
-    {
       "path": "schemas/application.schema.json",
       "mode": "schema",
       "transformation": "schema",
@@ -111,7 +20,98 @@
       "structuralHash": "sha256:6bf422ebb4627007d3fe85d1f62f77b70b92d84214a73b32debd3ca6b34e8c79"
     },
     {
-      "path": "web/src/generated/components/AddressForm.tsx",
+      "path": "target/api/Generated/Dtos/AddressDto.g.cs",
+      "mode": "overwrite",
+      "transformation": "csharp",
+      "template": "DtoTemplate.tt",
+      "structuralHash": "sha256:11335d1517cc39cf66fbab4914d6586509407b2ac153317d57855346229172b2"
+    },
+    {
+      "path": "target/api/Generated/Dtos/CustomerDto.g.cs",
+      "mode": "overwrite",
+      "transformation": "csharp",
+      "template": "DtoTemplate.tt",
+      "structuralHash": "sha256:de1f8f5d3d796606f36b0a0f015e2d16395e6433a7c606ff51242d2053e3d46d"
+    },
+    {
+      "path": "target/api/Generated/Dtos/OrderDto.g.cs",
+      "mode": "overwrite",
+      "transformation": "csharp",
+      "template": "DtoTemplate.tt",
+      "structuralHash": "sha256:3d11626f07afdb3338443deda12bea3d462d3d740d3df460f68bcb1dd3cbf123"
+    },
+    {
+      "path": "target/api/Generated/Dtos/OrderLineDto.g.cs",
+      "mode": "overwrite",
+      "transformation": "csharp",
+      "template": "DtoTemplate.tt",
+      "structuralHash": "sha256:6ac4f40026fb62be175eb577ac2ef36158b3606815b650b7f61f31846c7d536a"
+    },
+    {
+      "path": "target/api/Generated/Entities/Address.g.cs",
+      "mode": "overwrite",
+      "transformation": "csharp",
+      "template": "EntityTemplate.tt",
+      "structuralHash": "sha256:bc5f9f57a278fe1e14239ebadf5f696a50656f74e40a912b59513a9162058779"
+    },
+    {
+      "path": "target/api/Generated/Entities/Customer.g.cs",
+      "mode": "overwrite",
+      "transformation": "csharp",
+      "template": "EntityTemplate.tt",
+      "structuralHash": "sha256:5fbae27b8858ab1df477b864b647b6c90d0329094a409dd0794bf37b7bb9aa01"
+    },
+    {
+      "path": "target/api/Generated/Entities/Order.g.cs",
+      "mode": "overwrite",
+      "transformation": "csharp",
+      "template": "EntityTemplate.tt",
+      "structuralHash": "sha256:e1461e5bb36bdb718b7032eee9348c0a896457372cc377d14ee5b417e581536e"
+    },
+    {
+      "path": "target/api/Generated/Entities/OrderLine.g.cs",
+      "mode": "overwrite",
+      "transformation": "csharp",
+      "template": "EntityTemplate.tt",
+      "structuralHash": "sha256:c86b73386dc6abe1edb63d302b34d4d74bdc164c13578f199cdf37a220e1161f"
+    },
+    {
+      "path": "target/api/Generated/Enums/CustomerStatus.g.cs",
+      "mode": "overwrite",
+      "transformation": "csharp",
+      "template": "EnumTemplate.tt",
+      "structuralHash": "sha256:f2a6be94aa5d7a5e673cbf535dd9fdce037dde0f731b1381106d3836daf5a84a"
+    },
+    {
+      "path": "target/api/Generated/Enums/OrderStatus.g.cs",
+      "mode": "overwrite",
+      "transformation": "csharp",
+      "template": "EnumTemplate.tt",
+      "structuralHash": "sha256:36f029737dfcfd25f8d7385face710b44d5a3460bd19871cc2549ef3aa7d5197"
+    },
+    {
+      "path": "target/api/Generated/Services/CustomerService.g.cs",
+      "mode": "overwrite",
+      "transformation": "csharp",
+      "template": "ServiceTemplate.tt",
+      "structuralHash": "sha256:eb0d4db653d9c07b4e14ce22ab4fbc55209920a73917de1276166c17f6171922"
+    },
+    {
+      "path": "target/api/Generated/Services/OrderLineLookup.g.cs",
+      "mode": "overwrite",
+      "transformation": "csharp",
+      "template": "ServiceTemplate.tt",
+      "structuralHash": "sha256:13bcb7b58fd17cd79e83cd449b3616fca98d754b960c3e9c1c27558f6088888d"
+    },
+    {
+      "path": "target/api/Generated/Services/OrderService.g.cs",
+      "mode": "overwrite",
+      "transformation": "csharp",
+      "template": "ServiceTemplate.tt",
+      "structuralHash": "sha256:a010445934dd6a5dee555e01df20552bb67aada810d6ead4a0d045ac86f8a5f9"
+    },
+    {
+      "path": "target/web/src/generated/components/AddressForm.tsx",
       "mode": "preserveRegions",
       "transformation": "web",
       "template": "FormTemplate.tt",
@@ -123,7 +123,7 @@
       "stableId": "address.form"
     },
     {
-      "path": "web/src/generated/components/CustomerForm.tsx",
+      "path": "target/web/src/generated/components/CustomerForm.tsx",
       "mode": "preserveRegions",
       "transformation": "web",
       "template": "FormTemplate.tt",
@@ -135,7 +135,7 @@
       "stableId": "customer.form"
     },
     {
-      "path": "web/src/generated/components/OrderForm.tsx",
+      "path": "target/web/src/generated/components/OrderForm.tsx",
       "mode": "preserveRegions",
       "transformation": "web",
       "template": "FormTemplate.tt",
@@ -147,7 +147,7 @@
       "stableId": "order.form"
     },
     {
-      "path": "web/src/generated/components/OrderLineForm.tsx",
+      "path": "target/web/src/generated/components/OrderLineForm.tsx",
       "mode": "preserveRegions",
       "transformation": "web",
       "template": "FormTemplate.tt",
@@ -159,7 +159,7 @@
       "stableId": "order-line.form"
     },
     {
-      "path": "web/src/generated/types/Address.ts",
+      "path": "target/web/src/generated/types/Address.ts",
       "mode": "overwrite",
       "transformation": "web",
       "template": "TsInterfaceTemplate.tt",
@@ -167,7 +167,7 @@
       "stableId": "address.type"
     },
     {
-      "path": "web/src/generated/types/Customer.ts",
+      "path": "target/web/src/generated/types/Customer.ts",
       "mode": "overwrite",
       "transformation": "web",
       "template": "TsInterfaceTemplate.tt",
@@ -175,14 +175,14 @@
       "stableId": "customer.type"
     },
     {
-      "path": "web/src/generated/types/CustomerStatus.ts",
+      "path": "target/web/src/generated/types/CustomerStatus.ts",
       "mode": "overwrite",
       "transformation": "web",
       "template": "TsEnumTemplate.tt",
       "structuralHash": "sha256:f5799e962c89951c4e3117bca8b1f677ed5defc4bd1463728935f27da1f82e00"
     },
     {
-      "path": "web/src/generated/types/Order.ts",
+      "path": "target/web/src/generated/types/Order.ts",
       "mode": "overwrite",
       "transformation": "web",
       "template": "TsInterfaceTemplate.tt",
@@ -190,7 +190,7 @@
       "stableId": "order.type"
     },
     {
-      "path": "web/src/generated/types/OrderLine.ts",
+      "path": "target/web/src/generated/types/OrderLine.ts",
       "mode": "overwrite",
       "transformation": "web",
       "template": "TsInterfaceTemplate.tt",
@@ -198,7 +198,7 @@
       "stableId": "order-line.type"
     },
     {
-      "path": "web/src/generated/types/OrderStatus.ts",
+      "path": "target/web/src/generated/types/OrderStatus.ts",
       "mode": "overwrite",
       "transformation": "web",
       "template": "TsEnumTemplate.tt",

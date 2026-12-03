@@ -5,8 +5,8 @@ namespace KitchenSink.Tests;
 /// <summary>Model refactors and file-level accidents against the committed kitchen-sink outputs, driven through the CLI.</summary>
 public sealed class RefactorScenarioTests
 {
-    private const string AddressForm = "web/src/generated/components/AddressForm.tsx";
-    private const string PostalAddressForm = "web/src/generated/components/PostalAddressForm.tsx";
+    private const string AddressForm = "target/web/src/generated/components/AddressForm.tsx";
+    private const string PostalAddressForm = "target/web/src/generated/components/PostalAddressForm.tsx";
     private const string CustomFields = "{/* Postal code lookup goes here. */}";
 
     /// <summary>Enables the JSX region of a form and gives it a custom body.</summary>
@@ -34,7 +34,7 @@ public sealed class RefactorScenarioTests
 
         Assert.Equal(0, generate.Code);
         Assert.Contains($"move {AddressForm} -> {PostalAddressForm}", generate.Out);
-        Assert.Contains("move web/src/generated/types/Address.ts -> web/src/generated/types/PostalAddress.ts", generate.Out);
+        Assert.Contains("move target/web/src/generated/types/Address.ts -> target/web/src/generated/types/PostalAddress.ts", generate.Out);
         Assert.DoesNotContain("GEN010", generate.Err);
         Assert.False(File.Exists(copy.Path_(AddressForm)));
         var moved = copy.Read(PostalAddressForm);
@@ -60,7 +60,7 @@ public sealed class RefactorScenarioTests
         Assert.DoesNotContain(CustomFields, copy.Read(PostalAddressForm));
     }
 
-    private const string OrderForm = "web/src/generated/components/OrderForm.tsx";
+    private const string OrderForm = "target/web/src/generated/components/OrderForm.tsx";
     private const string ValidateOpen = "// <protected id=\"validate\" enabled=\"false\">";
 
     private static string Committed(string path)
@@ -103,18 +103,18 @@ public sealed class RefactorScenarioTests
     {
         using var copy = new ExampleCopy();
         RemoveAddress(copy);
-        var page = copy.Read("web/src/pages/AddressPage.tsx");
+        var page = copy.Read("target/web/src/pages/AddressPage.tsx");
 
         var generate = copy.Run("generate");
 
         Assert.Equal(0, generate.Code);
         Assert.Contains($"delete {AddressForm}", generate.Out);
-        Assert.Contains("delete web/src/generated/types/Address.ts", generate.Out);
-        Assert.Contains("delete app/KitchenSink.App/Generated/Entities/Address.g.cs", generate.Out);
+        Assert.Contains("delete target/web/src/generated/types/Address.ts", generate.Out);
+        Assert.Contains("delete target/api/Generated/Entities/Address.g.cs", generate.Out);
         Assert.DoesNotContain("pages/", generate.Out);
         Assert.Equal("", generate.Err);
         Assert.False(File.Exists(copy.Path_(AddressForm)));
-        Assert.Equal(page, copy.Read("web/src/pages/AddressPage.tsx"));
+        Assert.Equal(page, copy.Read("target/web/src/pages/AddressPage.tsx"));
         Assert.Equal(0, copy.Run("check").Code);
     }
 
@@ -208,7 +208,7 @@ public sealed class RefactorScenarioTests
     public void An_enabled_custom_region_survives_regeneration_and_model_changes()
     {
         using var copy = new ExampleCopy();
-        const string orderLineForm = "web/src/generated/components/OrderLineForm.tsx";
+        const string orderLineForm = "target/web/src/generated/components/OrderLineForm.tsx";
         copy.Write(orderLineForm, Customised(copy.Read(orderLineForm)));
         copy.Write("models/entities/sales/OrderLine.yaml", copy.Read("models/entities/sales/OrderLine.yaml") + "  - name: note\n    type: string\n");
 
@@ -275,10 +275,10 @@ public sealed class RefactorScenarioTests
     public void Create_only_pages_are_untouched_when_edited_recreated_when_missing_and_never_owned()
     {
         using var copy = new ExampleCopy();
-        const string page = "web/src/pages/OrderPage.tsx";
+        const string page = "target/web/src/pages/OrderPage.tsx";
         var committed = copy.Read(page);
         copy.Write(page, "export const edited   =   true\n");
-        var customerPage = "web/src/pages/CustomerPage.tsx";
+        var customerPage = "target/web/src/pages/CustomerPage.tsx";
         File.Delete(copy.Path_(customerPage));
 
         Assert.Equal(0, copy.Run("validate", "files").Code);

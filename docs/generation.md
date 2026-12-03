@@ -34,7 +34,7 @@ T4 is recommended, not required: a transformation is any C# that calls `Emit`. T
 
 Each `.tt` becomes a partial class. Put its inputs in a hand-written partial companion in the same folder, so templates take typed parameters instead of a loose session dictionary:
 
-<!-- example: examples/KitchenSink/KitchenSink.Generator/Templates/web/src/generated/components/FormTemplate.cs -->
+<!-- example: examples/KitchenSink/KitchenSink.Generator/Templates/target/web/src/generated/components/FormTemplate.cs -->
 ```csharp
 public partial class FormTemplate(Entity entity)
 {
@@ -104,12 +104,12 @@ Names and attributes are case-sensitive, in that order, with double-quoted value
 
 Generate them with `ProtectedRegionMarkers` (`Open(id, enabled, style)`, `Close(id, style)`) rather than by hand. The template emits them, and a region is **disabled** (generator-owned) until a person changes it to `enabled="true"`:
 
-<!-- example: examples/KitchenSink/KitchenSink.Generator/Templates/web/src/generated/components/FormTemplate.tt -->
+<!-- example: examples/KitchenSink/KitchenSink.Generator/Templates/target/web/src/generated/components/FormTemplate.tt -->
 ```
 <# WriteLine(Markers.Open("extra-fields", style: ProtectedRegionStyle.Jsx)); #>
 ```
 
-<!-- example: examples/KitchenSink/web/src/generated/components/CustomerForm.tsx -->
+<!-- example: examples/KitchenSink/target/web/src/generated/components/CustomerForm.tsx -->
 ```tsx
       {/* <protected id="extra-fields" enabled="false"> */}
       {/* Add custom fields here. */}
@@ -174,7 +174,7 @@ Renaming an entity that has a `key` keeps its custom form code; renaming one wit
 
 <!-- example: examples/KitchenSink/.modelwright/manifest.json -->
 ```json
-      "path": "web/src/generated/components/CustomerForm.tsx",
+      "path": "target/web/src/generated/components/CustomerForm.tsx",
       "mode": "preserveRegions",
       "transformation": "web",
       "template": "FormTemplate.tt",
@@ -220,7 +220,7 @@ Nothing is formatted unless you register formatters. Implement `IGenerationForma
 
 Each formatter has a stage. `BeforeMerge` formats only template output and default bodies, leaving the text in enabled bodies intact apart from [line-ending conversion](#line-endings). `AfterMerge` (the default) formats the whole merged file, including enabled bodies, and exact preservation is then not guaranteed. Markers must survive formatting unchanged in identity, state, count and order. Formatters run during `check` and `generate --dry-run` too, so use identical formatter configuration for `check` and `generate`, with the same tool versions.
 
-The kitchen sink is unformatted by default and opts in with `KITCHENSINK_FORMATTERS=csharpier,prettier,eslint` (or `all`), plus `KITCHENSINK_PRETTIER_STAGE=before-merge|after-merge`. It pins CSharpier 1.4.2 (`dotnet tool restore`; `--include-generated` is needed), Prettier 3.10.1 and ESLint 9.39.5 (`npm ci` in `web`). ESLint runs after the merge and applies fixes only.
+The kitchen sink is unformatted by default and opts in with `KITCHENSINK_FORMATTERS=csharpier,prettier,eslint` (or `all`), plus `KITCHENSINK_PRETTIER_STAGE=before-merge|after-merge`. It pins CSharpier 1.4.2 (`dotnet tool restore`; `--include-generated` is needed), Prettier 3.10.1 and ESLint 9.39.5 (`npm ci` in `examples/KitchenSink/target/web`). ESLint runs after the merge and applies fixes only.
 
 <!-- example: examples/KitchenSink/KitchenSink.Generator/Formatting/FormattingOptions.cs -->
 ```csharp

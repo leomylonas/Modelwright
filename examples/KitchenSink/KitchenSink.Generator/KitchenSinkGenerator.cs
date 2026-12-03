@@ -17,10 +17,10 @@ public static class KitchenSinkGenerator
     public const string GeneratorDirectory = "KitchenSink.Generator";
 
     /// <summary>Where generated C# is written, relative to the repository root.</summary>
-    public const string OutputDirectory = "app/KitchenSink.App/Generated";
+    public const string OutputDirectory = "target/api/Generated";
 
     /// <summary>The web project, relative to the repository root: its sources and its Node tooling.</summary>
-    public const string WebDirectory = "web";
+    public const string WebDirectory = "target/web";
 
     /// <summary>Where generated TypeScript and React code is written, relative to the repository root.</summary>
     public const string WebOutputDirectory = $"{WebDirectory}/src/generated";

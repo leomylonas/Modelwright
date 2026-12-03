@@ -7,7 +7,7 @@
   </Folder>
   <Folder Name="/examples/KitchenSink/">
     <Project Path="examples/KitchenSink/KitchenSink.Generator/KitchenSink.Generator.csproj" />
-    <Project Path="examples/KitchenSink/app/KitchenSink.App/KitchenSink.App.csproj" />
+    <Project Path="examples/KitchenSink/target/api/KitchenSink.App.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/KitchenSink.Tests/KitchenSink.Tests.csproj" />

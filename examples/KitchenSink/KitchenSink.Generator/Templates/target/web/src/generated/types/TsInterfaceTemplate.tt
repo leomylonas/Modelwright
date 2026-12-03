@@ -20,4 +20,4 @@ export interface <#= Entity.Name #> {
 <# } #>
 <# PopIndent(); #>
 }
-<#@ include file="../../../../Fragments/Include.ttinclude" #>
+<#@ include file="../../../../../Fragments/Include.ttinclude" #>

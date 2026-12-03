@@ -9,15 +9,15 @@ public sealed class CliTests
 {
     private static readonly string[] GeneratedFiles =
     [
-        "app/KitchenSink.App/Generated/Enums/CustomerStatus.g.cs",
-        "app/KitchenSink.App/Generated/Enums/OrderStatus.g.cs",
-        "app/KitchenSink.App/Generated/Entities/Address.g.cs",
-        "app/KitchenSink.App/Generated/Entities/Customer.g.cs",
-        "app/KitchenSink.App/Generated/Entities/Order.g.cs",
-        "app/KitchenSink.App/Generated/Entities/OrderLine.g.cs",
-        "app/KitchenSink.App/Generated/Dtos/OrderDto.g.cs",
-        "app/KitchenSink.App/Generated/Services/OrderService.g.cs",
-        "app/KitchenSink.App/Generated/Services/OrderLineLookup.g.cs",
+        "target/api/Generated/Enums/CustomerStatus.g.cs",
+        "target/api/Generated/Enums/OrderStatus.g.cs",
+        "target/api/Generated/Entities/Address.g.cs",
+        "target/api/Generated/Entities/Customer.g.cs",
+        "target/api/Generated/Entities/Order.g.cs",
+        "target/api/Generated/Entities/OrderLine.g.cs",
+        "target/api/Generated/Dtos/OrderDto.g.cs",
+        "target/api/Generated/Services/OrderService.g.cs",
+        "target/api/Generated/Services/OrderLineLookup.g.cs",
     ];
 
     [Fact]
@@ -42,9 +42,9 @@ public sealed class CliTests
     {
         using var copy = new ExampleCopy();
         var committed = copy.Snapshot();
-        Directory.Delete(copy.Path_("app/KitchenSink.App/Generated"), recursive: true);
-        Directory.Delete(copy.Path_("web/src/generated"), recursive: true);
-        Directory.Delete(copy.Path_("web/src/pages"), recursive: true);
+        Directory.Delete(copy.Path_("target/api/Generated"), recursive: true);
+        Directory.Delete(copy.Path_("target/web/src/generated"), recursive: true);
+        Directory.Delete(copy.Path_("target/web/src/pages"), recursive: true);
         Directory.Delete(copy.Path_("schemas"), recursive: true);
         Directory.Delete(copy.Path_(".modelwright"), recursive: true);
 
@@ -61,7 +61,7 @@ public sealed class CliTests
     public void Dry_run_reports_the_plan_and_writes_nothing()
     {
         using var copy = new ExampleCopy();
-        File.Delete(copy.Path_("app/KitchenSink.App/Generated/Entities/Order.g.cs"));
+        File.Delete(copy.Path_("target/api/Generated/Entities/Order.g.cs"));
         var before = copy.Snapshot();
 
         var plan = copy.Run("generate", "--dry-run");
@@ -113,12 +113,12 @@ public sealed class CliTests
     public void Multi_line_and_indented_fragments_render_with_native_indentation()
     {
         using var copy = new ExampleCopy();
-        File.Delete(copy.Path_("app/KitchenSink.App/Generated/Entities/Customer.g.cs"));
-        File.Delete(copy.Path_("app/KitchenSink.App/Generated/Enums/OrderStatus.g.cs"));
+        File.Delete(copy.Path_("target/api/Generated/Entities/Customer.g.cs"));
+        File.Delete(copy.Path_("target/api/Generated/Enums/OrderStatus.g.cs"));
         copy.Run("generate");
 
-        var customer = copy.Read("app/KitchenSink.App/Generated/Entities/Customer.g.cs");
-        var status = copy.Read("app/KitchenSink.App/Generated/Enums/OrderStatus.g.cs");
+        var customer = copy.Read("target/api/Generated/Entities/Customer.g.cs");
+        var status = copy.Read("target/api/Generated/Enums/OrderStatus.g.cs");
 
         Assert.DoesNotContain('\r', customer + status);
         Assert.Contains(
@@ -159,8 +159,8 @@ public sealed class CliTests
     {
         using var copy = new ExampleCopy();
 
-        var lookup = copy.Read("app/KitchenSink.App/Generated/Services/OrderLineLookup.g.cs");
-        var orders = copy.Read("app/KitchenSink.App/Generated/Services/OrderService.g.cs");
+        var lookup = copy.Read("target/api/Generated/Services/OrderLineLookup.g.cs");
+        var orders = copy.Read("target/api/Generated/Services/OrderService.g.cs");
 
         Assert.DoesNotContain("CreateAsync", lookup);
         Assert.Contains("    Task<OrderDto> CreateAsync(Order entity, CancellationToken cancellationToken = default);", orders);
@@ -170,7 +170,7 @@ public sealed class CliTests
     public void Edited_output_fails_check_and_blocks_generate()
     {
         using var copy = new ExampleCopy();
-        var path = "app/KitchenSink.App/Generated/Entities/Order.g.cs";
+        var path = "target/api/Generated/Entities/Order.g.cs";
         var original = copy.Read(path);
         copy.Write(path, original + "// hand edit\n");
 
@@ -195,11 +195,11 @@ public sealed class CliTests
         var generate = copy.Run("generate");
 
         Assert.Equal(0, generate.Code);
-        Assert.Contains("update app/KitchenSink.App/Generated/Entities/OrderLine.g.cs", generate.Out);
-        Assert.Contains("update app/KitchenSink.App/Generated/Dtos/OrderLineDto.g.cs", generate.Out);
+        Assert.Contains("update target/api/Generated/Entities/OrderLine.g.cs", generate.Out);
+        Assert.Contains("update target/api/Generated/Dtos/OrderLineDto.g.cs", generate.Out);
         Assert.DoesNotContain("Entities/Customer.g.cs", generate.Out);
         Assert.DoesNotContain("Enums/", generate.Out);
-        Assert.Contains("public string? Note { get; set; }", copy.Read("app/KitchenSink.App/Generated/Entities/OrderLine.g.cs"));
+        Assert.Contains("public string? Note { get; set; }", copy.Read("target/api/Generated/Entities/OrderLine.g.cs"));
         Assert.Equal(0, copy.Run("check").Code);
     }
 
@@ -227,7 +227,7 @@ public sealed class CliTests
     public void Validate_models_ignores_output_problems_and_validate_files_ignores_model_problems()
     {
         using var copy = new ExampleCopy();
-        var output = "app/KitchenSink.App/Generated/Entities/Order.g.cs";
+        var output = "target/api/Generated/Entities/Order.g.cs";
         copy.Write(output, "edited\n");
 
         Assert.Equal(0, copy.Run("validate", "models").Code);
@@ -246,7 +246,7 @@ public sealed class CliTests
     }
 
     [Theory]
-    [InlineData("KitchenSink.Generator/Templates/app/KitchenSink.App/Generated/Enums/EnumTemplate.tt")]
+    [InlineData("KitchenSink.Generator/Templates/target/api/Generated/Enums/EnumTemplate.tt")]
     [InlineData("KitchenSink.Generator/KitchenSink.Generator.csproj")]
     [InlineData("Directory.Packages.props")]
     [InlineData("models/application.yaml")]
@@ -271,10 +271,10 @@ public sealed class CliTests
     public void Generated_csharp_compiles()
     {
         using var copy = new ExampleCopy();
-        File.Delete(copy.Path_("app/KitchenSink.App/Generated/Entities/Order.g.cs"));
+        File.Delete(copy.Path_("target/api/Generated/Entities/Order.g.cs"));
         Assert.Equal(0, copy.Run("generate").Code);
 
-        var build = Dotnet.Run(copy.Path_("app/KitchenSink.App"), "build", "--nologo", "-v", "q");
+        var build = Dotnet.Run(copy.Path_("target/api"), "build", "--nologo", "-v", "q");
 
         Assert.True(build.ExitCode == 0, build.Output);
     }

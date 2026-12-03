@@ -14,14 +14,14 @@ public sealed class WebOutputTests
         var generate = copy.Run("generate");
 
         Assert.Equal(0, generate.Code);
-        var order = copy.Read("web/src/generated/types/Order.ts");
+        var order = copy.Read("target/web/src/generated/types/Order.ts");
         Assert.Contains("import type { Customer } from \"./Customer\";", order);
         Assert.Contains("import type { OrderStatus } from \"./OrderStatus\";", order);
         Assert.Contains(
             "export interface Order {\n  number: string;\n  placedOn: string;\n  total: number;\n  status: OrderStatus;\n  lines?: OrderLine[];\n  customer?: Customer;\n}",
             order
         );
-        var status = copy.Read("web/src/generated/types/OrderStatus.ts");
+        var status = copy.Read("target/web/src/generated/types/OrderStatus.ts");
         Assert.Contains("export const OrderStatusValues = [\"Draft\", \"Placed\", \"Shipped\", \"Cancelled\"] as const;", status);
         Assert.Contains("export type OrderStatus = (typeof OrderStatusValues)[number];", status);
     }
@@ -32,7 +32,7 @@ public sealed class WebOutputTests
         using var copy = new ExampleCopy();
 
         var generate = copy.Run("generate", "--dry-run");
-        var form = copy.Read("web/src/generated/components/OrderForm.tsx");
+        var form = copy.Read("target/web/src/generated/components/OrderForm.tsx");
         var regions = ProtectedRegionParser.Parse(form, "OrderForm.tsx");
 
         Assert.Equal(0, generate.Code);
@@ -51,7 +51,7 @@ public sealed class WebOutputTests
     {
         using var copy = new ExampleCopy();
 
-        var form = copy.Read("web/src/generated/components/OrderForm.tsx");
+        var form = copy.Read("target/web/src/generated/components/OrderForm.tsx");
 
         Assert.Contains("<input type=\"number\" value={value.total} onChange={(event) => onChange({ ...value, total: Number(event.target.value) })} />", form);
         Assert.Contains("<select value={value.status} onChange={(event) => onChange({ ...value, status: event.target.value as OrderStatus })}>", form);
@@ -63,7 +63,7 @@ public sealed class WebOutputTests
     public void Regenerated_typescript_and_tsx_type_check_under_strict_mode()
     {
         using var copy = new ExampleCopy();
-        Directory.Delete(copy.Path_("web/src"), recursive: true);
+        Directory.Delete(copy.Path_("target/web/src"), recursive: true);
 
         Assert.Equal(0, copy.Run("generate").Code);
 
@@ -75,8 +75,8 @@ public sealed class WebOutputTests
     {
         using var copy = new ExampleCopy();
         copy.Write(
-            "web/src/generated/components/AddressForm.tsx",
-            copy.Read("web/src/generated/components/AddressForm.tsx")
+            "target/web/src/generated/components/AddressForm.tsx",
+            copy.Read("target/web/src/generated/components/AddressForm.tsx")
                 .Replace("<protected id=\"validate\" enabled=\"false\">", "<protected id=\"validate\" enabled=\"true\">")
                 .Replace("  return errors;", "  return errors.slice(0, 1);")
         );

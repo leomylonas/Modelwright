@@ -6,7 +6,7 @@ namespace KitchenSink.Tests;
 /// <summary>The external tools the example's opt-in tests need.</summary>
 internal enum Tool
 {
-    /// <summary>Node.js with the npm packages restored in <c>examples/KitchenSink/web</c> (<c>npm ci</c>).</summary>
+    /// <summary>Node.js with the npm packages restored in <c>examples/KitchenSink/target/web</c> (<c>npm ci</c>).</summary>
     Npm,
 
     /// <summary>The CSharpier local tool restored from <c>examples/KitchenSink/.config/dotnet-tools.json</c> (<c>dotnet tool restore</c>).</summary>
@@ -35,13 +35,13 @@ internal sealed class ToolFactAttribute : FactAttribute
 
     private static string? ProbeNpm()
     {
-        var packages = Path.Combine(ExampleCopy.Source, "web", "node_modules");
+        var packages = Path.Combine(ExampleCopy.Source, "target/web", "node_modules");
         if (
             !Directory.Exists(Path.Combine(packages, "prettier"))
             || !Directory.Exists(Path.Combine(packages, "eslint"))
             || !Directory.Exists(Path.Combine(packages, "typescript"))
         )
-            return "npm packages are not restored: run `npm ci` in examples/KitchenSink/web.";
+            return "npm packages are not restored: run `npm ci` in examples/KitchenSink/target/web.";
         return Run("node", ["--version"], ExampleCopy.Source) ? null : "node is not on the PATH (see examples/KitchenSink/README.md).";
     }
 

@@ -8,10 +8,10 @@ internal static class TypeScriptCheck
 {
     public static void AssertPasses(ExampleCopy copy)
     {
-        var modules = Path.Combine(ExampleCopy.Source, "web", "node_modules").Replace('\\', '/');
+        var modules = Path.Combine(ExampleCopy.Source, "target/web", "node_modules").Replace('\\', '/');
         // The copy has no node_modules, so point module and type resolution at the restored packages instead of copying 67 MB.
         copy.Write(
-            "web/tsconfig.json",
+            "target/web/tsconfig.json",
             $$"""
             {
               "compilerOptions": {
@@ -27,11 +27,11 @@ internal static class TypeScriptCheck
         );
         var startInfo = new ProcessStartInfo("node")
         {
-            WorkingDirectory = copy.Path_("web"),
+            WorkingDirectory = copy.Path_("target/web"),
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
-        foreach (var argument in new[] { Path.Combine(ExampleCopy.Source, "web", "node_modules", "typescript", "bin", "tsc"), "-p", "." })
+        foreach (var argument in new[] { Path.Combine(modules, "typescript", "bin", "tsc"), "-p", "." })
             startInfo.ArgumentList.Add(argument);
         using var process = Process.Start(startInfo)!;
         var output = process.StandardOutput.ReadToEndAsync();
