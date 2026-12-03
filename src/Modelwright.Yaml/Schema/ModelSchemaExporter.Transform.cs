@@ -10,11 +10,10 @@ namespace Modelwright.Yaml;
 public static partial class ModelSchemaExporter
 {
     /// <summary>Adapts framework-generated schema nodes to the YAML contract and adds tooling annotations.</summary>
-    private static JsonNode Transform(JsonSchemaExporterContext context, JsonNode node)
+    private static JsonNode Transform(JsonSchemaExporterContext context, JsonNode node, NullabilityInfoContext nullability)
     {
         var type = context.TypeInfo.Type;
-        var shape = MemberShape.Of(type);
-        if (shape.Kind == ShapeKind.Reference)
+        if (MemberShape.GetReferenceTarget(type) is not null)
             return ReferenceSchema(null, context.PropertyInfo is { IsGetNullable: true } or { IsSetNullable: true });
         if (node is not JsonObject schema)
             return node;
@@ -31,26 +30,27 @@ public static partial class ModelSchemaExporter
             schema = WithType(schema, "string");
 
         // The exporter leaves reference wrappers (custom converters) unspecified in some positions, so fill them from the contract.
-        if (shape.IsCollection)
+        switch (context.TypeInfo.Kind)
         {
-            var keyword = ItemKeyword(shape);
-            if (shape.Item is { Kind: ShapeKind.Reference } && !schema.ContainsKey(keyword))
-                schema[keyword] = ReferenceSchema(null, false);
-        }
-        else if (context.TypeInfo.Kind == JsonTypeInfoKind.Object && schema["properties"] is JsonObject members)
-        {
-            foreach (var member in context.TypeInfo.Properties)
-            {
-                if (MemberShape.Of(member.PropertyType).Kind != ShapeKind.Reference || members[member.Name] is not JsonObject slot)
-                    continue;
-                if (!slot.ContainsKey("type"))
-                    members[member.Name] = slot = ReferenceSchema(slot, member is { IsGetNullable: true } or { IsSetNullable: true });
-                AddDescription(slot, member.PropertyType, member);
-            }
+            case JsonTypeInfoKind.Object when schema["properties"] is JsonObject members:
+                foreach (var member in context.TypeInfo.Properties)
+                {
+                    if (MemberShape.GetReferenceTarget(member.PropertyType) is null || members[member.Name] is not JsonObject slot)
+                        continue;
+                    if (!slot.ContainsKey("type"))
+                        members[member.Name] = slot = ReferenceSchema(slot, member is { IsGetNullable: true } or { IsSetNullable: true });
+                    AddDescription(slot, member.PropertyType, member);
+                }
+                break;
+            case JsonTypeInfoKind.Enumerable or JsonTypeInfoKind.Dictionary:
+                var keyword = context.TypeInfo.Kind == JsonTypeInfoKind.Dictionary ? "additionalProperties" : "items";
+                if (!schema.ContainsKey(keyword) && DeclaredElementType(type) is { } element && MemberShape.GetReferenceTarget(element) is not null)
+                    schema[keyword] = ReferenceSchema(null, false);
+                break;
         }
 
         if (context.PropertyInfo is { } property)
-            AnnotateMember(schema, property, context.TypeInfo);
+            AnnotateMember(schema, property, context.TypeInfo, nullability);
         AddDescription(schema, type, context.PropertyInfo);
         return schema;
     }
@@ -68,6 +68,12 @@ public static partial class ModelSchemaExporter
         )
             schema["description"] = description.Description;
     }
+
+    // Fill only for declared array elements or generic arguments, not items inferred from collection interfaces.
+    private static Type? DeclaredElementType(Type collection) =>
+        collection.IsArray ? collection.GetElementType()
+        : collection.IsGenericType ? collection.GenericTypeArguments[^1]
+        : null;
 
     /// <summary>Describes a nonblank identifier while retaining keywords such as a constructor default.</summary>
     private static JsonObject ReferenceSchema(JsonObject? existing, bool nullable)

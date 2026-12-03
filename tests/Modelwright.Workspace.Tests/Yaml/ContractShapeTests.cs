@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Modelwright.Core;
 using Modelwright.Yaml;
 using Xunit;
 
@@ -18,6 +19,33 @@ public sealed class ContractShapeTests
         var notes = properties["notes"]!["additionalProperties"]!["type"]!.AsArray().Select(type => type!.GetValue<string>());
         Assert.Contains("null", notes);
         Assert.Equal("string", properties["strictTags"]!["items"]!["type"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void Null_on_an_inherited_generic_member_uses_the_json_contract()
+    {
+        var snapshot = new YamlWorkspaceBuilder().RegisterModel<NullableValue>("value.yaml", "value.schema.json").Build("value.yaml", "value: null");
+
+        Assert.True(snapshot.IsValid, string.Join("\n", snapshot.Diagnostics));
+        Assert.Null(Assert.Single(snapshot.GetRoots<NullableValue>()).Value);
+    }
+
+    [Fact]
+    public void Null_on_an_inherited_generic_member_with_a_nonnullable_argument_uses_the_json_contract()
+    {
+        var snapshot = new YamlWorkspaceBuilder().RegisterModel<NonnullableValue>("value.yaml", "value.schema.json").Build("value.yaml", "value: null");
+
+        Assert.True(snapshot.IsValid, string.Join("\n", snapshot.Diagnostics));
+        Assert.Null(Assert.Single(snapshot.GetRoots<NonnullableValue>()).Value);
+    }
+
+    [Fact]
+    public void Schema_for_a_nongeneric_reference_list_does_not_fill_in_missing_items()
+    {
+        var list = JsonNode.Parse(ModelSchemaExporter.Export(typeof(ReferenceHolder)))!["properties"]!["references"]!.AsObject();
+
+        Assert.Equal("array", list["type"]!.GetValue<string>());
+        Assert.False(list.ContainsKey("items"));
     }
 
     [Theory]
@@ -62,6 +90,22 @@ public sealed class ContractShapeTests
 
     public sealed class Concrete(IReadOnlyList<string?> tags, IReadOnlyDictionary<string, string?> notes, IReadOnlyList<string> strictTags)
         : Base(tags, notes, strictTags);
+
+    public abstract class GenericBase<T>
+    {
+        public T Value { get; set; } = default!;
+    }
+
+    public sealed class NullableValue : GenericBase<string?>;
+
+    public sealed class NonnullableValue : GenericBase<string>;
+
+    public sealed class ReferenceHolder
+    {
+        public ReferenceList References { get; set; } = [];
+    }
+
+    public sealed class ReferenceList : List<ModelReference<ReferenceHolder>>;
 
     public enum Level
     {

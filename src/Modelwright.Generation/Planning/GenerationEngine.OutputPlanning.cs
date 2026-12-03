@@ -170,9 +170,7 @@ public sealed partial class GenerationEngine
             previous?.Regions?.WarnOfResetRegions(previous.Entry, entry, state.Diagnostics);
         }
 
-        state.Files.Add(
-            new(path, GenerationDestinationKind.Output, existing, content, decision.MoveFrom) { OverwritesMovedSource = decision.OverwritesMovedSource }
-        );
+        state.Files.Add(new(path, GenerationDestinationKind.Output, existing, content, decision.MoveFrom) { ReassignsOwnedPath = decision.ReassignsOwnedPath });
         state.Entries.Add(entry);
         return null;
     }

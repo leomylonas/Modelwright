@@ -32,10 +32,10 @@ public sealed record GenerationChange(string Path, GenerationChangeKind Kind)
 
 /// <summary>A read-only plan for the complete workspace, including its manifest.</summary>
 /// <remarks>
-/// Files are applied, listed and checked in one fixed order, whatever order planning produced them in:
-/// outputs that are new or moved, then outputs that replace a file the manifest already owns in place, then schemas,
-/// then deletions, and the manifest last. A move's old path is never touched before its new path is written, and a replaced file
-/// that a move vacates is rewritten only after every move has landed. The manifest is last so a failure never advances it.
+/// Files are applied, listed and checked in one fixed order: outputs other than those reassigning an owned path,
+/// then outputs reassigning an owned path, schemas, deletions, and the manifest. An output reassigns an owned path
+/// when a prior manifest entry owns its destination but does not match the output's identity. This keeps any move's
+/// source intact until its new destination is written. The manifest is last so a failure never advances it.
 /// </remarks>
 public sealed class GenerationPlan
 {
@@ -46,7 +46,7 @@ public sealed class GenerationPlan
     internal GenerationPlan(IEnumerable<Diagnostic> diagnostics, GenerationPathPolicy? policy = null, IReadOnlyList<PlannedFile>? files = null)
     {
         this.policy = policy;
-        this.files = files is null ? [] : files.OrderBy(file => file.ApplyStage).ToArray();
+        this.files = files is null ? [] : files.OrderBy(file => file.Stage).ToArray();
         Diagnostics = Diagnostic.Sorted(diagnostics);
         IsValid = !Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
         Changes = ChangesOf(file => true);
@@ -173,22 +173,22 @@ internal sealed record PlannedFile(ValidatedGenerationPath Path, GenerationDesti
 
     internal bool SkipsUnowned { get; private init; }
 
-    /// <summary>Whether this write replaces the file the manifest already owns at its destination, which a move may be vacating.</summary>
-    internal bool OverwritesMovedSource { get; init; }
+    /// <summary>Whether this output writes to a manifest-owned path without continuing that path's recorded output.</summary>
+    internal bool ReassignsOwnedPath { get; init; }
 
     /// <summary>The position in the fixed application order documented on <see cref="GenerationPlan"/>; equal stages keep planning order.</summary>
-    internal ApplyStages ApplyStage =>
-        Kind == GenerationDestinationKind.Manifest ? ApplyStages.Manifest
-        : Desired is null && !SkipsUnowned ? ApplyStages.Delete
-        : Kind == GenerationDestinationKind.Schema ? ApplyStages.Schema
-        : OverwritesMovedSource ? ApplyStages.OverwritesMovedSource
-        : ApplyStages.NewOrMoved;
+    internal ApplyStage Stage =>
+        Kind == GenerationDestinationKind.Manifest ? ApplyStage.Manifest
+        : Desired is null && !SkipsUnowned ? ApplyStage.Delete
+        : Kind == GenerationDestinationKind.Schema ? ApplyStage.Schema
+        : ReassignsOwnedPath ? ApplyStage.ReassignOutputPath
+        : ApplyStage.Output;
 
     /// <summary>The stages of the application order documented on <see cref="GenerationPlan"/>, in that order.</summary>
-    internal enum ApplyStages
+    internal enum ApplyStage
     {
-        NewOrMoved,
-        OverwritesMovedSource,
+        Output,
+        ReassignOutputPath,
         Schema,
         Delete,
         Manifest,

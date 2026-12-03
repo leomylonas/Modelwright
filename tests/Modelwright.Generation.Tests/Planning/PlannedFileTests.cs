@@ -16,11 +16,10 @@ public sealed class PlannedFileTests
         var schema = new PlannedFile(new("s.json", "s.json", "/root/s.json"), GenerationDestinationKind.Schema, null, [2]);
 
         Assert.Null(missing.Change);
-        Assert.Equal(PlannedFile.ApplyStages.Delete, missing.ApplyStage);
-        Assert.Equal([written, schema, missing], new[] { missing, schema, written }.OrderBy(file => file.ApplyStage));
+        Assert.Equal(PlannedFile.ApplyStage.Delete, missing.Stage);
+        Assert.Equal([written, schema, missing], new[] { missing, schema, written }.OrderBy(file => file.Stage));
     }
 
     [Fact]
-    public void SkippedUnownedFileIsNotADeletion() =>
-        Assert.Equal(PlannedFile.ApplyStages.NewOrMoved, PlannedFile.SkipUnowned(new("a", "a", "/root/a")).ApplyStage);
+    public void SkippedUnownedFileIsNotADeletion() => Assert.Equal(PlannedFile.ApplyStage.Output, PlannedFile.SkipUnowned(new("a", "a", "/root/a")).Stage);
 }

@@ -107,7 +107,7 @@ public sealed class YamlWorkspaceBuilder
             );
         }
 
-        // A failed document may have held the target of a reference, so unresolved and wrong-type targets prove nothing.
+        // A document failed to parse.
         var incomplete = documents.Exists(static document => document.Root is null);
         return Workspace.BuildDocuments(new(documents, diagnostics, sourceMap.Build(), incomplete), cancellationToken, services);
     }

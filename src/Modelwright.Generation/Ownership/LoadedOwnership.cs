@@ -7,17 +7,20 @@ namespace Modelwright.Generation;
 /// <remarks>Planning and standalone validation both load it, so they agree on how ownership is established and read.</remarks>
 internal sealed class LoadedOwnership
 {
+    private readonly GenerationManifest.LoadedManifest manifest;
+
     private LoadedOwnership(
         string canonicalRoot,
         GenerationPathPolicy policy,
         ValidatedGenerationPath manifestPath,
         GenerationManifest.LoadedManifest manifest
-    ) => (CanonicalRoot, Policy, ManifestPath, Manifest) = (canonicalRoot, policy, manifestPath, manifest);
+    ) => (CanonicalRoot, Policy, ManifestPath, this.manifest) = (canonicalRoot, policy, manifestPath, manifest);
 
     internal string CanonicalRoot { get; }
     internal GenerationPathPolicy Policy { get; }
     internal ValidatedGenerationPath ManifestPath { get; }
-    internal GenerationManifest.LoadedManifest Manifest { get; }
+    internal byte[]? ManifestContent => manifest.Content;
+    internal int Count => manifest.Entries.Length;
 
     /// <summary>Resolves the root, builds the path policy and loads the manifest, or reports why ownership cannot be established.</summary>
     /// <remarks>With <c>inspectOwnedPaths</c> every owned destination is inspected on disk now; otherwise that is left to the files a caller reads.</remarks>
@@ -56,7 +59,7 @@ internal sealed class LoadedOwnership
     }
 
     /// <summary>Describes one manifest entry with its validated path, without reading the file.</summary>
-    internal OwnedOutput Describe(int index) => new(Manifest.OwnedPaths[index], null, Manifest.Entries[index], null);
+    internal OwnedOutput Describe(int index) => new(manifest.OwnedPaths[index], null, manifest.Entries[index], null);
 
     /// <summary>Reads the file of a described entry and checks it against the entry.</summary>
     /// <remarks>

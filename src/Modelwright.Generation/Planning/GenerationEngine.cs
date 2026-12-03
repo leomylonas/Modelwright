@@ -155,7 +155,7 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
             PlanUnclaimedOwnedFiles(state, identities);
             state.Entries.Sort((left, right) => StringComparer.Ordinal.Compare(left.Path, right.Path));
             state.Files.Add(
-                new(ownership.ManifestPath, GenerationDestinationKind.Manifest, ownership.Manifest.Content, GenerationManifest.Write(state.Entries))
+                new(ownership.ManifestPath, GenerationDestinationKind.Manifest, ownership.ManifestContent, GenerationManifest.Write(state.Entries))
             );
             return new(diagnostics, ownership.Policy, state.Files);
         }
@@ -171,7 +171,7 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
     /// <summary>Reads and checks every file named by the manifest, skipping the unrelated ones when only schemas are planned.</summary>
     private static Diagnostic? LoadOwned(PlanState state, LoadedOwnership ownership, CancellationToken cancellationToken)
     {
-        for (var index = 0; index < ownership.Manifest.Entries.Length; index++)
+        for (var index = 0; index < ownership.Count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var owned = ownership.Describe(index);

@@ -14,19 +14,19 @@ public sealed class GenerationOwnershipValidator(GenerationPathOptions paths, st
         cancellationToken.ThrowIfCancellationRequested();
         if (!LoadedOwnership.TryOpen(paths, root, defaultRoot, inspectOwnedPaths: false, cancellationToken, out var ownership, out var error))
             return new([error]);
-        var (_, entries, ownedPaths) = ownership.Manifest;
 
         string? selectedPath = null;
         if (file is not null && !GenerationPathPolicy.TryNormalizeFilePath(file, out selectedPath))
             return new([GenerationDiagnostics.InvalidPath(file, GenerationDiagnostics.PathReasons.InvalidSelectedPath)]);
 
         var diagnostics = new List<Diagnostic>();
-        for (var index = 0; index < entries.Length; index++)
+        for (var index = 0; index < ownership.Count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (selectedPath is not null && ownedPaths[index].RelativePath != selectedPath)
+            var described = ownership.Describe(index);
+            if (selectedPath is not null && described.Path.RelativePath != selectedPath)
                 continue;
-            CheckFile(ownership, index, diagnostics, cancellationToken);
+            CheckFile(ownership, described, diagnostics, cancellationToken);
             if (selectedPath is not null)
                 return new(diagnostics);
         }
@@ -34,9 +34,8 @@ public sealed class GenerationOwnershipValidator(GenerationPathOptions paths, st
     }
 
     /// <summary>Validates a selected file's destination, generated structure and disabled-region defaults.</summary>
-    private static void CheckFile(LoadedOwnership ownership, int index, List<Diagnostic> diagnostics, CancellationToken cancellationToken)
+    private static void CheckFile(LoadedOwnership ownership, OwnedOutput described, List<Diagnostic> diagnostics, CancellationToken cancellationToken)
     {
-        var described = ownership.Describe(index);
         if (ownership.Policy.Inspect(described.Path) is { } pathError)
         {
             diagnostics.Add(pathError);

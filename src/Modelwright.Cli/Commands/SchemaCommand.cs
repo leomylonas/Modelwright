@@ -29,6 +29,6 @@ internal static class SchemaCommand
             output.WriteLine($"  {PlanReport.Describe(change)}");
             written++;
         }
-        return report.Complete(output, $"schema: {schemaCount} schemas, {written} written, {schemaCount - written} unchanged, {report.Errors} errors");
+        return report.CompleteWith(output, $"schema: {schemaCount} schemas, {written} written, {schemaCount - written} unchanged, {report.Errors} errors");
     }
 }

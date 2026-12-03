@@ -167,13 +167,10 @@ public sealed class MetamodelDescriptor
                     property,
                     shape.CanContain && declared != false,
                     property.GetCustomAttribute<ModelIdentifierAttribute>(inherit: true) is not null,
-                    shape.ReferenceTarget,
-                    shape.IsCollection && shape.ReachesReference,
                     property.GetCustomAttribute<ReferenceScopeAttribute>(inherit: true)?.Policy,
-                    shape.ReachesReference ? shape.KeyType : null
+                    shape
                 )
                 {
-                    Shape = shape,
                     DeclaredContainment = declared,
                 };
             })
@@ -182,28 +179,43 @@ public sealed class MetamodelDescriptor
 }
 
 /// <summary>Static modelling metadata for a serialisable property.</summary>
-/// <param name="Property">The CLR property.</param>
-/// <param name="IsContainment">Whether the property is actual containment by default: it holds model elements and is not declared otherwise.</param>
-/// <param name="IsIdentifier">Whether the property declares an identifier.</param>
-/// <param name="ReferenceTargetType">The expected reference target type, or null for a non-reference member.</param>
-/// <param name="IsReferenceCollection">Whether the property contains a collection of references.</param>
-/// <param name="DeclaredReferencePolicy">The declared policy, or null when the workspace default applies.</param>
-/// <param name="ReferenceKeyType">The outer dictionary's key type, or null for scalar and sequence references.</param>
-public sealed record ModelMember(
-    PropertyInfo Property,
-    bool IsContainment,
-    bool IsIdentifier,
-    Type? ReferenceTargetType,
-    bool IsReferenceCollection,
-    ReferencePolicy? DeclaredReferencePolicy,
-    Type? ReferenceKeyType = null
-)
+public sealed record ModelMember
 {
+    internal ModelMember(PropertyInfo property, bool isContainment, bool isIdentifier, ReferencePolicy? declaredReferencePolicy, MemberShape shape)
+    {
+        Property = property;
+        IsContainment = isContainment;
+        IsIdentifier = isIdentifier;
+        DeclaredReferencePolicy = declaredReferencePolicy;
+        Shape = shape;
+    }
+
+    /// <summary>The CLR property.</summary>
+    public PropertyInfo Property { get; init; }
+
+    /// <summary>Whether the property is actual containment by default: it holds model elements and is not declared otherwise.</summary>
+    public bool IsContainment { get; init; }
+
+    /// <summary>Whether the property declares an identifier.</summary>
+    public bool IsIdentifier { get; init; }
+
+    /// <summary>The expected reference target type, or null for a non-reference member.</summary>
+    public Type? ReferenceTargetType => Shape.ReferenceTarget;
+
+    /// <summary>Whether the property contains a collection of references.</summary>
+    public bool IsReferenceCollection => Shape.IsCollection && Shape.ReachesReference;
+
+    /// <summary>The declared policy, or null when the workspace default applies.</summary>
+    public ReferencePolicy? DeclaredReferencePolicy { get; init; }
+
+    /// <summary>The outer dictionary's key type, or null for scalar and sequence references.</summary>
+    public Type? ReferenceKeyType => Shape.ReachesReference ? Shape.KeyType : null;
+
     /// <summary>The <see cref="ModelContainmentAttribute"/> value, or null when containment follows the property's type.</summary>
     public bool? DeclaredContainment { get; init; }
 
     /// <summary>The member's structure and nullability, computed once from its CLR type.</summary>
-    internal MemberShape Shape { get; init; } = null!;
+    internal MemberShape Shape { get; }
 
     // Whether the property's type can hold model elements, whatever its declared or overridden containment.
     internal bool CanContain => Shape.CanContain;

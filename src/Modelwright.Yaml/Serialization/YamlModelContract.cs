@@ -43,9 +43,14 @@ internal static class YamlModelContract
                 if (contract.Kind != JsonTypeInfoKind.Object)
                     return members;
                 var descriptor = MetamodelDescriptor.For(contract.Type);
+                NullabilityInfoContext? nullability = null;
                 foreach (var property in contract.Properties)
                     if (property.AttributeProvider is PropertyInfo clr && descriptor.FindMember(clr) is { } member)
-                        members[property.Name] = new(property, member.Property.Name, member.Shape);
+                    {
+                        // Inherited generic annotations can differ when reflected through the model rather than the JSON contract.
+                        var shape = clr.ReflectedType == member.Property.ReflectedType ? member.Shape : MemberShape.Of(clr, nullability ??= new());
+                        members[property.Name] = new(property, member.Property.Name, shape);
+                    }
                 return members;
             })
             .GetValueOrDefault(key);
@@ -110,7 +115,7 @@ internal static class YamlModelContract
         }
     }
 
-    /// <summary>A serialised property with the CLR name and shape of the descriptor member it was derived from.</summary>
+    /// <summary>A serialised property with its CLR name and shape as reflected by the JSON contract.</summary>
     internal sealed record ContractMember(JsonPropertyInfo Json, string Name, MemberShape Shape);
 
     private readonly record struct EnumNames(HashSet<string>? Names);

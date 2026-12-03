@@ -39,8 +39,6 @@ public static partial class ModelSchemaExporter
     /// <summary>The JSON Schema dialect declared by every exported schema.</summary>
     public const string Dialect = "http://json-schema.org/draft-07/schema#";
 
-    private static readonly JsonSchemaExporterOptions ExporterOptions = new() { TreatNullObliviousAsNonNullable = true, TransformSchemaNode = Transform };
-
     private static readonly JsonSerializerOptions WriterOptions = new()
     {
         WriteIndented = true,
@@ -53,7 +51,13 @@ public static partial class ModelSchemaExporter
     public static string Export(Type rootType)
     {
         ArgumentNullException.ThrowIfNull(rootType);
-        var exported = YamlModelContract.Options.GetJsonSchemaAsNode(rootType, ExporterOptions).AsObject();
+        var nullability = new NullabilityInfoContext();
+        var options = new JsonSchemaExporterOptions
+        {
+            TreatNullObliviousAsNonNullable = true,
+            TransformSchemaNode = (context, node) => Transform(context, node, nullability),
+        };
+        var exported = YamlModelContract.Options.GetJsonSchemaAsNode(rootType, options).AsObject();
         var document = new JsonObject { ["$schema"] = Dialect };
         // Move nodes to put the dialect first; a JSON node cannot have two parents.
         foreach (var (name, value) in exported.ToArray())
@@ -66,30 +70,23 @@ public static partial class ModelSchemaExporter
 
     /// <summary>Lists the registered schema destinations in ordinal order without rendering any schema text.</summary>
     /// <exception cref="InvalidOperationException">Different root types share one schema destination.</exception>
-    public static IReadOnlyList<string> Paths(YamlWorkspaceBuilder builder)
-    {
-        RequireNoSchemaConflict(builder);
-        return builder.Registrations.Select(registration => registration.SchemaPath).Distinct().Order(StringComparer.Ordinal).ToArray();
-    }
+    public static IReadOnlyList<string> Paths(YamlWorkspaceBuilder builder) => Destinations(builder).Select(destination => destination.SchemaPath).ToArray();
 
     /// <summary>Exports every registered schema, ordered by destination so output never depends on registration order.</summary>
     /// <exception cref="InvalidOperationException">Different root types share one schema destination.</exception>
-    public static IReadOnlyList<ModelSchema> Export(YamlWorkspaceBuilder builder)
-    {
-        RequireNoSchemaConflict(builder);
-        var destinations = builder
-            .Registrations.Select(registration => (registration.SchemaPath, registration.RootType))
-            .Distinct()
-            .OrderBy(destination => destination.SchemaPath, StringComparer.Ordinal)
-            .ThenBy(destination => destination.RootType.ToString(), StringComparer.Ordinal)
-            .ToArray();
-        return destinations.Select(destination => new ModelSchema(destination.RootType, destination.SchemaPath, Export(destination.RootType))).ToArray();
-    }
+    public static IReadOnlyList<ModelSchema> Export(YamlWorkspaceBuilder builder) =>
+        Destinations(builder).Select(destination => new ModelSchema(destination.RootType, destination.SchemaPath, Export(destination.RootType))).ToArray();
 
-    private static void RequireNoSchemaConflict(YamlWorkspaceBuilder builder)
+    private static IEnumerable<(string SchemaPath, Type RootType)> Destinations(YamlWorkspaceBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        foreach (var (_, message) in ModelDocumentRegistration.SchemaDestinationConflicts(builder.Registrations))
+        var registrations = builder.Registrations;
+        foreach (var (_, message) in ModelDocumentRegistration.SchemaDestinationConflicts(registrations))
             throw new InvalidOperationException(message);
+
+        return registrations
+            .Select(registration => (registration.SchemaPath, registration.RootType))
+            .Distinct()
+            .OrderBy(destination => destination.SchemaPath, StringComparer.Ordinal);
     }
 }

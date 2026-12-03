@@ -327,8 +327,11 @@ public sealed class CliCommandTests : IDisposable
         var all = Run(Builder(), "validate", "files", "--root", root);
         Assert.Equal(1, all.Code);
         Assert.Contains("out/Hobbit.txt: error GEN001", all.Err);
+        Assert.Equal($"validate files: 0 warnings, 1 errors{Environment.NewLine}", all.Out);
 
-        Assert.Equal(1, Run(Builder(), "validate", "files", "out/Hobbit.txt", "--root", root).Code);
+        var one = Run(Builder(), "validate", "files", "out/Hobbit.txt", "--root", root);
+        Assert.Equal(1, one.Code);
+        Assert.Equal($"validate files out/Hobbit.txt: 0 warnings, 1 errors{Environment.NewLine}", one.Out);
         var unowned = Run(Builder(), "validate", "files", "unowned.txt", "--root", root);
         Assert.Equal(0, unowned.Code);
         Assert.Contains("unowned.txt", unowned.Out);
@@ -345,7 +348,9 @@ public sealed class CliCommandTests : IDisposable
         Assert.Equal(0, Run(Builder(), "generate", "--root", root).Code);
         File.WriteAllText(Path.Combine(root, "out/Hobbit.txt"), "edited");
 
-        Assert.Equal(0, Run(Builder(), "validate", "models", "--root", root).Code);
+        var models = Run(Builder(), "validate", "models", "--root", root);
+        Assert.Equal(0, models.Code);
+        Assert.Equal($"validate models: 1 documents, 2 elements, 0 warnings, 0 errors{Environment.NewLine}", models.Out);
         var both = Run(Builder(), "validate", "--root", root);
         Assert.Equal(1, both.Code);
         Assert.Contains("GEN001", both.Err);
@@ -415,7 +420,7 @@ public sealed class CliCommandTests : IDisposable
         var result = Run(Builder(), "schema", "--root", root);
 
         Assert.Equal(0, result.Code);
-        Assert.Contains("1 written", result.Out);
+        Assert.Equal("schema: 1 schemas, 1 written, 0 unchanged, 0 errors", result.Out.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)[^1]);
         Assert.Equal("edited", File.ReadAllText(Path.Combine(root, "out/Hobbit.txt")));
         Assert.Equal(manifest, ReadEntries(root).OrderBy(path => path, StringComparer.Ordinal).ToArray());
 

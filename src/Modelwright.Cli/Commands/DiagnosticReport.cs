@@ -25,10 +25,10 @@ internal readonly record struct DiagnosticReport(int Errors, int Warnings)
 
     /// <summary>Writes <c>label: [details, ]N warnings, N errors</c> and returns the exit code.</summary>
     internal int Complete(TextWriter output, string label, string? details = null) =>
-        Complete(output, $"{label}: {(details is null ? "" : details + ", ")}{Warnings} warnings, {Errors} errors");
+        CompleteWith(output, $"{label}: {(details is null ? "" : details + ", ")}{Warnings} warnings, {Errors} errors");
 
     /// <summary>Writes a caller-formatted summary line and returns the exit code.</summary>
-    internal int Complete(TextWriter output, string summary)
+    internal int CompleteWith(TextWriter output, string summary)
     {
         output.WriteLine(summary);
         return ExitCode;
