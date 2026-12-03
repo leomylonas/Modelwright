@@ -8,6 +8,8 @@ dotnet build --no-restore --configuration Release -warnaserror
 dotnet test --no-build --configuration Release
 ```
 
+Run the tests once, from the root, and do not start other builds or test runs against the same tree meanwhile. `KitchenSink.Tests` `FormatterTests` run the real formatters and take about a minute, so allow at least two minutes before assuming a run has hung. To narrow a run, filter by class, for example `dotnet test tests/KitchenSink.Tests --filter FullyQualifiedName~FormatterTests`.
+
 To build the four NuGet packages locally, run `dotnet pack` on each of the four projects under `src` with `--configuration Release --output artifacts` (a bare `dotnet pack` at the root would also pack the example). `dotnet test tests/KitchenSink.Tests --filter PackageConsumptionTests` packs them into a temporary feed and restores the kitchen-sink example from it.
 
 ## Releasing
