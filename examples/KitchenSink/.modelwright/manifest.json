@@ -115,7 +115,7 @@
       "mode": "preserveRegions",
       "transformation": "web",
       "template": "FormTemplate.tt",
-      "structuralHash": "sha256:e0514330ac53b92d4e0fabc2208e8b261ad4b58d60efa089390c632f4bb5c1e8",
+      "structuralHash": "sha256:afa8f5282d4dc706a73e4030b28cf2837a83c8eac1227b2c39bb97e489753e4d",
       "regionBaselines": {
         "extra-fields": "sha256:2a972fb8e5b68f6d596561ba197b24d84375638002898af58d08f807d9fcd32c",
         "validate": "sha256:8eb84a0246e5b1fb3a0b6d464bb98fb3b0aea4f8b0bfaf9209a3a0fe5465ff01"
@@ -127,7 +127,7 @@
       "mode": "preserveRegions",
       "transformation": "web",
       "template": "FormTemplate.tt",
-      "structuralHash": "sha256:287d03352de051102b567dc47371d89e368bb85a9d3032b7d1b50b9b04f4ee50",
+      "structuralHash": "sha256:a31a9996e3d3beafabcb63fa9291bafd9d7554ec2154426a4d33781ca27f7cb4",
       "regionBaselines": {
         "extra-fields": "sha256:2a972fb8e5b68f6d596561ba197b24d84375638002898af58d08f807d9fcd32c",
         "validate": "sha256:fddc7037416eaea0850a886117275ee482f8b522442894d5c9ca893ee3bca910"
@@ -139,7 +139,7 @@
       "mode": "preserveRegions",
       "transformation": "web",
       "template": "FormTemplate.tt",
-      "structuralHash": "sha256:cefb66b2e27a4f5fecbeab50efb805df8d3929af657c3600093df8634fdba522",
+      "structuralHash": "sha256:2617b70be8e42e47902f2ced17cee74524130097ebf56276a0dde3cdb5d09c6e",
       "regionBaselines": {
         "extra-fields": "sha256:2a972fb8e5b68f6d596561ba197b24d84375638002898af58d08f807d9fcd32c",
         "validate": "sha256:34498f02a67d5b94b5b2887b1fc212e3de51d7fae788e83c7fdf9b114a699e0a"
@@ -151,7 +151,7 @@
       "mode": "preserveRegions",
       "transformation": "web",
       "template": "FormTemplate.tt",
-      "structuralHash": "sha256:6da78063c34c306bac1d895803f2065d635259747954759d62e191a29515584c",
+      "structuralHash": "sha256:afe54c3622bb7a4adf7e53c62f0f38d96a447cf8ea5e1ea71b67916535d817a5",
       "regionBaselines": {
         "extra-fields": "sha256:2a972fb8e5b68f6d596561ba197b24d84375638002898af58d08f807d9fcd32c",
         "validate": "sha256:3c7b49e1932601504c7fa612c5eb3af37b7c41cf650a52e3ea87a172df342b07"
@@ -163,7 +163,7 @@
       "mode": "overwrite",
       "transformation": "web",
       "template": "TsInterfaceTemplate.tt",
-      "structuralHash": "sha256:87b932012ce812aa0b5bea3453f8d80c306768e23a348cc304e87fc6f54d2f2d",
+      "structuralHash": "sha256:c8d9a6187752b58ef3c48d162728efa99202f3a7b62925ad26b4cb175a8b224e",
       "stableId": "address.type"
     },
     {
@@ -171,7 +171,7 @@
       "mode": "overwrite",
       "transformation": "web",
       "template": "TsInterfaceTemplate.tt",
-      "structuralHash": "sha256:89c9e8ba79ec67d7027fcf08b1c5da9926fa381dd4456cf11429afa9692a146d",
+      "structuralHash": "sha256:2884468363632e5db9369f261c779251c2a29a017034340277a983042160e9ef",
       "stableId": "customer.type"
     },
     {
@@ -179,14 +179,14 @@
       "mode": "overwrite",
       "transformation": "web",
       "template": "TsEnumTemplate.tt",
-      "structuralHash": "sha256:1f000fc8c267dd2dd2147d8a93d6f2b3f3c1d888b3f6a6542b7cd3abfed6998c"
+      "structuralHash": "sha256:c8efebf26048ed4c9c0297956563cd54f73eae478fddeb6686b3353f71425106"
     },
     {
       "path": "target/web/src/generated/types/Order.ts",
       "mode": "overwrite",
       "transformation": "web",
       "template": "TsInterfaceTemplate.tt",
-      "structuralHash": "sha256:801a0383d7ee1730c05e45e885e2f25c40d3de9533b59f1b77b8985a64af339d",
+      "structuralHash": "sha256:7a26a46537644d07f636d1f998d29d2ab10702e0361fddd1b73cbc9cca5a6c9e",
       "stableId": "order.type"
     },
     {
@@ -194,7 +194,7 @@
       "mode": "overwrite",
       "transformation": "web",
       "template": "TsInterfaceTemplate.tt",
-      "structuralHash": "sha256:a23755a13c8d60a5271fb816beee8c3408877472849bd71d7e15840edb45a94d",
+      "structuralHash": "sha256:ad6a8229a81dd3e026f33945d4ad9c1fe8b8d960c24a428e88cf501d6d5b0744",
       "stableId": "order-line.type"
     },
     {
@@ -202,7 +202,7 @@
       "mode": "overwrite",
       "transformation": "web",
       "template": "TsEnumTemplate.tt",
-      "structuralHash": "sha256:cf1b216b1c73dc6f1dad01d7c8ab707c9088212fca544ba90ea8948d9ce156e4"
+      "structuralHash": "sha256:a89886e4bd1393655d61ab39402bcddd602cf52a7fd6c3833fbc169b7dbc37f2"
     }
   ]
 }
