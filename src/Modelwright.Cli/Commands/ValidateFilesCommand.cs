@@ -9,7 +9,7 @@ internal static class ValidateFilesCommand
     internal static int Run(CliContext context)
     {
         var (output, error, file) = (context.Output, context.Error, context.Command.File);
-        var expanded = GenerationRegistrations.ExpandPaths(context.Options, context.Yaml);
+        var expanded = context.Options.WithYamlInputs(context.Yaml);
         var result = new GenerationOwnershipValidator(expanded).ValidateOwnership(file, context.Root, context.CancellationToken);
         var report = DiagnosticReport.Write(result.Diagnostics, error);
         if (result.UnownedPath is { } unowned)

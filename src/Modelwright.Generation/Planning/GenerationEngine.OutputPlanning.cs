@@ -5,12 +5,11 @@ namespace Modelwright.Generation;
 public sealed partial class GenerationEngine
 {
     /// <summary>The state shared by the steps of one planning run.</summary>
-    private sealed class PlanState(GenerationPathPolicy policy, string canonicalRoot, bool useCrLf, bool schemaOnly, List<Diagnostic> diagnostics)
+    private sealed class PlanState(GenerationPathPolicy policy, string canonicalRoot, bool useCrLf, List<Diagnostic> diagnostics)
     {
         internal GenerationPathPolicy Policy { get; } = policy;
         internal string CanonicalRoot { get; } = canonicalRoot;
         internal bool UseCrLf { get; } = useCrLf;
-        internal bool SchemaOnly { get; } = schemaOnly;
         internal List<Diagnostic> Diagnostics { get; } = diagnostics;
 
         /// <summary>

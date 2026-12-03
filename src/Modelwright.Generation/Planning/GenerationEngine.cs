@@ -81,7 +81,7 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
     )
     {
         ArgumentNullException.ThrowIfNull(workspace);
-        return await PlanCoreAsync(workspace, root, cancellationToken, services).ConfigureAwait(false);
+        return await PlanCoreAsync(new PlanScope.Full(workspace, services), root, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Plans only the registered schemas without loading models or running transformations or formatters.</summary>
@@ -90,15 +90,10 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
     /// and its file is neither read nor changed. Only the schemas and the manifest can appear in the plan.
     /// </remarks>
     public GenerationPlan PlanSchemas(string? root = null, CancellationToken cancellationToken = default) =>
-        PlanCoreAsync(null, root, cancellationToken, services: null).GetAwaiter().GetResult();
+        PlanCoreAsync(PlanScope.SchemasOnly, root, cancellationToken).GetAwaiter().GetResult();
 
-    /// <summary>Builds a full workspace plan, or a schema-only plan when no workspace is supplied.</summary>
-    private async Task<GenerationPlan> PlanCoreAsync(
-        WorkspaceSnapshot? workspace,
-        string? root,
-        CancellationToken cancellationToken,
-        IServiceProvider? services
-    )
+    /// <summary>Builds a generation plan for the selected planning scope.</summary>
+    private async Task<GenerationPlan> PlanCoreAsync(PlanScope scope, string? root, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var useCrLf = LineEnding switch
@@ -108,13 +103,13 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
             GenerationLineEnding.CrLf => true,
             _ => throw new ArgumentOutOfRangeException(nameof(LineEnding)),
         };
-        var diagnostics = new List<Diagnostic>(workspace?.Diagnostics ?? []);
-        if (workspace is { IsValid: false })
-            return new(diagnostics);
+        var diagnostics = new List<Diagnostic>(scope.Diagnostics);
+        if (!scope.IsValid)
+            return GenerationPlan.Blocked(diagnostics);
 
         if (
             !LoadedOwnership.TryOpen(
-                workspace is null ? paths : WithLoadedDocuments(paths, workspace),
+                scope.WithProtectedDocuments(paths),
                 root,
                 defaultRoot,
                 inspectOwnedPaths: true,
@@ -125,14 +120,14 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
         )
             return Failure(openError);
 
-        var state = new PlanState(ownership.Policy, ownership.CanonicalRoot, useCrLf, workspace is null, diagnostics) { CurrentPath = paths.ManifestPath };
+        var state = new PlanState(ownership.Policy, ownership.CanonicalRoot, useCrLf, diagnostics) { CurrentPath = paths.ManifestPath };
         try
         {
-            if (LoadOwned(state, ownership, cancellationToken) is { } ownershipError)
+            if (LoadOwned(scope, state, ownership, cancellationToken) is { } ownershipError)
                 return Failure(ownershipError);
 
             var emissions = new List<GenerationEmission>();
-            if (workspace is not null && RunTransformations(workspace, services, emissions, cancellationToken) is { } transformationError)
+            if (scope.RunTransformations(this, emissions, cancellationToken) is { } transformationError)
                 return Failure(transformationError);
             var (destinations, destinationError) = ValidateDestinations(state, emissions, cancellationToken);
             if (destinationError is not null)
@@ -152,12 +147,12 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
             if (PlanSchemas(state, identities, cancellationToken) is { } schemaError)
                 return Failure(schemaError);
 
-            PlanUnclaimedOwnedFiles(state, identities);
+            PlanUnclaimedOwnedFiles(scope, state, identities);
             state.Entries.Sort((left, right) => StringComparer.Ordinal.Compare(left.Path, right.Path));
             state.Files.Add(
                 new(ownership.ManifestPath, GenerationDestinationKind.Manifest, ownership.ManifestContent, GenerationManifest.Write(state.Entries))
             );
-            return new(diagnostics, ownership.Policy, state.Files);
+            return GenerationPlan.Ready(diagnostics, ownership.Policy, state.Files);
         }
         catch (Exception exception) when (GenerationFiles.IsIoFailure(exception))
         {
@@ -165,48 +160,24 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
         }
 
         // A blocked plan keeps diagnostics but never exposes partially planned writes.
-        GenerationPlan Failure(Diagnostic diagnostic) => new(diagnostics.Append(diagnostic));
+        GenerationPlan Failure(Diagnostic diagnostic) => GenerationPlan.Blocked(diagnostics.Append(diagnostic));
     }
 
     /// <summary>Reads and checks every file named by the manifest, skipping the unrelated ones when only schemas are planned.</summary>
-    private static Diagnostic? LoadOwned(PlanState state, LoadedOwnership ownership, CancellationToken cancellationToken)
+    private static Diagnostic? LoadOwned(PlanScope scope, PlanState state, LoadedOwnership ownership, CancellationToken cancellationToken)
     {
         for (var index = 0; index < ownership.Count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var owned = ownership.Describe(index);
             state.CurrentPath = owned.Path.RelativePath;
-            // Schema-only planning keeps unrelated ownership without reading the file contents.
-            if (!state.SchemaOnly || owned.Entry.Mode == ManifestMode.Schema)
+            if (scope.ShouldRead(owned.Entry.Mode))
             {
                 owned = ownership.Read(owned, out var error);
                 if (error is not null)
                     return error;
             }
             state.Owned.Add(owned.Path.RelativePath, owned);
-        }
-        return null;
-    }
-
-    /// <summary>Runs every transformation in registration order, collecting what they emit.</summary>
-    private Diagnostic? RunTransformations(
-        WorkspaceSnapshot workspace,
-        IServiceProvider? services,
-        List<GenerationEmission> emissions,
-        CancellationToken cancellationToken
-    )
-    {
-        foreach (var (name, run) in transformations)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            try
-            {
-                run(workspace, new GenerationEmissionContext(emissions, name, services));
-            }
-            catch (Exception exception) when (exception is not OperationCanceledException)
-            {
-                return GenerationDiagnostics.RenderError(name, null, null, exception);
-            }
         }
         return null;
     }
@@ -231,34 +202,88 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
     }
 
     /// <summary>Deletes owned files that nothing claims any more, or carries their entries forward when only schemas are planned.</summary>
-    private static void PlanUnclaimedOwnedFiles(PlanState state, OutputIdentities identities)
+    private static void PlanUnclaimedOwnedFiles(PlanScope scope, PlanState state, OutputIdentities identities)
     {
         foreach (var previous in state.Owned.OrderBy(item => item.Key, StringComparer.Ordinal).Select(item => item.Value))
         {
             if (identities.IsFinalPath(previous.Path.RelativePath))
                 continue;
-            if (state.SchemaOnly)
-            {
-                state.Entries.Add(previous.Entry);
-                continue;
-            }
-
-            if (!identities.IsContinuing(previous.Entry))
-                previous.Regions?.WarnOfStaleDeletion(previous.Entry, state.Diagnostics);
-            state.Files.Add(new(previous.Path, state.Policy.OwnedKind(previous.Entry), previous.Content, null));
+            scope.PlanUnclaimed(state, identities, previous);
         }
     }
 
-    /// <summary>Adds path-like workspace document identities to the paths protected from generation.</summary>
-    private static GenerationPathOptions WithLoadedDocuments(GenerationPathOptions options, WorkspaceSnapshot workspace)
+    /// <summary>Defines which documents, transformations and owned files participate in a planning run.</summary>
+    private abstract class PlanScope
     {
-        // Identities that are not file paths cannot name an output destination either, so they need no protection.
-        var documents = workspace
-            .Documents.Select(document => GenerationPathPolicy.TryNormalizeFilePath(document.Identity, out var path) ? path : null)
-            .OfType<string>()
-            .Concat(options.ModelDocuments)
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-        return options with { ModelDocuments = documents };
+        internal static PlanScope SchemasOnly { get; } = new SchemaScope();
+
+        internal abstract IReadOnlyList<Diagnostic> Diagnostics { get; }
+        internal abstract bool IsValid { get; }
+        internal abstract GenerationPathOptions WithProtectedDocuments(GenerationPathOptions options);
+        internal abstract bool ShouldRead(ManifestMode mode);
+        internal abstract Diagnostic? RunTransformations(GenerationEngine engine, List<GenerationEmission> emissions, CancellationToken cancellationToken);
+        internal abstract void PlanUnclaimed(PlanState state, OutputIdentities identities, OwnedOutput previous);
+
+        internal sealed class Full(WorkspaceSnapshot workspace, IServiceProvider? services) : PlanScope
+        {
+            internal override IReadOnlyList<Diagnostic> Diagnostics => workspace.Diagnostics;
+            internal override bool IsValid => workspace.IsValid;
+
+            internal override GenerationPathOptions WithProtectedDocuments(GenerationPathOptions options)
+            {
+                // Identities that are not file paths cannot name an output destination either, so they need no protection.
+                var documents = workspace
+                    .Documents.Select(document => GenerationPathPolicy.TryNormalizeFilePath(document.Identity, out var path) ? path : null)
+                    .OfType<string>()
+                    .Concat(options.ModelDocuments)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToArray();
+                return options with { ModelDocuments = documents };
+            }
+
+            internal override bool ShouldRead(ManifestMode mode) => true;
+
+            internal override Diagnostic? RunTransformations(GenerationEngine engine, List<GenerationEmission> emissions, CancellationToken cancellationToken)
+            {
+                foreach (var (name, run) in engine.transformations)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    try
+                    {
+                        run(workspace, new GenerationEmissionContext(emissions, name, services));
+                    }
+                    catch (Exception exception) when (exception is not OperationCanceledException)
+                    {
+                        return GenerationDiagnostics.RenderError(name, null, null, exception);
+                    }
+                }
+                return null;
+            }
+
+            internal override void PlanUnclaimed(PlanState state, OutputIdentities identities, OwnedOutput previous)
+            {
+                if (!identities.IsContinuing(previous.Entry))
+                    previous.Regions?.WarnOfStaleDeletion(previous.Entry, state.Diagnostics);
+                state.Files.Add(new(previous.Path, state.Policy.OwnedKind(previous.Entry), previous.Content, null));
+            }
+        }
+
+        private sealed class SchemaScope : PlanScope
+        {
+            internal override IReadOnlyList<Diagnostic> Diagnostics => [];
+            internal override bool IsValid => true;
+
+            internal override GenerationPathOptions WithProtectedDocuments(GenerationPathOptions options) => options;
+
+            internal override bool ShouldRead(ManifestMode mode) => mode == ManifestMode.Schema;
+
+            internal override Diagnostic? RunTransformations(
+                GenerationEngine engine,
+                List<GenerationEmission> emissions,
+                CancellationToken cancellationToken
+            ) => null;
+
+            internal override void PlanUnclaimed(PlanState state, OutputIdentities identities, OwnedOutput previous) => state.Entries.Add(previous.Entry);
+        }
     }
 }

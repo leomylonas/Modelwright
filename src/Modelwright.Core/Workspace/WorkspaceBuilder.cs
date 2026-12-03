@@ -3,6 +3,11 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Modelwright.Core;
 
 /// <summary>Registers metamodel roots and builds workspace snapshots.</summary>
+/// <remarks>
+/// For the Set methods, registering the same value again has no effect and registering a different value
+/// throws <see cref="InvalidOperationException"/>. <see cref="SetIdentifier{T}"/> is the exception:
+/// any repeat registration for the same class throws, even with the same selector.
+/// </remarks>
 public sealed class WorkspaceBuilder
 {
     private readonly List<Func<object>> programmaticFactories = [];
@@ -40,6 +45,7 @@ public sealed class WorkspaceBuilder
     }
 
     /// <summary>Overrides the identifier for this class and its derived classes. Returning null opts out of primary indexing.</summary>
+    /// <exception cref="InvalidOperationException">An identifier selector has already been registered for this class.</exception>
     public WorkspaceBuilder SetIdentifier<T>(Func<T, string?> selector)
         where T : class
     {
@@ -49,6 +55,7 @@ public sealed class WorkspaceBuilder
     }
 
     /// <summary>Overrides whether this class and its derived classes open a scope.</summary>
+    /// <exception cref="InvalidOperationException">A different scope override has already been registered for this class.</exception>
     public WorkspaceBuilder SetScope<T>(bool opensScope)
         where T : class
     {
@@ -57,6 +64,7 @@ public sealed class WorkspaceBuilder
     }
 
     /// <summary>Overrides the reference policy of a serialisable property by its CLR name.</summary>
+    /// <exception cref="InvalidOperationException">A different reference policy has already been registered for this property on this class.</exception>
     public WorkspaceBuilder SetReferencePolicy<T>(string memberName, ReferencePolicy policy)
         where T : class
     {
@@ -68,6 +76,7 @@ public sealed class WorkspaceBuilder
 
     /// <summary>Overrides whether a property is actual containment, taking precedence over <see cref="ModelContainmentAttribute"/>.</summary>
     /// <remarks>Only properties that hold model elements qualify; references and scalar values are never containment.</remarks>
+    /// <exception cref="InvalidOperationException">A different containment override has already been registered for this property on this class.</exception>
     public WorkspaceBuilder SetContainment<T>(string memberName, bool isContainment)
         where T : class
     {
@@ -76,6 +85,7 @@ public sealed class WorkspaceBuilder
     }
 
     /// <summary>Changes the policy for members with no override or attribute. The default is Global.</summary>
+    /// <exception cref="InvalidOperationException">A different default reference policy has already been registered for this workspace.</exception>
     public WorkspaceBuilder SetDefaultReferencePolicy(ReferencePolicy policy)
     {
         if (!Enum.IsDefined(policy))
@@ -109,6 +119,7 @@ public sealed class WorkspaceBuilder
     /// the registry filters incompatible types and diagnoses wrong-type or ambiguous matches.
     /// Reference occurrences are not yet available during resolution.
     /// </summary>
+    /// <exception cref="InvalidOperationException">A different custom resolver has already been registered for this workspace.</exception>
     public WorkspaceBuilder SetCustomReferenceResolver(Func<ModelRegistry, ReferenceQuery, IEnumerable<ModelSymbol>> resolver)
     {
         ArgumentNullException.ThrowIfNull(resolver);

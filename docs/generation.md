@@ -241,8 +241,8 @@ Consequences:
 
 All paths are relative to the [root](getting-started.md#root-configuration). Generation refuses to write or delete a path that is protected input or unsafe (`GEN011`):
 
-- Inputs are protected automatically: discovered model documents, registered model patterns (even with no matches yet) and the generator source directories you list. `GenerationPathOptions.GeneratorSourceDirectories` and `ProtectedPaths` add more.
-- The CLI protects the root `.modelwright.json` even when it does not exist yet.
+- The engine protects discovered model documents and any generator source directories or additional paths listed in `GenerationPathOptions`.
+- The CLI also protects registered YAML model patterns and `.modelwright.json`, even when there are no matching files yet. When using `GenerationEngine` directly, call `options.WithYamlInputs(yaml)` from `Modelwright.Cli` before constructing the engine to get the same protection and reserve registered schema destinations without running a command.
 - Outputs must be relative, with no `..`, absolute path, invalid or ambiguous segments, case-insensitive collisions, or symlink/reparse-point components. `AllowedOutputs`, when set, restricts outputs to those locations.
 - The manifest and schema destinations are the only exceptions to the output rules, never to input protection.
 

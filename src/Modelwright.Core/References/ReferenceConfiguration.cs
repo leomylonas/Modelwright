@@ -14,20 +14,20 @@ internal sealed class ReferenceConfiguration
     /// <summary>Records the workspace fallback policy, rejecting an incompatible second registration.</summary>
     internal void SetDefaultPolicy(ReferencePolicy policy)
     {
-        if (defaultPolicy is { } existing && existing != policy)
-            throw new InvalidOperationException("The workspace already has a different default reference policy.");
-        defaultPolicy = policy;
+        if (ShouldRegister(defaultPolicy.HasValue, defaultPolicy.GetValueOrDefault(), policy, "a different default reference policy"))
+            defaultPolicy = policy;
     }
 
     /// <summary>Registers the workspace resolver for custom queries; a different resolver cannot replace it.</summary>
     internal void SetCustomResolver(Func<ModelRegistry, ReferenceQuery, IEnumerable<ModelSymbol>> resolver)
     {
-        if (CustomResolver is not null && CustomResolver != resolver)
-            throw new InvalidOperationException("The workspace already has a custom reference resolver.");
-        CustomResolver = resolver;
+        var existing = CustomResolver;
+        if (ShouldRegister(existing is not null, existing, resolver, "a custom reference resolver"))
+            CustomResolver = resolver;
     }
 
-    /// <summary>Registers a single identifier selector for the specified class, replacing its attribute-based lookup.</summary>
+    /// <summary>Registers an identifier selector for the specified class, replacing its attribute-based lookup.</summary>
+    /// <exception cref="InvalidOperationException">The class already has a registered selector, even if it is the same selector.</exception>
     internal void SetIdentifier<T>(Func<T, string?> selector)
         where T : class
     {
@@ -41,9 +41,9 @@ internal sealed class ReferenceConfiguration
     internal void SetScope(Type type, bool opensScope)
     {
         var model = GetOrAdd(type);
-        if (model.OpensScope is { } existing && existing != opensScope)
-            throw new InvalidOperationException($"'{type}' already has a contradictory scope override.");
-        model.OpensScope = opensScope;
+        var existing = model.OpensScope;
+        if (ShouldRegister(existing.HasValue, existing.GetValueOrDefault(), opensScope, "a contradictory scope override", type))
+            model.OpensScope = opensScope;
     }
 
     /// <summary>Registers a resolution policy against a reference property slot so an override also applies to inherited implementations.</summary>
@@ -98,9 +98,24 @@ internal sealed class ReferenceConfiguration
     /// <summary>Records a rule against a property slot, rejecting a second registration with a different value.</summary>
     private static void SetRule<T>(Dictionary<string, (MethodInfo Slot, T Value)> rules, Type type, PropertyInfo property, T value, string conflict)
     {
-        if (rules.TryGetValue(property.Name, out var existing) && !EqualityComparer<T>.Default.Equals(existing.Value, value))
-            throw new InvalidOperationException($"'{type}.{property.Name}' already has {conflict}.");
-        rules[property.Name] = (property.GetMethod!.GetBaseDefinition(), value);
+        var name = property.Name;
+        if (ShouldRegister(rules.TryGetValue(name, out var existing), existing.Value, value, conflict, type, name))
+            rules[name] = (property.GetMethod!.GetBaseDefinition(), value);
+    }
+
+    /// <summary>Allows a first registration, ignores an equal repeat, and rejects a conflicting repeat.</summary>
+    private static bool ShouldRegister<T>(bool registered, T existing, T value, string conflict, Type? type = null, string? memberName = null)
+    {
+        if (!registered)
+            return true;
+        if (EqualityComparer<T>.Default.Equals(existing, value))
+            return false;
+
+        var target =
+            type is null ? "The workspace"
+            : memberName is null ? $"'{type}'"
+            : $"'{type}.{memberName}'";
+        throw new InvalidOperationException($"{target} already has {conflict}.");
     }
 
     /// <summary>Finds the most derived rule for a property slot, ignoring same-named properties in different slots.</summary>

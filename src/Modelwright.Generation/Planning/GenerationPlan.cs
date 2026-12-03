@@ -39,19 +39,25 @@ public sealed record GenerationChange(string Path, GenerationChangeKind Kind)
 /// </remarks>
 public sealed class GenerationPlan
 {
-    private readonly GenerationPathPolicy? policy;
-    private readonly IReadOnlyList<PlannedFile> files;
+    private sealed record ReadyState(GenerationPathPolicy Policy, IReadOnlyList<PlannedFile> Files);
+
+    private readonly ReadyState? ready;
 
     /// <summary>Captures planning diagnostics and projects the internal file snapshots into public changes.</summary>
-    internal GenerationPlan(IEnumerable<Diagnostic> diagnostics, GenerationPathPolicy? policy = null, IReadOnlyList<PlannedFile>? files = null)
+    private GenerationPlan(IEnumerable<Diagnostic> diagnostics, ReadyState? ready)
     {
-        this.policy = policy;
-        this.files = files is null ? [] : files.OrderBy(file => file.Stage).ToArray();
+        this.ready = ready;
         Diagnostics = Diagnostic.Sorted(diagnostics);
-        IsValid = !Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
-        Changes = ChangesOf(file => true);
-        SchemaChanges = ChangesOf(file => file.Kind == GenerationDestinationKind.Schema);
+        Changes = ready is null ? [] : ChangesOf(ready.Files, file => true);
+        SchemaChanges = ready is null ? [] : ChangesOf(ready.Files, file => file.Kind == GenerationDestinationKind.Schema);
     }
+
+    /// <summary>Captures diagnostics without exposing partially planned writes.</summary>
+    internal static GenerationPlan Blocked(IEnumerable<Diagnostic> diagnostics) => new(diagnostics, null);
+
+    /// <summary>Captures the policy and complete file snapshots in application order.</summary>
+    internal static GenerationPlan Ready(IEnumerable<Diagnostic> diagnostics, GenerationPathPolicy policy, IReadOnlyList<PlannedFile> files) =>
+        new(diagnostics, new(policy, files.OrderBy(file => file.Stage).ToArray()));
 
     /// <summary>Planned changes, with the manifest last.</summary>
     public IReadOnlyList<GenerationChange> Changes { get; }
@@ -60,7 +66,7 @@ public sealed class GenerationPlan
     public IReadOnlyList<GenerationChange> SchemaChanges { get; }
 
     /// <summary>Projects the files that have a planned change and match the filter into public changes.</summary>
-    private IReadOnlyList<GenerationChange> ChangesOf(Func<PlannedFile, bool> filter) =>
+    private static IReadOnlyList<GenerationChange> ChangesOf(IReadOnlyList<PlannedFile> files, Func<PlannedFile, bool> filter) =>
         Array.AsReadOnly(
             files
                 .Where(file => file.Change.HasValue && filter(file))
@@ -69,23 +75,23 @@ public sealed class GenerationPlan
         );
 
     /// <summary>Counts of the changes by what they affect: emitted outputs, schemas, the manifest and deletions.</summary>
-    public GenerationPlanSummary Summary => GenerationPlanSummary.Create(files);
+    public GenerationPlanSummary Summary => GenerationPlanSummary.Create(ready?.Files ?? []);
 
     /// <summary>Model and generation diagnostics collected during planning.</summary>
     public IReadOnlyList<Diagnostic> Diagnostics { get; }
 
     /// <summary>Whether planning succeeded without a blocking diagnostic.</summary>
-    public bool IsValid { get; }
+    public bool IsValid => ready is not null;
 
     /// <summary>Tests freshness without writing: the plan's diagnostics plus a GEN009 error for every file the plan would write, move or delete.</summary>
     /// <remarks>The check succeeds only if the result contains no error. An invalid plan returns its own diagnostics.</remarks>
     public IReadOnlyList<Diagnostic> Check()
     {
-        if (!IsValid)
+        if (ready is not { } plan)
             return Diagnostics;
 
         var result = new List<Diagnostic>(Diagnostics);
-        foreach (var file in files)
+        foreach (var file in plan.Files)
             if (GenerationDiagnostics.OutOfDateFile(file) is { } diagnostic)
                 result.Add(diagnostic);
 
@@ -98,15 +104,16 @@ public sealed class GenerationPlan
     /// </summary>
     public IReadOnlyList<Diagnostic> Apply(CancellationToken cancellationToken = default)
     {
-        if (!IsValid)
+        if (ready is not { } plan)
             return Diagnostics;
+        var (policy, files) = plan;
 
         // Preflight the complete snapshot before making any writes, including the manifest and unchanged files.
         foreach (var file in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var path = file.Path;
-            if (policy!.Inspect(path, path.RelativePath) is { } diagnostic)
+            if (policy.Inspect(path, path.RelativePath) is { } diagnostic)
                 return Failure(diagnostic);
 
             try
@@ -134,7 +141,7 @@ public sealed class GenerationPlan
                 // Recheck path safety immediately before each operation, even after preflight.
                 cancellationToken.ThrowIfCancellationRequested();
                 var path = file.Path;
-                if (policy!.Inspect(path, path.RelativePath) is { } diagnostic)
+                if (policy.Inspect(path, path.RelativePath) is { } diagnostic)
                     return Failure(diagnostic);
 
                 if (file.Change == GenerationChangeKind.Delete)
