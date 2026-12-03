@@ -286,7 +286,7 @@ public sealed class DryRunCheckTests : IDisposable
     }
 
     [Fact]
-    public void FailureLeavesCompletedWritesInPlaceAndSkipsRemainingWrites()
+    public void StagingConflictsAreReportedBeforeAnyWrite()
     {
         var engine = CreateEngine(new GenerationPathOptions(Manifest) { ProtectedPaths = ["b/.modelwright-*.tmp"] })
             .RegisterTransformation("models", (_, output) =>
@@ -302,7 +302,7 @@ public sealed class DryRunCheckTests : IDisposable
 
         Assert.Equal(("GEN011", DiagnosticSeverity.Error), (failure.Code, failure.Severity));
         Assert.StartsWith("b/.modelwright-", failure.Path);
-        Assert.Equal("one", File.ReadAllText(Absolute("a/deep/out.txt")));
+        Assert.False(File.Exists(Absolute("a/deep/out.txt")));
         Assert.False(File.Exists(Absolute("b/out.txt")));
         Assert.False(File.Exists(Absolute("c/out.txt")));
         Assert.False(File.Exists(Absolute(Manifest)));

@@ -116,19 +116,11 @@ public sealed class GenerationPlan
             if (policy.Inspect(path, path.RelativePath) is { } diagnostic)
                 return Failure(diagnostic);
 
-            try
-            {
-                if (
-                    file.SkipsUnowned
-                        ? GenerationFileSystem.GetAttributesIfPresent(path.FullPath) is null
-                        : !GenerationFiles.Matches(path.FullPath, file.Existing)
-                )
-                    return Failure(GenerationDiagnostics.FileChangedAfterPlanning(path.RelativePath));
-            }
-            catch (Exception exception) when (GenerationFiles.IsIoFailure(exception))
-            {
-                return Failure(GenerationDiagnostics.IoError(path.RelativePath, exception));
-            }
+            if (file.WritesBytes && GenerationFiles.CheckStaging(policy, path) is { } staging)
+                return Failure(staging);
+
+            if (RecheckState(file) is { } changed)
+                return Failure(changed);
         }
 
         foreach (var file in files)
@@ -144,6 +136,10 @@ public sealed class GenerationPlan
                 if (policy.Inspect(path, path.RelativePath) is { } diagnostic)
                     return Failure(diagnostic);
 
+                // Recheck content too, so an edit made after preflight is reported instead of overwritten or deleted.
+                if (RecheckState(file) is { } changed)
+                    return Failure(changed);
+
                 if (file.Change == GenerationChangeKind.Delete)
                     File.Delete(path.FullPath);
                 else if (GenerationFiles.Replace(policy, path, file.Desired!, overwrite: file.Existing is not null) is { } blocked)
@@ -156,6 +152,23 @@ public sealed class GenerationPlan
         }
 
         return Diagnostics;
+    }
+
+    /// <summary>Compares the destination with its planned state, returning a diagnostic if it changed or cannot be read.</summary>
+    private static Diagnostic? RecheckState(PlannedFile file)
+    {
+        var path = file.Path;
+        try
+        {
+            var unchanged = file.SkipsUnowned
+                ? GenerationFileSystem.GetAttributesIfPresent(path.FullPath) is not null
+                : GenerationFiles.Matches(path.FullPath, file.Existing);
+            return unchanged ? null : GenerationDiagnostics.FileChangedAfterPlanning(path.RelativePath);
+        }
+        catch (Exception exception) when (GenerationFiles.IsIoFailure(exception))
+        {
+            return GenerationDiagnostics.IoError(path.RelativePath, exception);
+        }
     }
 
     /// <summary>Returns the planning diagnostics and the first application error in deterministic order.</summary>
@@ -179,6 +192,9 @@ internal sealed record PlannedFile(ValidatedGenerationPath Path, GenerationDesti
                         : GenerationChangeKind.Update;
 
     internal bool SkipsUnowned { get; private init; }
+
+    /// <summary>Whether applying this file writes its desired bytes through a staged sibling.</summary>
+    internal bool WritesBytes => Change is not (null or GenerationChangeKind.Unchanged or GenerationChangeKind.Delete);
 
     /// <summary>Whether this output writes to a manifest-owned path without continuing that path's recorded output.</summary>
     internal bool ReassignsOwnedPath { get; init; }

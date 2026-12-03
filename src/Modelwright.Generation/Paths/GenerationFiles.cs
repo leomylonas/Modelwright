@@ -51,12 +51,20 @@ internal static class GenerationFiles
         }
     }
 
+    /// <summary>Checks the staged sibling of a destination against protected and reserved paths, returning a diagnostic if staging is forbidden.</summary>
+    /// <remarks>Staged names are random and never reused, so omitting <paramref name="name"/> checks a representative one.</remarks>
+    internal static Diagnostic? CheckStaging(GenerationPathPolicy policy, ValidatedGenerationPath path, string? name = null)
+    {
+        name ??= $".modelwright-{Guid.NewGuid():N}.tmp";
+        var relativeDirectory = path.RelativePath.AsSpan(0, path.RelativePath.LastIndexOf('/') + 1);
+        return policy.CheckTemporaryPath(string.Concat(relativeDirectory, name));
+    }
+
     /// <summary>Writes a temporary sibling and moves it into place, returning a diagnostic if staging is forbidden.</summary>
     internal static Diagnostic? Replace(GenerationPathPolicy policy, ValidatedGenerationPath path, byte[] bytes, bool overwrite)
     {
         var name = $".modelwright-{Guid.NewGuid():N}.tmp";
-        var relativeDirectory = path.RelativePath.AsSpan(0, path.RelativePath.LastIndexOf('/') + 1);
-        if (policy.CheckTemporaryPath(string.Concat(relativeDirectory, name)) is { } blocked)
+        if (CheckStaging(policy, path, name) is { } blocked)
             return blocked;
 
         var parent = Path.GetDirectoryName(path.FullPath)!;

@@ -467,7 +467,7 @@ public sealed class CliCommandTests : IDisposable
     }
 
     [Fact]
-    public void Schema_apply_failure_does_not_hide_completed_writes_behind_a_summary()
+    public void Schema_staging_conflict_is_reported_before_any_write()
     {
         var root = Repo();
         var builder = new CliBuilder()
@@ -480,7 +480,7 @@ public sealed class CliCommandTests : IDisposable
         Assert.Equal(1, result.Code);
         Assert.Contains("GEN011", result.Err);
         Assert.Empty(result.Out);
-        Assert.True(File.Exists(Path.Combine(root, "a/book.schema.json")));
+        Assert.False(File.Exists(Path.Combine(root, "a/book.schema.json")));
         Assert.False(File.Exists(Path.Combine(root, "b/shelf.schema.json")));
         Assert.False(File.Exists(Path.Combine(root, Manifest)));
     }
