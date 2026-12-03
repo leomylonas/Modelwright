@@ -4,6 +4,14 @@ using Modelwright.Generation;
 
 namespace KitchenSink.Generator.Shared;
 
+internal enum FormInputKind
+{
+    Text,
+    Number,
+    Checkbox,
+    Select,
+}
+
 /// <summary>Maps the metamodel to TypeScript type syntax. Shared by the type and component templates.</summary>
 public static class KitchenSinkTypeScriptTypes
 {
@@ -48,17 +56,17 @@ public static class KitchenSinkTypeScriptTypes
     public static bool IsField(this Property property) => !property.Collection && property.Type.Value is not Entity;
 
     /// <summary>The HTML input kind for a scalar or enumeration property.</summary>
-    public static string InputKind(this Property property) =>
+    internal static FormInputKind InputKind(this Property property) =>
         property.Type.Value switch
         {
-            Enumeration => "select",
+            Enumeration => FormInputKind.Select,
             PrimitiveType primitive => PrimitiveSyntax(primitive) switch
             {
-                "number" => "number",
-                "boolean" => "checkbox",
-                _ => "text",
+                "number" => FormInputKind.Number,
+                "boolean" => FormInputKind.Checkbox,
+                _ => FormInputKind.Text,
             },
-            _ => "text",
+            _ => FormInputKind.Text,
         };
 
     /// <summary>The sentence-case label of a form field.</summary>
@@ -68,9 +76,9 @@ public static class KitchenSinkTypeScriptTypes
     public static string EmptyValue(this Property property) =>
         property.InputKind() switch
         {
-            "number" => "0",
-            "checkbox" => "false",
-            "select" => $"{property.TsElementType()}Values[0]",
+            FormInputKind.Number => "0",
+            FormInputKind.Checkbox => "false",
+            FormInputKind.Select => $"{property.TsElementType()}Values[0]",
             _ => "\"\"",
         };
 }

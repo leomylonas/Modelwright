@@ -26,7 +26,7 @@ export function validate<#= name #>(value: <#= name #>): string[] {
   let errors: string[] = [];
 <# foreach (var property in validatedFields) { #>
 <# var message = ValidationMessage(property); #>
-<# if (property.InputKind() == "number") { #>
+<# if (property.InputKind() == FormInputKind.Number) { #>
   if (Number.isNaN(value.<#= property.Name #>)) errors.push(<#= message #>);
 <# } else { #>
   if (!value.<#= property.Name #>) errors.push(<#= message #>);
@@ -45,11 +45,11 @@ export function <#= name #>Form({ value, onChange }: <#= name #>FormProps) {
 <# var kind = property.InputKind(); #>
       <label>
         <#= property.Label() #>
-<# if (kind == "checkbox") { #>
+<# if (kind == FormInputKind.Checkbox) { #>
         <input type="checkbox" checked={value.<#= field #><# if (!property.Required) { #> ?? false<# } #>} onChange={(event) => onChange({ ...value, <#= field #>: event.target.checked })} />
-<# } else if (kind == "number") { #>
+<# } else if (kind == FormInputKind.Number) { #>
         <input type="number" value={value.<#= field #><# if (!property.Required) { #> ?? ""<# } #>} onChange={(event) => onChange({ ...value, <#= field #>: Number(event.target.value) })} />
-<# } else if (kind == "select") { #>
+<# } else if (kind == FormInputKind.Select) { #>
 <# var type = property.TsElementType(); #>
         <select value={value.<#= field #><# if (!property.Required) { #> ?? ""<# } #>} onChange={(event) => onChange({ ...value, <#= field #>: <#= SelectValue(property, type) #> })}>
 <# if (!property.Required) { #>

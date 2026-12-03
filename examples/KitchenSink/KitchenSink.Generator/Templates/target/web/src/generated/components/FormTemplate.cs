@@ -18,7 +18,7 @@ public partial class FormTemplate(Entity entity)
     private string RequiredInitializers =>
         string.Join(", ", Fields.Where(property => property.Required).Select(property => $"{property.Name}: {property.EmptyValue()}"));
 
-    private Property[] ValidatedFields => Fields.Where(property => property.Required && property.InputKind() != "checkbox").ToArray();
+    private Property[] ValidatedFields => Fields.Where(property => property.Required && property.InputKind() != FormInputKind.Checkbox).ToArray();
 
     private static string ValidationMessage(Property property) => StringLiteral.TypeScript($"{property.Label()} is required");
 
