@@ -38,8 +38,10 @@ internal enum ShapeNullability
 }
 
 /// <summary>
-/// The structure of a member or collection item, derived from its CLR type and nullable annotations once and cached.
-/// Every consumer that needs to know whether a value is a dictionary, sequence, reference or nullable item reads it here.
+/// The structure of a statically declared member or collection item type, derived from its CLR type and nullable annotations once and cached.
+/// Every consumer that needs to know whether a declared type is a dictionary, sequence, reference or nullable item reads it here.
+/// Enumerating the actual values of a model at runtime (<see cref="MetamodelDescriptor.GetChildren"/>, the YAML source binder's <c>IDictionary</c> case)
+/// is separate, because the runtime type of a value can differ from the declared one.
 /// </summary>
 internal sealed class MemberShape
 {

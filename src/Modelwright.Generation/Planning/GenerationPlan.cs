@@ -174,21 +174,21 @@ internal sealed record PlannedFile(ValidatedGenerationPath Path, GenerationDesti
     internal bool SkipsUnowned { get; private init; }
 
     /// <summary>Whether this write replaces the file the manifest already owns at its destination, which a move may be vacating.</summary>
-    internal bool ReplacesOwnedInPlace { get; init; }
+    internal bool OverwritesMovedSource { get; init; }
 
     /// <summary>The position in the fixed application order documented on <see cref="GenerationPlan"/>; equal stages keep planning order.</summary>
     internal ApplyStages ApplyStage =>
         Kind == GenerationDestinationKind.Manifest ? ApplyStages.Manifest
-        : Change == GenerationChangeKind.Delete ? ApplyStages.Delete
+        : Desired is null && !SkipsUnowned ? ApplyStages.Delete
         : Kind == GenerationDestinationKind.Schema ? ApplyStages.Schema
-        : ReplacesOwnedInPlace ? ApplyStages.ReplaceOwnedInPlace
+        : OverwritesMovedSource ? ApplyStages.OverwritesMovedSource
         : ApplyStages.NewOrMoved;
 
     /// <summary>The stages of the application order documented on <see cref="GenerationPlan"/>, in that order.</summary>
     internal enum ApplyStages
     {
         NewOrMoved,
-        ReplaceOwnedInPlace,
+        OverwritesMovedSource,
         Schema,
         Delete,
         Manifest,

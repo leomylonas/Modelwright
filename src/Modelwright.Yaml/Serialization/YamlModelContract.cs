@@ -39,13 +39,13 @@ internal static class YamlModelContract
             .GetOrAdd(type, static type =>
             {
                 var members = new Dictionary<string, ContractMember>(StringComparer.Ordinal);
-                var contract = Options.GetTypeInfo(Nullable.GetUnderlyingType(type) ?? type);
+                var contract = Options.GetTypeInfo(type);
                 if (contract.Kind != JsonTypeInfoKind.Object)
                     return members;
                 var descriptor = MetamodelDescriptor.For(contract.Type);
                 foreach (var property in contract.Properties)
                     if (property.AttributeProvider is PropertyInfo clr && descriptor.FindMember(clr) is { } member)
-                        members[property.Name] = new(property, member);
+                        members[property.Name] = new(property, member.Property.Name, member.Shape);
                 return members;
             })
             .GetValueOrDefault(key);
@@ -110,8 +110,8 @@ internal static class YamlModelContract
         }
     }
 
-    /// <summary>A serialised property paired with the descriptor member it was derived from.</summary>
-    internal sealed record ContractMember(JsonPropertyInfo Json, ModelMember Member);
+    /// <summary>A serialised property with the CLR name and shape of the descriptor member it was derived from.</summary>
+    internal sealed record ContractMember(JsonPropertyInfo Json, string Name, MemberShape Shape);
 
     private readonly record struct EnumNames(HashSet<string>? Names);
 

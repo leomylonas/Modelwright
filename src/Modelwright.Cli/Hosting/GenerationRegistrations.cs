@@ -24,10 +24,8 @@ internal sealed class GenerationRegistrations
     /// Shared destinations fail exactly as the schema export does.
     /// </summary>
     /// <exception cref="InvalidOperationException">Different root types share one schema destination.</exception>
-    internal static GenerationPathOptions ExpandPaths(GenerationPathOptions options, YamlWorkspaceBuilder yaml)
-    {
-        return Expand(options, yaml, ModelSchemaExporter.Paths(yaml));
-    }
+    internal static GenerationPathOptions ExpandPaths(GenerationPathOptions options, YamlWorkspaceBuilder yaml) =>
+        Expand(options, yaml, ModelSchemaExporter.Paths(yaml));
 
     /// <summary>Creates an engine whose schema candidates are the registered models' exported schemas.</summary>
     internal GenerationEngine CreateEngine(YamlWorkspaceBuilder yaml, GenerationPathOptions options, string root, GenerationLineEnding lineEnding)

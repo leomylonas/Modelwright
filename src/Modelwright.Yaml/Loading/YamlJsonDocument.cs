@@ -113,7 +113,7 @@ internal static class YamlJsonDocument
                     var value = shape?.Kind switch
                     {
                         // Structs are scalars to containment but objects to the JSON contract, so their members keep their shapes.
-                        ShapeKind.Model or ShapeKind.Scalar => YamlModelContract.GetMember(shape.Type, key.Value)?.Member.Shape,
+                        ShapeKind.Model or ShapeKind.Scalar => YamlModelContract.GetMember(shape.Type, key.Value)?.Shape,
                         ShapeKind.Map => shape.Item,
                         _ => null,
                     };

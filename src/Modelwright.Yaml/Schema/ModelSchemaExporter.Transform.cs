@@ -33,7 +33,7 @@ public static partial class ModelSchemaExporter
         // The exporter leaves reference wrappers (custom converters) unspecified in some positions, so fill them from the contract.
         if (shape.IsCollection)
         {
-            var keyword = shape.Kind == ShapeKind.Map ? "additionalProperties" : "items";
+            var keyword = ItemKeyword(shape);
             if (shape.Item is { Kind: ShapeKind.Reference } && !schema.ContainsKey(keyword))
                 schema[keyword] = ReferenceSchema(null, false);
         }

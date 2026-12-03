@@ -8,4 +8,8 @@ namespace Modelwright.Core;
 /// Whether some documents could not be loaded, so a reference target they held may be missing.
 /// Unresolved and wrong-type reference diagnostics then prove nothing and are dropped.
 /// </param>
+/// <remarks>
+/// Which diagnostics an incomplete document suppresses is a Core invariant, because reference resolution lives in Core.
+/// The loader only reports that a document is incomplete.
+/// </remarks>
 internal sealed record LoadedDocuments(List<WorkspaceDocument> Documents, List<Diagnostic> Diagnostics, WorkspaceSourceMap SourceMap, bool DocumentsIncomplete);

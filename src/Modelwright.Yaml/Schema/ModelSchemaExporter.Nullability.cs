@@ -5,10 +5,13 @@ namespace Modelwright.Yaml;
 
 public static partial class ModelSchemaExporter
 {
+    /// <summary>The JSON Schema keyword holding the item schema of a collection: dictionary values or sequence items.</summary>
+    private static string ItemKeyword(MemberShape collection) => collection.Kind == ShapeKind.Map ? "additionalProperties" : "items";
+
     /// <summary>Aligns item and dictionary value nullability, including nested collections, with the loader's contract.</summary>
     private static void AllowNullElements(JsonObject schema, MemberShape collection)
     {
-        var keyword = collection.Kind == ShapeKind.Map ? "additionalProperties" : "items";
+        var keyword = ItemKeyword(collection);
         if (collection.Item is not { Nullability: not ShapeNullability.Unknown } element || schema[keyword] is not JsonObject child)
             return;
         if (child["$ref"] is { } reference)

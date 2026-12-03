@@ -64,7 +64,7 @@ public sealed class OutputDecisionTests
     {
         var decision = OutputDecision.Decide("a.txt", Emit("a.txt", OutputMode.Overwrite), null, Owned("a.txt", Bytes), false);
 
-        Assert.Equal(new OutputDecision(OutputAction.Write, ReplacesOwnedInPlace: true), decision);
+        Assert.Equal(new OutputDecision(OutputAction.Write, OverwritesMovedSource: true), decision);
     }
 
     private static GenerationEmission Emit(string path, OutputMode mode) => new(path, () => "text", mode, "generator", null, null);

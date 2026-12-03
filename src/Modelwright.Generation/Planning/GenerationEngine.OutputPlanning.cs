@@ -16,7 +16,7 @@ public sealed partial class GenerationEngine
         /// <summary>
         /// The owned outputs by root-relative path, matched ignoring case so an emitted path that differs from an owned path only by case
         /// finds it and is rejected as an alias. <see cref="OutputIdentities"/> compares paths and stable IDs exactly: by then aliases
-        /// are rejected, and a stable ID is an opaque identifier.
+        /// are rejected, and a stable ID is an opaque string.
         /// </summary>
         internal Dictionary<string, OwnedOutput> Owned { get; } = new(StringComparer.OrdinalIgnoreCase);
         internal List<PlannedFile> Files { get; } = [];
@@ -82,36 +82,66 @@ public sealed partial class GenerationEngine
                 state.Files.Add(new(path, GenerationDestinationKind.Output, atDestination!.Content, atDestination.Content));
                 return null;
             case OutputAction.Scaffold:
+                return await PlanScaffoldAsync(state, path, emission, cancellationToken).ConfigureAwait(false);
             case OutputAction.Write:
-                // Both render below; the decision alone says which of them it is.
-                break;
+                return await PlanWriteAsync(state, path, emission, previous, atDestination, decision, cancellationToken).ConfigureAwait(false);
             default:
                 throw new InvalidOperationException($"Unhandled output action {decision.Action}.");
         }
+    }
 
-        var existing = atDestination?.Content;
-        string text;
+    /// <summary>Renders an emission to LF text, or reports why it cannot be rendered.</summary>
+    private static Diagnostic? Render(GenerationEmission emission, string currentPath, out string text)
+    {
         try
         {
             text = TextLines.NormalizeLf(emission.Render() ?? throw new InvalidOperationException(GenerationDiagnostics.RenderingReturnedNull));
             // Reject invalid UTF-16 before parsing or hashing so the renderer receives the diagnostic.
             GenerationManifest.Utf8.GetByteCount(text);
+            return null;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
+            text = "";
             return GenerationDiagnostics.RenderError(emission.Transformation, emission.Template, currentPath, exception);
         }
+    }
 
-        if (decision.Action == OutputAction.Scaffold)
-        {
-            // Create-only output is unmanaged, so its text has no regions and nothing is merged or recorded.
-            var (scaffold, scaffoldError) = await FormatAsync(state, currentPath, emission, new(text, []), null, cancellationToken).ConfigureAwait(false);
-            if (scaffoldError is not null)
-                return scaffoldError;
-            var canonicalScaffold = GenerationManifest.Utf8.GetBytes(scaffold.Final.Text);
-            state.Files.Add(new(path, GenerationDestinationKind.Output, null, WithOutputLineEndings(canonicalScaffold, state.UseCrLf)));
-            return null;
-        }
+    /// <summary>Plans a create-only output that does not exist yet: unmanaged, so its text has no regions and nothing is merged or recorded.</summary>
+    private async Task<Diagnostic?> PlanScaffoldAsync(
+        PlanState state,
+        ValidatedGenerationPath path,
+        GenerationEmission emission,
+        CancellationToken cancellationToken
+    )
+    {
+        var currentPath = path.RelativePath;
+        if (Render(emission, currentPath, out var text) is { } renderError)
+            return renderError;
+
+        var (scaffold, scaffoldError) = await FormatAsync(state, currentPath, emission, new(text, []), null, cancellationToken).ConfigureAwait(false);
+        if (scaffoldError is not null)
+            return scaffoldError;
+        var canonicalScaffold = GenerationManifest.Utf8.GetBytes(scaffold.Final.Text);
+        state.Files.Add(new(path, GenerationDestinationKind.Output, null, WithOutputLineEndings(canonicalScaffold, state.UseCrLf)));
+        return null;
+    }
+
+    /// <summary>Plans a managed output: rendering, region parsing, formatting, merging and its manifest entry.</summary>
+    private async Task<Diagnostic?> PlanWriteAsync(
+        PlanState state,
+        ValidatedGenerationPath path,
+        GenerationEmission emission,
+        OwnedOutput? previous,
+        OwnedOutput? atDestination,
+        OutputDecision decision,
+        CancellationToken cancellationToken
+    )
+    {
+        var currentPath = path.RelativePath;
+        var existing = atDestination?.Content;
+        if (Render(emission, currentPath, out var text) is { } renderError)
+            return renderError;
 
         var regions = ProtectedRegionParser.Parse(text, currentPath);
         if (regions.Diagnostics.Count != 0)
@@ -141,7 +171,7 @@ public sealed partial class GenerationEngine
         }
 
         state.Files.Add(
-            new(path, GenerationDestinationKind.Output, existing, content, decision.MoveFrom) { ReplacesOwnedInPlace = decision.ReplacesOwnedInPlace }
+            new(path, GenerationDestinationKind.Output, existing, content, decision.MoveFrom) { OverwritesMovedSource = decision.OverwritesMovedSource }
         );
         state.Entries.Add(entry);
         return null;

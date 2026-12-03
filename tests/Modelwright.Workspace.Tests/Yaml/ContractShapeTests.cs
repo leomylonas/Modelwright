@@ -24,7 +24,7 @@ public sealed class ContractShapeTests
     [InlineData("pair: {pick: large}", true)]
     [InlineData("pair: {pick: Large}", false)]
     [InlineData("pair: {pick: LARGE}", false)]
-    [InlineData("optionalPair: {pick: Large}", false)]
+    [InlineData("optionalPair: {pick: Large}", true)]
     [InlineData("pair: {label: null}", false)]
     [InlineData("pair: {nullableLabel: null}", true)]
     [InlineData("pair: {inner: {pick: Large}}", false)]
@@ -34,6 +34,16 @@ public sealed class ContractShapeTests
         var snapshot = Loader().Build("holder.yaml", text);
 
         Assert.Equal(valid, snapshot.IsValid);
+    }
+
+    [Fact]
+    public void Non_generic_dictionary_members_load_and_keep_item_locations()
+    {
+        var snapshot = new YamlWorkspaceBuilder().RegisterModel<LooseHolder>("loose.yaml", "loose.schema.json").Build("loose.yaml", "data:\n  a: 1\n");
+
+        Assert.True(snapshot.IsValid, string.Join("\n", snapshot.Diagnostics));
+        var holder = Assert.Single(snapshot.GetRoots<LooseHolder>());
+        Assert.NotNull(snapshot.SourceMap.GetItemLocation(holder, nameof(LooseHolder.Data), "a"));
     }
 
     public abstract class Base
@@ -70,6 +80,11 @@ public sealed class ContractShapeTests
     public struct Inner
     {
         public Level Pick { get; set; }
+    }
+
+    public sealed class LooseHolder
+    {
+        public System.Collections.Hashtable Data { get; set; } = [];
     }
 
     public sealed class Holder

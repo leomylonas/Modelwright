@@ -25,7 +25,7 @@ internal static class YamlSourceBinder
                 continue;
             var memberPath = Append(semanticPath, entry.Key);
             var items = BindMember(path, member.Json.Get?.Invoke(value), entry.Value, memberPath, map);
-            map.AddMember(value, member.Member.Property.Name, new(path, entry.KeyRange, memberPath), new(path, entry.Value.Range, memberPath), items);
+            map.AddMember(value, member.Name, new(path, entry.KeyRange, memberPath), new(path, entry.Value.Range, memberPath), items);
         }
     }
 
@@ -36,7 +36,7 @@ internal static class YamlSourceBinder
         {
             case IDictionary dictionary when node is YamlMappingNode mapping:
                 // The raw YAML key may differ from the CLR key used to look up the value.
-                var keyType = MemberShape.Of(value.GetType()).KeyType ?? typeof(object);
+                var keyType = YamlModelContract.Options.GetTypeInfo(value.GetType()).KeyType!;
                 var readKey = YamlModelContract.GetDictionaryKeyReader(keyType);
                 var mapItems = new Dictionary<object, SourceItemEntry>(mapping.Entries.Count);
                 foreach (var entry in mapping.Entries)

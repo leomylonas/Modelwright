@@ -107,14 +107,14 @@ public sealed partial class GenerationPathPolicy
     ) => TryValidate(path, GenerationDestinationKind.Output, out destination, out diagnostic);
 
     /// <summary>Checks that a path is a registered schema destination and is safe to write.</summary>
-    public bool TryValidateSchema(
+    internal bool TryValidateSchema(
         string? path,
         [NotNullWhen(true)] out ValidatedGenerationPath? destination,
         [NotNullWhen(false)] out Diagnostic? diagnostic
     ) => TryValidate(path, GenerationDestinationKind.Schema, out destination, out diagnostic);
 
     /// <summary>Checks that a path is the configured ownership manifest destination and is safe to write.</summary>
-    public bool TryValidateManifest(
+    internal bool TryValidateManifest(
         string? path,
         [NotNullWhen(true)] out ValidatedGenerationPath? destination,
         [NotNullWhen(false)] out Diagnostic? diagnostic

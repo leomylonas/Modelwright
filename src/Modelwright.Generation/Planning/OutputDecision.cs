@@ -25,11 +25,11 @@ internal enum OutputAction
 /// <param name="Action">The step planning takes.</param>
 /// <param name="Error">The diagnostic of a <see cref="OutputAction.Reject"/>.</param>
 /// <param name="MoveFrom">For a <see cref="OutputAction.Write"/>, the previous path of the same stable output identity, if it changed.</param>
-/// <param name="ReplacesOwnedInPlace">
+/// <param name="OverwritesMovedSource">
 /// For a <see cref="OutputAction.Write"/>, whether it replaces the file the manifest already owns at the destination rather than
 /// following a moved identity or creating a new file. See <see cref="GenerationPlan"/> for how that orders application.
 /// </param>
-internal readonly record struct OutputDecision(OutputAction Action, Diagnostic? Error = null, string? MoveFrom = null, bool ReplacesOwnedInPlace = false)
+internal readonly record struct OutputDecision(OutputAction Action, Diagnostic? Error = null, string? MoveFrom = null, bool OverwritesMovedSource = false)
 {
     /// <summary>Decides how to plan an output from what already exists, performing no rendering or I/O.</summary>
     /// <param name="path">The validated root-relative destination.</param>
@@ -54,6 +54,6 @@ internal readonly record struct OutputDecision(OutputAction Action, Diagnostic? 
             return new(atDestination?.Content is null ? OutputAction.Scaffold : OutputAction.Release);
 
         var moveFrom = previous is not null && previous.Path.RelativePath != path ? previous.Path.RelativePath : null;
-        return new(OutputAction.Write, MoveFrom: moveFrom, ReplacesOwnedInPlace: previous is null && atDestination is not null);
+        return new(OutputAction.Write, MoveFrom: moveFrom, OverwritesMovedSource: previous is null && atDestination is not null);
     }
 }
