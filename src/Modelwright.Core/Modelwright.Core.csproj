@@ -5,6 +5,8 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Modelwright.Yaml" />
+    <InternalsVisibleTo Include="Modelwright.Generation" />
+    <InternalsVisibleTo Include="Modelwright.Workspace.Tests" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
 </Project>

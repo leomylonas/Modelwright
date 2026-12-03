@@ -24,13 +24,51 @@ public sealed class GenerationOwnershipValidator(GenerationPathOptions paths, st
         {
             cancellationToken.ThrowIfCancellationRequested();
             var described = ownership.Describe(index);
-            if (selectedPath is not null && !GenerationPathPolicy.PathAliasComparer.Equals(described.Path.RelativePath, selectedPath))
+            if (selectedPath is not null && !IsSameFile(ownership.CanonicalRoot, described.Path.RelativePath, selectedPath))
                 continue;
             CheckFile(ownership, described, diagnostics, cancellationToken);
             if (selectedPath is not null)
                 return new(diagnostics);
         }
         return new(diagnostics, unownedPath: selectedPath);
+    }
+
+    /// <summary>Decides whether a selected spelling names the owned file, so a distinct file differing only by case is not mistaken for it.</summary>
+    /// <remarks>An exact match always counts. A different spelling counts only if the filesystem resolves it to the owned file's stored name.</remarks>
+    private static bool IsSameFile(string root, string owned, string selected)
+    {
+        if (string.Equals(owned, selected, StringComparison.Ordinal))
+            return true;
+        if (!string.Equals(owned, selected, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var directory = root;
+        var segments = selected.Split('/');
+        var ownedSegments = owned.Split('/');
+        for (var index = 0; index < segments.Length; index++)
+        {
+            if (string.Equals(segments[index], ownedSegments[index], StringComparison.Ordinal))
+            {
+                directory = Path.Combine(directory, segments[index]);
+                continue;
+            }
+
+            // A listed entry with exactly the selected spelling is a separate file. Otherwise the filesystem must resolve it to the stored name.
+            var stored = Path.Combine(directory, ownedSegments[index]);
+            var selectedPath = Path.Combine(directory, segments[index]);
+            if (!Path.Exists(stored) || !Path.Exists(selectedPath) || ListsExactly(directory, segments[index]))
+                return false;
+            directory = stored;
+        }
+        return true;
+    }
+
+    private static bool ListsExactly(string directory, string name)
+    {
+        foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
+            if (string.Equals(Path.GetFileName(entry), name, StringComparison.Ordinal))
+                return true;
+        return false;
     }
 
     /// <summary>Validates a selected file's destination, generated structure and disabled-region defaults.</summary>

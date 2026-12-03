@@ -1,5 +1,3 @@
-using System.Text;
-using System.Text.RegularExpressions;
 using Modelwright.Core;
 
 namespace Modelwright.Yaml;
@@ -17,7 +15,7 @@ public enum DocumentCardinality
 /// <summary>A root type and its discovery and schema configuration.</summary>
 public sealed class ModelDocumentRegistration
 {
-    private readonly Regex matcher;
+    private readonly PathGlob matcher;
 
     /// <summary>Creates a registration with a reusable matcher for its discovery glob.</summary>
     internal ModelDocumentRegistration(Type rootType, string pattern, string schemaPath, DocumentCardinality cardinality)
@@ -26,7 +24,7 @@ public sealed class ModelDocumentRegistration
         Pattern = pattern;
         SchemaPath = schemaPath;
         Cardinality = cardinality;
-        matcher = CompilePattern(pattern);
+        matcher = new(pattern, ignoreCase: false);
     }
 
     /// <summary>The CLR type to load for a matching document.</summary>
@@ -79,36 +77,5 @@ public sealed class ModelDocumentRegistration
         ArgumentException.ThrowIfNullOrWhiteSpace(path, parameter);
         if (path.Contains('\\') || path.Contains(':') || path.Split('/').Any(segment => segment is "" or "." or ".."))
             throw new ArgumentException("Expected a repository-relative path using '/' between segments.", parameter);
-    }
-
-    /// <summary>Compiles an anchored glob in which only a whole-segment recursive wildcard can cross directories.</summary>
-    private static Regex CompilePattern(string pattern)
-    {
-        var expression = new StringBuilder(@"\A");
-        var segments = pattern.Split('/');
-        for (var i = 0; i < segments.Length; i++)
-        {
-            var segment = segments[i];
-            if (segment == "**")
-            {
-                // A middle recursive segment can consume no directories; a trailing one must match a nonempty suffix.
-                expression.Append(i == segments.Length - 1 ? ".+" : "(?:[^/]+/)*");
-                continue;
-            }
-            if (segment.Contains("**", StringComparison.Ordinal))
-                throw new ArgumentException("The recursive '**' wildcard must occupy a whole path segment.", nameof(pattern));
-            foreach (var character in segment)
-                expression.Append(
-                    character switch
-                    {
-                        '*' => "[^/]*",
-                        '?' => "[^/]",
-                        _ => Regex.Escape(character.ToString()),
-                    }
-                );
-            if (i != segments.Length - 1)
-                expression.Append('/');
-        }
-        return new(expression.Append(@"\z").ToString(), RegexOptions.NonBacktracking | RegexOptions.Singleline | RegexOptions.CultureInvariant);
     }
 }

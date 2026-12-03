@@ -1,11 +1,11 @@
-using System.IO.Enumeration;
+using Modelwright.Core;
 
 namespace Modelwright.Generation;
 
 internal readonly struct GenerationPathPattern
 {
     private readonly string _literalPrefix;
-    private readonly string[]? _segments;
+    private readonly PathGlob? _glob;
 
     /// <summary>Stores a literal path or separates a glob into segments with a fixed directory prefix.</summary>
     internal GenerationPathPattern(string pattern)
@@ -17,7 +17,7 @@ internal readonly struct GenerationPathPattern
             return;
         }
 
-        _segments = pattern.Split('/');
+        _glob = new(pattern, ignoreCase: true);
         var separator = pattern.AsSpan(0, wildcard).LastIndexOf('/');
         _literalPrefix = separator < 0 ? "" : pattern[..separator];
     }
@@ -30,7 +30,7 @@ internal readonly struct GenerationPathPattern
             return true;
         if (_literalPrefix.Length != 0 && !ContainsPath(_literalPrefix, path))
             return false;
-        if (_segments is null || MatchesGlob(_segments, path))
+        if (_glob is null || _glob.IsMatch(path))
             return true;
         if (!protectAncestors)
             return false;
@@ -40,7 +40,7 @@ internal readonly struct GenerationPathPattern
         for (var separator = parent.LastIndexOf('/'); separator > _literalPrefix.Length; separator = parent.LastIndexOf('/'))
         {
             parent = parent[..separator];
-            if (MatchesGlob(_segments, parent))
+            if (_glob!.IsMatch(parent))
                 return true;
         }
 
@@ -53,43 +53,4 @@ internal readonly struct GenerationPathPattern
     /// <summary>Tests equality or directory ancestry without treating a partial segment as a match.</summary>
     private static bool ContainsPath(string parent, string path) =>
         path.StartsWith(parent, StringComparison.OrdinalIgnoreCase) && (path.Length == parent.Length || path[parent.Length] == '/');
-
-    /// <summary>Matches a root-anchored glob, with double-star segments spanning any number of directories.</summary>
-    private static bool MatchesGlob(string[] segments, ReadOnlySpan<char> path)
-    {
-        var index = 0;
-        var retryIndex = -1;
-        ReadOnlySpan<char> retryPath = default;
-        while (!path.IsEmpty)
-        {
-            if (index < segments.Length && segments[index] == "**")
-            {
-                // Try zero segments first, consuming one more on each failed match.
-                retryIndex = ++index;
-                retryPath = path;
-                continue;
-            }
-
-            var slash = path.IndexOf('/');
-            var segment = slash < 0 ? path : path[..slash];
-            if (index < segments.Length && FileSystemName.MatchesSimpleExpression(segments[index], segment, ignoreCase: true))
-            {
-                ++index;
-                path = slash < 0 ? default : path[(slash + 1)..];
-                continue;
-            }
-
-            if (retryIndex < 0 || retryPath.IsEmpty)
-                return false;
-            var retrySlash = retryPath.IndexOf('/');
-            retryPath = retrySlash < 0 ? default : retryPath[(retrySlash + 1)..];
-            path = retryPath;
-            index = retryIndex;
-        }
-
-        // Once the path is exhausted, only double-star segments can match the empty suffix.
-        while (index < segments.Length && segments[index] == "**")
-            ++index;
-        return index == segments.Length;
-    }
 }

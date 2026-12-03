@@ -392,6 +392,8 @@ public sealed class CliCommandTests : IDisposable
         var root = Repo();
         Assert.Equal(0, Run(Builder(), "generate", "--root", root).Code);
         File.WriteAllText(Path.Combine(root, "out/Hobbit.txt"), "edited");
+        if (!File.Exists(Path.Combine(root, "OUT/HOBBIT.TXT")))
+            return; // On a case-sensitive filesystem the alias names a different file, so there is nothing to resolve.
 
         var selected = Run(Builder(), "validate", "files", "OUT/HOBBIT.TXT", "--root", root);
 

@@ -76,6 +76,8 @@ public sealed class GenerationOwnershipValidatorTests : IDisposable
         var options = new GenerationPathOptions(Manifest);
         Generate(options, output => output.Emit(Output, "generated"));
         File.WriteAllText(Absolute(Output), "edited");
+        if (!File.Exists(Absolute("GENERATED/Output.txt")))
+            return; // On a case-sensitive filesystem the alias names a different file, so there is nothing to resolve.
 
         var selected = new GenerationOwnershipValidator(options, root).ValidateOwnership(file: "GENERATED/Output.txt");
 
@@ -113,6 +115,22 @@ public sealed class GenerationOwnershipValidatorTests : IDisposable
         Assert.True(absent.IsValid);
         Assert.Equal(Output, absent.UnownedPath);
         Assert.False(File.Exists(Absolute(Manifest)));
+    }
+
+    [Fact]
+    public void ADistinctFileDifferingOnlyByCaseIsNotTheOwnedFile()
+    {
+        var options = new GenerationPathOptions(Manifest);
+        Generate(options, output => output.Emit(Output, "managed"));
+        const string lookalike = "generated/OUTPUT.txt";
+        if (!File.Exists(Absolute(lookalike)))
+            File.WriteAllText(Absolute(lookalike), "user content");
+        else if (!string.Equals(Directory.GetFiles(Absolute("generated"), "OUTPUT.txt").Single(), Absolute(lookalike), StringComparison.Ordinal))
+            return; // The filesystem ignores case, so both spellings name the owned file.
+
+        var result = new GenerationOwnershipValidator(options, defaultRoot: root).ValidateOwnership(file: lookalike);
+
+        Assert.Equal(lookalike, result.UnownedPath);
     }
 
     [Fact]

@@ -34,6 +34,10 @@ public sealed partial class GenerationPathPolicy
             if (name.IsEmpty || name[0] == ' ' || name[^1] is '.' or ' ' || IsDeviceName(name))
                 return false;
 
+            // A recursive wildcard is meaningful only as a whole segment, matching the discovery glob rules.
+            if (name.Length > 2 && name.Contains("**", StringComparison.Ordinal))
+                return false;
+
             foreach (var character in name)
             {
                 if (char.IsControl(character) || character is ':' or '<' or '>' or '"' or '|' || (!allowWildcards && character is '*' or '?'))
