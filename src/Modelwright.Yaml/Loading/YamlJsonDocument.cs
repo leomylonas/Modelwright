@@ -17,7 +17,7 @@ internal static class YamlJsonDocument
         try
         {
             var root = Deserialize(text, rootType, lines, out var tree, out var json);
-            YamlSourceBinder.Bind(identity, root, tree, sourceMap, json.Span);
+            YamlSourceBinder.Bind(identity, root, tree, sourceMap, json);
             return new(identity, text, rootType, root);
         }
         catch (YamlException exception)

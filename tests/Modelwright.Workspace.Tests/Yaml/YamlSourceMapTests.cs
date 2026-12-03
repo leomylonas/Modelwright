@@ -123,6 +123,22 @@ public sealed class YamlSourceMapTests
         );
     }
 
+    [Theory]
+    [InlineData("immutable")]
+    [InlineData("seeded")]
+    public void Reference_set_diagnostics_use_the_scalar_occurrence_of_each_identifier(string member)
+    {
+        var snapshot = new YamlWorkspaceBuilder()
+            .RegisterModel<ReferenceSets>("*.yaml", "sets.schema.json")
+            .Build("sets.yaml", $"{member}:\n  - First\n  - Second\n");
+
+        var ranges = snapshot
+            .Diagnostics.Where(diagnostic => diagnostic.Code == "MOD001" && !diagnostic.Message.Contains("'Seed'"))
+            .ToDictionary(diagnostic => diagnostic.Message.Contains("First") ? "First" : "Second", diagnostic => diagnostic.Range);
+        Assert.Equal(Range(1, 4, 9), ranges["First"]);
+        Assert.Equal(Range(2, 4, 10), ranges["Second"]);
+    }
+
     [Fact]
     public void Set_items_keep_the_ranges_of_their_first_yaml_occurrences()
     {
@@ -238,6 +254,16 @@ public sealed class YamlSourceMapTests
         System.Collections.Concurrent.ConcurrentStack<ModelReference<Book>>? Concurrent = null,
         System.Collections.Immutable.ImmutableStack<ModelReference<Book>>? Immutable = null
     );
+
+    public sealed record ReferenceSets(
+        System.Collections.Immutable.ImmutableHashSet<ModelReference<Book>>? Immutable = null,
+        SeededReferenceSet? Seeded = null
+    );
+
+    public sealed class SeededReferenceSet : HashSet<ModelReference<Book>>
+    {
+        public SeededReferenceSet() => Add(new("Seed"));
+    }
 
     public sealed record Book(
         [property: ModelIdentifier] string Title,

@@ -8,28 +8,23 @@ using Modelwright.Core;
 
 namespace Modelwright.Yaml;
 
-/// <summary>Binds the captured YAML nodes to the deserialised model objects by reference identity.</summary>
-internal static class YamlSourceBinder
+/// <summary>Binds the captured YAML nodes of one document to the deserialised model objects by reference identity.</summary>
+internal sealed class YamlSourceBinder(string path, WorkspaceSourceMapBuilder map, ReadOnlyMemory<byte> json)
 {
     private delegate bool DictionaryLookup(object dictionary, object key, out object? value);
-    private delegate SourceCollectionItems SetBinder(
-        string path,
-        object value,
-        YamlSequenceNode sequence,
-        string memberPath,
-        WorkspaceSourceMapBuilder map,
-        ReadOnlySpan<byte> json
-    );
+    private delegate SourceCollectionItems SetBinder(YamlSourceBinder binder, object value, YamlSequenceNode sequence, string memberPath);
 
     private static readonly ConcurrentDictionary<Type, DictionaryLookup> DictionaryLookups = new();
     private static readonly ConcurrentDictionary<Type, SetBinder?> SetBinders = new();
 
     /// <summary>Starts source binding at the model root, whose semantic path is <c>$</c>.</summary>
-    internal static void Bind(string path, object root, YamlNode tree, WorkspaceSourceMapBuilder map, ReadOnlySpan<byte> json) =>
-        BindValue(path, root, tree, "$", map, json);
+    internal static void Bind(string path, object root, YamlNode tree, WorkspaceSourceMapBuilder map, ReadOnlyMemory<byte> json) =>
+        new YamlSourceBinder(path, map, json).BindValue(root, tree, "$");
+
+    private ReadOnlySpan<byte> JsonFrom(int start) => json.Span[start..];
 
     /// <summary>Records an object's mapping and its serialized properties under their CLR member names.</summary>
-    private static void BindValue(string path, object? value, YamlNode node, string semanticPath, WorkspaceSourceMapBuilder map, ReadOnlySpan<byte> json)
+    private void BindValue(object? value, YamlNode node, string semanticPath)
     {
         if (value is null || value.GetType().IsValueType || node is not YamlMappingNode mapping)
             return;
@@ -42,20 +37,13 @@ internal static class YamlSourceBinder
             if (YamlModelContract.GetMember(value.GetType(), entry.Key) is not { } member)
                 continue;
             var memberPath = Append(semanticPath, entry.Key);
-            var items = BindMember(path, member.Json.Get?.Invoke(value), entry.Value, memberPath, map, json);
+            var items = BindMember(member.Json.Get?.Invoke(value), entry.Value, memberPath);
             map.AddMember(value, member.Name, new(path, entry.KeyRange, memberPath), new(path, entry.Value.Range, memberPath), items);
         }
     }
 
     /// <summary>Pairs collection entries with model values and recursively records nested locations and contained objects.</summary>
-    private static SourceCollectionItems? BindMember(
-        string path,
-        object? value,
-        YamlNode node,
-        string memberPath,
-        WorkspaceSourceMapBuilder map,
-        ReadOnlySpan<byte> json
-    )
+    private SourceCollectionItems? BindMember(object? value, YamlNode node, string memberPath)
     {
         switch (value)
         {
@@ -90,29 +78,21 @@ internal static class YamlSourceBinder
                     else if (!lookup!(value, key, out item))
                         continue;
                     var itemPath = Append(memberPath, entry.Key);
-                    mapItems[key] = new(new(path, entry.Value.Range, itemPath), BindMember(path, item, entry.Value, itemPath, map, json));
+                    mapItems[key] = new(new(path, entry.Value.Range, itemPath), BindMember(item, entry.Value, itemPath));
                 }
                 return new(mapItems);
             case IEnumerable items when value is not string && node is YamlSequenceNode sequence:
                 var type = value.GetType();
                 return SetBinders.GetOrAdd(type, CreateSetBinder) is { } bindSet
-                    ? bindSet(path, value, sequence, memberPath, map, json)
-                    : BindOrderedSequence(path, items, sequence, memberPath, map, json, EnumeratesInReverse(type));
+                    ? bindSet(this, value, sequence, memberPath)
+                    : BindOrderedSequence(items, sequence, memberPath, EnumeratesInReverse(type));
             default:
-                BindValue(path, value, node, memberPath, map, json);
+                BindValue(value, node, memberPath);
                 return null;
         }
     }
 
-    private static SourceCollectionItems BindOrderedSequence(
-        string path,
-        IEnumerable items,
-        YamlSequenceNode sequence,
-        string memberPath,
-        WorkspaceSourceMapBuilder map,
-        ReadOnlySpan<byte> json,
-        bool reversed
-    )
+    private SourceCollectionItems BindOrderedSequence(IEnumerable items, YamlSequenceNode sequence, string memberPath, bool reversed)
     {
         var entries = new List<SourceItemEntry?>(sequence.Items.Count);
         foreach (var item in items)
@@ -120,7 +100,7 @@ internal static class YamlSourceBinder
             var index = entries.Count;
             if (index == sequence.Items.Count)
                 break;
-            entries.Add(BindItem(path, item, sequence, reversed ? sequence.Items.Count - index - 1 : index, memberPath, map, json));
+            entries.Add(BindItem(item, sequence, reversed ? sequence.Items.Count - index - 1 : index, memberPath));
         }
         return new(entries);
     }
@@ -141,20 +121,17 @@ internal static class YamlSourceBinder
         return null;
     }
 
-    private static SourceCollectionItems BindSet<T>(
-        string path,
-        object value,
-        YamlSequenceNode sequence,
-        string memberPath,
-        WorkspaceSourceMapBuilder map,
-        ReadOnlySpan<byte> json
-    )
+    private static SourceCollectionItems BindSet<T>(YamlSourceBinder binder, object value, YamlSequenceNode sequence, string memberPath)
         where T : notnull
     {
         var items = (IEnumerable<T>)value;
         // The built-in HashSet retains insertion order when populated without removing items.
         if (value is HashSet<T> hash && value.GetType() == typeof(HashSet<T>) && hash.Count == sequence.Items.Count)
-            return BindOrderedSequence(path, items, sequence, memberPath, map, json, reversed: false);
+            return binder.BindOrderedSequence(items, sequence, memberPath, reversed: false);
+
+        // References compare by instance, so a re-read candidate never finds its retained twin; match them by identifier instead.
+        if (typeof(IModelReference).IsAssignableFrom(typeof(T)))
+            return binder.BindReferenceSet(items.Cast<IModelReference?>(), sequence, memberPath);
 
         // Resolve each YAML item through the contract, then use the set's own comparison to find the retained item.
         var hasRepresentativeLookup = value is HashSet<T> or SortedSet<T> or IImmutableSet<T>;
@@ -162,7 +139,7 @@ internal static class YamlSourceBinder
             hasRepresentativeLookup && !typeof(T).IsValueType ? (IEqualityComparer<T>)(object)ReferenceEqualityComparer.Instance : EqualityComparer<T>.Default;
         var sourceIndexes = new Dictionary<T, int>(comparer);
         int? nullIndex = null;
-        var reader = new Utf8JsonReader(json[sequence.JsonStart..]);
+        var reader = new Utf8JsonReader(binder.JsonFrom(sequence.JsonStart));
         reader.Read(); // StartArray
         for (var sourceIndex = 0; sourceIndex < sequence.Items.Count; sourceIndex++)
         {
@@ -183,7 +160,7 @@ internal static class YamlSourceBinder
                 item is null ? nullIndex
                 : sourceIndexes.TryGetValue(item, out var index) ? index
                 : null;
-            entries.Add(sourceIndex is { } found ? BindItem(path, item, sequence, found, memberPath, map, json) : null);
+            entries.Add(sourceIndex is { } found ? binder.BindItem(item, sequence, found, memberPath) : null);
         }
         return new(entries);
     }
@@ -204,20 +181,40 @@ internal static class YamlSourceBinder
         }
     }
 
-    private static SourceItemEntry BindItem(
-        string path,
-        object? item,
-        YamlSequenceNode sequence,
-        int sourceIndex,
-        string memberPath,
-        WorkspaceSourceMapBuilder map,
-        ReadOnlySpan<byte> json
-    )
+    /// <summary>Pairs each retained reference with a YAML occurrence of its identifier; repeated identifiers take occurrences in order.</summary>
+    private SourceCollectionItems BindReferenceSet(IEnumerable<IModelReference?> items, YamlSequenceNode sequence, string memberPath)
+    {
+        Dictionary<string, Queue<int>> occurrences = new(StringComparer.Ordinal);
+        var reader = new Utf8JsonReader(JsonFrom(sequence.JsonStart));
+        reader.Read(); // StartArray
+        for (var sourceIndex = 0; sourceIndex < sequence.Items.Count; sourceIndex++)
+        {
+            reader.Read();
+            if (reader.TokenType == JsonTokenType.String)
+            {
+                var identifier = reader.GetString()!;
+                if (!occurrences.TryGetValue(identifier, out var indexes))
+                    occurrences[identifier] = indexes = new();
+                indexes.Enqueue(sourceIndex);
+            }
+        }
+
+        List<SourceItemEntry?> entries = [];
+        foreach (var item in items)
+            entries.Add(
+                item is not null && occurrences.TryGetValue(item.Identifier, out var indexes) && indexes.TryDequeue(out var found)
+                    ? BindItem(item, sequence, found, memberPath)
+                    : null
+            );
+        return new(entries);
+    }
+
+    private SourceItemEntry BindItem(object? item, YamlSequenceNode sequence, int sourceIndex, string memberPath)
     {
         var node = sequence.Items[sourceIndex];
         // The map is indexed by model traversal order, but the path describes the YAML occurrence.
         var itemPath = $"{memberPath}[{sourceIndex}]";
-        return new(new(path, node.Range, itemPath), BindMember(path, item, node, itemPath, map, json));
+        return new(new(path, node.Range, itemPath), BindMember(item, node, itemPath));
     }
 
     private static bool TryGetDictionaryValue<TKey, TValue>(object dictionary, object key, out object? value)
