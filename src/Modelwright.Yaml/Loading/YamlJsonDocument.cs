@@ -16,8 +16,8 @@ internal static class YamlJsonDocument
         var lines = new YamlSourceLines(text);
         try
         {
-            var root = Deserialize(text, rootType, lines, out var tree);
-            YamlSourceBinder.Bind(identity, root, tree, sourceMap);
+            var root = Deserialize(text, rootType, lines, out var tree, out var json);
+            YamlSourceBinder.Bind(identity, root, tree, sourceMap, json.Span);
             return new(identity, text, rootType, root);
         }
         catch (YamlException exception)
@@ -31,8 +31,8 @@ internal static class YamlJsonDocument
         return new(identity, text, rootType, Root: null);
     }
 
-    /// <summary>Feeds one YAML document through the JSON model contract and maps contract errors back to YAML spans.</summary>
-    private static object Deserialize(string text, Type rootType, YamlSourceLines lines, out YamlNode tree)
+    /// <summary>Feeds one YAML document through the JSON model contract and maps contract errors back to source ranges.</summary>
+    private static object Deserialize(string text, Type rootType, YamlSourceLines lines, out YamlNode tree, out ReadOnlyMemory<byte> json)
     {
         using var input = new StringReader(text);
         var parser = new Parser(input);
@@ -53,11 +53,11 @@ internal static class YamlJsonDocument
         parser.Consume<StreamEnd>();
         if (tree is not YamlMappingNode)
             throw new DocumentContractException(YamlDiagnostics.RootMustBeMapping, tree.Range);
+        json = buffer.WrittenMemory;
 
         try
         {
-            return JsonSerializer.Deserialize(buffer.WrittenSpan, rootType, YamlModelContract.Options)
-                ?? throw new JsonException(YamlDiagnostics.RootCannotBeNull);
+            return JsonSerializer.Deserialize(json.Span, rootType, YamlModelContract.Options) ?? throw new JsonException(YamlDiagnostics.RootCannotBeNull);
         }
         catch (JsonException exception)
         {
@@ -140,6 +140,7 @@ internal static class YamlJsonDocument
             case SequenceStart sequenceStart:
                 parser.MoveNext();
                 writer.WriteStartArray();
+                var jsonStart = (int)(writer.BytesCommitted + writer.BytesPending) - 1;
                 Track(writer, locations, current.Start, current.End);
                 var element = shape?.Kind == ShapeKind.Sequence ? shape.Item : null;
                 List<YamlNode> items = [];
@@ -150,7 +151,8 @@ internal static class YamlJsonDocument
                 Track(writer, locations, current.Start, sequenceEnd.End);
                 return new YamlSequenceNode(
                     Extent(lines, sequenceStart.Style == SequenceStyle.Flow, current.Start, sequenceEnd.Start, items.Count == 0 ? null : items[^1].Range.End),
-                    items
+                    items,
+                    jsonStart
                 );
             case Scalar scalar:
                 parser.MoveNext();
@@ -191,17 +193,17 @@ internal static class YamlJsonDocument
         }
     }
 
-    /// <summary>Finds the YAML span of a collection, ending at the closer for flow syntax or at the last child for block syntax.</summary>
+    /// <summary>Finds the source range of a collection, ending at the closer for flow syntax or at the last child for block syntax.</summary>
     private static SourceRange Extent(YamlSourceLines lines, bool flow, Mark start, Mark closer, SourcePosition? lastChildEnd) =>
         new(lines.Position(start.Index), flow || lastChildEnd is null ? lines.Position(closer.Index + 1) : lastChildEnd.Value);
 
-    /// <summary>Associates the current JSON byte boundary with the originating YAML token or span.</summary>
+    /// <summary>Associates the current JSON byte boundary with the originating source range.</summary>
     private static void Track(Utf8JsonWriter writer, List<TokenLocation> locations, Mark start, Mark end) =>
         locations.Add(new(writer.BytesCommitted + writer.BytesPending, start, end));
 
     private readonly record struct TokenLocation(long EndOffset, Mark Start, Mark End);
 
-    /// <summary>A model-contract failure already translated to a YAML span and optional member path.</summary>
+    /// <summary>A model-contract failure already translated to a source range and optional member path.</summary>
     private sealed class DocumentContractException(string message, SourceRange range, string? member = null) : Exception(message)
     {
         internal SourceRange Range { get; } = range;

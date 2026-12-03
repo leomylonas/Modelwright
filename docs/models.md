@@ -141,7 +141,7 @@ relationships:
     inverse: Order.customer
 ```
 
-Resolution failures are errors with the source position of the reference: unresolved (`MOD001`), duplicate identifier in a scope (`MOD002`), a visible symbol of the wrong type (`MOD003`), several compatible targets (`MOD005`). Extra identifiers and index strategies (`AddIndexAliases`, `AddIndexStrategy`) and the default policy (`SetDefaultReferencePolicy`) are set on `WorkspaceBuilder`, exposed to a consumer as `CliBuilder.Yaml.Workspace`.
+Resolution failures are errors with the source range of the reference: unresolved (`MOD001`), duplicate identifier in a scope (`MOD002`), a visible symbol of the wrong type (`MOD003`), several compatible targets (`MOD005`). Extra identifiers and index strategies (`AddIndexAliases`, `AddIndexStrategy`) and the default policy (`SetDefaultReferencePolicy`) are set on `WorkspaceBuilder`, exposed to a consumer as `CliBuilder.Yaml.Workspace`.
 
 ## DI and validators
 
@@ -162,7 +162,7 @@ public sealed class EntityValidator : IModelValidator<Entity>
 
 For strict whole-string checks in your own validators, `Modelwright.Core.NamingConventions` provides `IsAsciiPascalCase`, `IsAsciiCamelCase`, and `IsAsciiKebabCase`. These check naming conventions, not whether text is a valid identifier in a particular language.
 
-`context.Error`, `Warning` and `Info` take the offending element, so the diagnostic carries its file position. Codes are yours; use your own prefix (the example uses `KSK`). Only errors make a workspace invalid. A validator that throws is reported as `MOD008`.
+`context.Error`, `Warning` and `Info` take the offending element, so the diagnostic carries its file and source range. Codes are yours; use your own prefix (the example uses `KSK`). Only errors make a workspace invalid. A validator that throws is reported as `MOD008`.
 
 ## Source navigation
 
@@ -173,7 +173,7 @@ For strict whole-string checks in your own validators, `Modelwright.Core.NamingC
         var application = workspace.GetRoots<Application>().Single();
 ```
 
-The snapshot also carries `Registry` (symbols, scopes, incoming references and candidates) and `SourceMap`, which maps any element, member or item back to its file and zero-based UTF-16 range. Validators use it implicitly; the inverse-relationship check combines reference and containment navigation:
+The snapshot also carries `Registry` (symbols, scopes, incoming references and candidates) and `SourceMap`, which maps loaded elements, members and items back to their file and zero-based UTF-16 source range. A set item retained from duplicate YAML entries points to the first occurrence. Validators use the source map implicitly; the inverse-relationship check combines reference and containment navigation:
 
 <!-- example: examples/KitchenSink/KitchenSink.Generator/Validation/Validators.cs -->
 ```csharp
@@ -186,4 +186,4 @@ The snapshot also carries `Registry` (symbols, scopes, incoming references and c
             && ReferenceEquals(context.Workspace.GetParent(inverse), target);
 ```
 
-Diagnostics print as `path:line:column: severity CODE: message [identifier]` with one-based positions; see the [diagnostic reference](diagnostics.md#diagnostic-reference).
+Diagnostics print as `path:line:column: severity CODE: message [identifier]` with one-based line and column numbers; see the [diagnostic reference](diagnostics.md#diagnostic-reference).

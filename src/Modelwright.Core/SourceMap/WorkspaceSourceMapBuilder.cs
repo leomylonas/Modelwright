@@ -4,11 +4,11 @@ internal readonly record struct SourceItemEntry(SourceLocation Location, SourceC
 
 internal sealed class SourceCollectionItems
 {
-    private readonly List<SourceItemEntry>? sequence;
+    private readonly List<SourceItemEntry?>? sequence;
     private readonly Dictionary<object, SourceItemEntry>? map;
 
-    /// <summary>Stores item locations in the same zero-based order as the source sequence.</summary>
-    internal SourceCollectionItems(List<SourceItemEntry> sequence) => this.sequence = sequence;
+    /// <summary>Stores item locations in model traversal order, leaving items without a source range unmapped.</summary>
+    internal SourceCollectionItems(List<SourceItemEntry?> sequence) => this.sequence = sequence;
 
     /// <summary>Stores value locations by deserialized dictionary key rather than by source spelling.</summary>
     internal SourceCollectionItems(Dictionary<object, SourceItemEntry> map) => this.map = map;

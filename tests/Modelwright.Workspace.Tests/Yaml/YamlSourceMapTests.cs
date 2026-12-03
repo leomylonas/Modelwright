@@ -124,6 +124,50 @@ public sealed class YamlSourceMapTests
     }
 
     [Fact]
+    public void Set_items_keep_the_ranges_of_their_first_yaml_occurrences()
+    {
+        var snapshot = new YamlWorkspaceBuilder().RegisterModel<SetEntries>("*.yaml", "set.schema.json").Build("set.yaml", "entries: [a, a, b]\n");
+
+        var root = Assert.Single(snapshot.GetRoots<SetEntries>());
+        var locations = root
+            .Entries.Select((item, index) => (item, location: snapshot.SourceMap.GetItemLocation(root, nameof(SetEntries.Entries), index)))
+            .ToDictionary(entry => entry.item, entry => entry.location);
+
+        Assert.Equal(new SourceLocation("set.yaml", Range(0, 10, 11), "$.entries[0]"), locations["a"]);
+        Assert.Equal(new SourceLocation("set.yaml", Range(0, 16, 17), "$.entries[2]"), locations["b"]);
+    }
+
+    [Fact]
+    public void Sorted_set_items_map_to_yaml_occurrences_in_model_traversal_order()
+    {
+        var snapshot = new YamlWorkspaceBuilder().RegisterModel<SortedSetEntries>("*.yaml", "set.schema.json").Build("set.yaml", "entries: [b, a]\n");
+
+        var root = Assert.Single(snapshot.GetRoots<SortedSetEntries>());
+        Assert.Equal(
+            new SourceLocation("set.yaml", Range(0, 13, 14), "$.entries[1]"),
+            snapshot.SourceMap.GetItemLocation(root, nameof(SortedSetEntries.Entries), 0)
+        );
+        Assert.Equal(
+            new SourceLocation("set.yaml", Range(0, 10, 11), "$.entries[0]"),
+            snapshot.SourceMap.GetItemLocation(root, nameof(SortedSetEntries.Entries), 1)
+        );
+    }
+
+    [Fact]
+    public void A_set_item_without_a_yaml_occurrence_has_no_source_range()
+    {
+        var snapshot = new YamlWorkspaceBuilder().RegisterModel<SeededSetEntries>("*.yaml", "set.schema.json").Build("set.yaml", "entries: [a]\n");
+
+        var root = Assert.Single(snapshot.GetRoots<SeededSetEntries>());
+        var locations = root
+            .Entries.Select((item, index) => (item, location: snapshot.SourceMap.GetItemLocation(root, nameof(SeededSetEntries.Entries), index)))
+            .ToDictionary(entry => entry.item, entry => entry.location);
+
+        Assert.Null(locations["seed"]);
+        Assert.Equal(new SourceLocation("set.yaml", Range(0, 10, 11), "$.entries[0]"), locations["a"]);
+    }
+
+    [Fact]
     public void Equal_valued_records_map_to_different_locations()
     {
         var snapshot = new YamlWorkspaceBuilder()
@@ -177,6 +221,17 @@ public sealed class YamlSourceMapTests
     public sealed record FeaturedBooks(IReadOnlyDictionary<BookSlot, ModelReference<Book>> Featured);
 
     public sealed record DynamicEntries(System.Dynamic.ExpandoObject Entries);
+
+    public sealed record SetEntries(HashSet<string> Entries);
+
+    public sealed record SortedSetEntries(SortedSet<string> Entries);
+
+    public sealed record SeededSetEntries(SeededSet Entries);
+
+    public sealed class SeededSet : HashSet<string>
+    {
+        public SeededSet() => Add("seed");
+    }
 
     public sealed record StackEntries(
         Stack<ModelReference<Book>>? Standard = null,
