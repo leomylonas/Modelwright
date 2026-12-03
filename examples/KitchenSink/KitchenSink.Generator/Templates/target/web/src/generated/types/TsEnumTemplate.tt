@@ -1,5 +1,4 @@
 <#@ template language="C#" #>
-<# var headerNote = "Changes are overwritten."; #>
 <#@ include file="../../../../../Includes/TsHeader.t4" #>
 
 <# Write(new TsDocCommentFragment(Enumeration.Description).TransformText()); #>

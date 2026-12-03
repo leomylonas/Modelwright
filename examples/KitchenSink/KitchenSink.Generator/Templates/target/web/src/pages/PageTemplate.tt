@@ -1,7 +1,6 @@
 <#@ template language="C#" #>
 <#@ import namespace="Modelwright.Generation" #>
 <# var name = Entity.Name; #>
-<# var headerNote = "Written once; edit freely, it is never overwritten."; #>
 <#@ include file="../../../../Includes/TsHeader.t4" #>
 
 import { useState } from "react";

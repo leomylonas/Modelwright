@@ -2,7 +2,6 @@
 <#@ import namespace="KitchenSink.Generator.Shared" #>
 <#@ import namespace="Modelwright.Generation" #>
 <# var importedTypes = Entity.ImportedTypes(); #>
-<# var headerNote = "Changes are overwritten."; #>
 <#@ include file="../../../../../Includes/TsHeader.t4" #>
 
 <# foreach (var type in importedTypes) { #>
