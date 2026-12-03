@@ -2,10 +2,16 @@ using Modelwright.Core;
 
 namespace Modelwright.Generation;
 
-public sealed partial class GenerationEngine
+/// <summary>Renders registered schemas, plans their writes and adds their ownership entries.</summary>
+internal static class SchemaPlanner
 {
     /// <summary>Renders registered schemas, plans their writes and adds their ownership entries.</summary>
-    private Diagnostic? PlanSchemas(PlanState state, OutputIdentities identities, CancellationToken cancellationToken)
+    internal static Diagnostic? Plan(
+        IReadOnlyList<(string Path, Func<string> Render)> schemas,
+        PlanState state,
+        OutputIdentities identities,
+        CancellationToken cancellationToken
+    )
     {
         var candidates = new List<(ValidatedGenerationPath Path, Func<string> Render)>(schemas.Count);
         foreach (var (schemaPath, render) in schemas)
@@ -25,17 +31,9 @@ public sealed partial class GenerationEngine
             if (index > 0 && candidates[index - 1].Path.RelativePath == currentPath)
                 return GenerationDiagnostics.DuplicateSchemaDestination(currentPath);
 
-            byte[] canonical;
-            try
-            {
-                canonical = GenerationManifest.Utf8.GetBytes(
-                    TextLines.NormalizeLf(render() ?? throw new InvalidOperationException(GenerationDiagnostics.RenderingReturnedNull))
-                );
-            }
-            catch (Exception exception) when (exception is not OperationCanceledException)
-            {
-                return GenerationDiagnostics.RenderError("schema", null, currentPath, exception);
-            }
+            if (OutputPlanner.Render(render, "schema", null, currentPath, out var text) is { } renderError)
+                return renderError;
+            var canonical = GenerationManifest.Utf8.GetBytes(text);
 
             byte[]? existing;
             if (state.Owned.TryGetValue(currentPath, out var prior))
@@ -54,7 +52,7 @@ public sealed partial class GenerationEngine
 
             identities.AddFinalPath(currentPath);
             state.Entries.Add(GenerationManifest.Schema(currentPath, canonical));
-            state.Files.Add(new(path, GenerationDestinationKind.Schema, existing, WithOutputLineEndings(canonical, state.UseCrLf)));
+            state.Files.Add(new(path, GenerationDestinationKind.Schema, existing, state.WithOutputLineEndings(canonical)));
         }
 
         return null;
@@ -80,24 +78,5 @@ public sealed partial class GenerationEngine
             canonical = canonical[(carriageReturn + 1)..];
         }
         return existing.SequenceEqual(canonical);
-    }
-
-    /// <summary>Applies the chosen output line endings without changing the canonical bytes used for hashing.</summary>
-    private static byte[] WithOutputLineEndings(byte[] canonical, bool useCrLf)
-    {
-        ReadOnlySpan<byte> bytes = canonical;
-        var lineEndings = useCrLf ? bytes.Count((byte)'\n') : 0;
-        if (lineEndings == 0)
-            return canonical;
-
-        var output = new byte[canonical.Length + lineEndings];
-        var offset = 0;
-        foreach (var value in bytes)
-        {
-            if (value == '\n')
-                output[offset++] = (byte)'\r';
-            output[offset++] = value;
-        }
-        return output;
     }
 }

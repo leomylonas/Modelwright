@@ -5,7 +5,7 @@ namespace Modelwright.Generation;
 /// <summary>Runs registered transformations and plans their text outputs.</summary>
 /// <param name="paths">The root-relative configuration used to validate generation destinations.</param>
 /// <param name="defaultRoot">The repository root to use when planning receives no override.</param>
-public sealed partial class GenerationEngine(GenerationPathOptions paths, string? defaultRoot = null)
+public sealed class GenerationEngine(GenerationPathOptions paths, string? defaultRoot = null)
 {
     private readonly List<(string Name, Action<WorkspaceSnapshot, GenerationEmissionContext> Run)> transformations = [];
     private readonly List<(string Path, Func<string> Render)> schemas = [];
@@ -131,7 +131,7 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
             )
                 return Failure(outputError);
 
-            if (PlanSchemas(state, identities, cancellationToken) is { } schemaError)
+            if (SchemaPlanner.Plan(schemas, state, identities, cancellationToken) is { } schemaError)
                 return Failure(schemaError);
 
             PlanUnclaimedOwnedFiles(workspace is null, state, identities);
@@ -184,7 +184,7 @@ public sealed partial class GenerationEngine(GenerationPathOptions paths, string
                 return duplicateId;
         }
 
-        return await PlanOutputsAsync(state, destinations, identities, cancellationToken).ConfigureAwait(false);
+        return await new OutputPlanner(formatting, state, identities).PlanAsync(destinations, cancellationToken).ConfigureAwait(false);
     }
 
     private GenerationPathOptions WithProtectedDocuments(WorkspaceSnapshot workspace)
