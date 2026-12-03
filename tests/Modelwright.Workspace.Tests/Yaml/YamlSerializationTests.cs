@@ -52,20 +52,13 @@ public sealed class YamlSerializationTests
 
     private static Shipment ReadShipment(YamlWorkspaceBuilder loader, string text)
     {
-        var snapshot = loader.Build(
-            new Documents([
-                new("shipment.yaml", text),
-                new("parties/recipient.yaml", "name: '123'\ndescription: private recipient details"),
-                new("parties/alternate.yaml", "name: 'null'\ndescription: private alternate details"),
-            ])
-        );
+        var snapshot = loader.Build([
+            new("shipment.yaml", text),
+            new("parties/recipient.yaml", "name: '123'\ndescription: private recipient details"),
+            new("parties/alternate.yaml", "name: 'null'\ndescription: private alternate details"),
+        ]);
         Assert.True(snapshot.IsValid, string.Join("\n", snapshot.Diagnostics));
         return Assert.Single(snapshot.GetRoots<Shipment>());
-    }
-
-    private sealed class Documents(IEnumerable<ModelDocument> documents) : IModelDocumentProvider
-    {
-        public IEnumerable<ModelDocument> GetDocuments() => documents;
     }
 
     public enum ShipmentMode

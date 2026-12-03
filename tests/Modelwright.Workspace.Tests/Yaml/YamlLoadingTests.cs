@@ -40,9 +40,9 @@ public sealed class YamlLoadingTests
         ModelDocument[] documents = [new("models/z.yaml", "name: Z\nrelated: A"), new("models/folder/A.yaml", "name: A")];
         var loader = new YamlWorkspaceBuilder().RegisterModel<Item>("models/**/*.yaml", "schema.json");
 
-        var overlay = loader.Build(new Documents(documents));
+        var overlay = loader.Build(documents);
         Assert.Equal("A", overlay.GetRoots<Item>().First().Name);
-        var reversed = loader.Build(new Documents(documents.Reverse()));
+        var reversed = loader.Build(documents.Reverse());
         directory.Write("models/folder/A.yaml", "name: A");
         var saved = loader.BuildFromDirectory(directory.Root);
 
@@ -60,13 +60,11 @@ public sealed class YamlLoadingTests
     public void A_broken_document_does_not_prevent_loading_or_emit_secondary_reference_errors()
     {
         var loader = new YamlWorkspaceBuilder().RegisterModel<Item>("*.yaml", "schema.json");
-        var snapshot = loader.Build(
-            new Documents([
-                new("bad.yaml", "name: Missing\nunexpected: bad"),
-                new("good.yaml", "name: Loaded\nrelated: Missing"),
-                new("resolved.yaml", "name: Existing\nrelated: Loaded"),
-            ])
-        );
+        var snapshot = loader.Build([
+            new("bad.yaml", "name: Missing\nunexpected: bad"),
+            new("good.yaml", "name: Loaded\nrelated: Missing"),
+            new("resolved.yaml", "name: Existing\nrelated: Loaded"),
+        ]);
 
         Assert.False(snapshot.IsValid);
         Assert.Equal("bad.yaml", Assert.Single(snapshot.Diagnostics).Path);
@@ -87,7 +85,7 @@ public sealed class YamlLoadingTests
         Assert.Contains("registration", Assert.Single(ambiguous.Diagnostics).Message, StringComparison.OrdinalIgnoreCase);
         Assert.Empty(ambiguous.Roots);
 
-        var selected = loader.Build(new Documents([new("model.yaml", "name: Example", typeof(Item))]));
+        var selected = loader.Build([new("model.yaml", "name: Example", typeof(Item))]);
         Assert.True(selected.IsValid, string.Join("\n", selected.Diagnostics));
         Assert.Equal("Example", Assert.Single(selected.GetRoots<Item>()).Name);
     }
@@ -96,10 +94,10 @@ public sealed class YamlLoadingTests
     public void Singleton_cardinality_is_counted_from_document_identities_not_parse_success()
     {
         var loader = new YamlWorkspaceBuilder().RegisterModel<Item>("models/*.yaml", "item.schema.json", DocumentCardinality.Singleton);
-        var missing = loader.Build(new Documents([]));
+        var missing = loader.Build([]);
         Assert.Contains("exactly one", Assert.Single(missing.Diagnostics).Message);
 
-        var multiple = loader.Build(new Documents([new("models/b.yaml", "name: B"), new("models/a.yaml", "name: A")]));
+        var multiple = loader.Build([new("models/b.yaml", "name: B"), new("models/a.yaml", "name: A")]);
         Assert.Contains("exactly one", Assert.Single(multiple.Diagnostics).Message);
         Assert.Equal(["A", "B"], multiple.GetRoots<Item>().Select(item => item.Name));
 
@@ -111,7 +109,7 @@ public sealed class YamlLoadingTests
     public void Conflicting_schemas_and_duplicate_provider_identities_are_reported()
     {
         var loader = new YamlWorkspaceBuilder().RegisterModel<Item>("items/*.yaml", "schema.json").RegisterModel<StrictModel>("other/*.yaml", "schema.json");
-        var snapshot = loader.Build(new Documents([new("items/a.yaml", "name: A"), new("items/a.yaml", "name: Different"), new("other/b.yaml", "name: B")]));
+        var snapshot = loader.Build([new("items/a.yaml", "name: A"), new("items/a.yaml", "name: Different"), new("other/b.yaml", "name: B")]);
 
         Assert.False(snapshot.IsValid);
         Assert.Equal(["items/a.yaml", "schema.json"], snapshot.Diagnostics.Select(diagnostic => diagnostic.Path));
@@ -131,7 +129,7 @@ public sealed class YamlLoadingTests
             yield return new("models/b.yaml", "name: B");
         }
 
-        var exception = Assert.ThrowsAny<OperationCanceledException>(() => loader.Build(new Documents(Enumerate()), cancellation.Token));
+        var exception = Assert.ThrowsAny<OperationCanceledException>(() => loader.Build(Enumerate(), cancellation.Token));
         Assert.Equal(cancellation.Token, exception.CancellationToken);
     }
 
@@ -185,11 +183,6 @@ public sealed class YamlLoadingTests
     public sealed record Branch(Leaf Leaf);
 
     public sealed record Leaf(string Name);
-
-    private sealed class Documents(IEnumerable<ModelDocument> documents) : IModelDocumentProvider
-    {
-        public IEnumerable<ModelDocument> GetDocuments() => documents;
-    }
 
     private sealed class TemporaryDirectory : IDisposable
     {

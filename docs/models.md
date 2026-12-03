@@ -37,7 +37,7 @@ Register each root type with a repository-relative pattern, a schema path and a 
 
 Two registrations may not share a root type, and one document may not match two patterns unless a document provider selects the type (`YAML003`). Models that do not come from files, such as built-in types, are added programmatically; the factory's type needs no `RegisterModel` call first.
 
-Embedders can bypass files: `YamlWorkspaceBuilder.Build(sourceIdentity, text)` and `Build(IModelDocumentProvider)` load text the caller supplies (unsaved buffers included), and `BuildFromDirectory(root)` discovers files by pattern.
+Embedders can bypass files: `YamlWorkspaceBuilder.Build(sourceIdentity, text)` and `Build(IEnumerable<ModelDocument>)` load text the caller supplies (unsaved buffers included), and `BuildFromDirectory(root)` discovers files by pattern.
 
 ### Primitive defaults
 

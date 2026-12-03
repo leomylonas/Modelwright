@@ -35,11 +35,13 @@ public sealed class YamlWorkspaceBuilder
         return Build([new(sourceIdentity, text, null)], [], cancellationToken);
     }
 
-    /// <summary>Builds a workspace from provider text without consulting the filesystem.</summary>
-    public WorkspaceSnapshot Build(IModelDocumentProvider provider, CancellationToken cancellationToken = default)
+    /// <summary>Builds a workspace from the supplied document text, in any order, without consulting the filesystem.</summary>
+    /// <param name="documents">The complete set of current documents; the loader never rereads their text from disk.</param>
+    /// <param name="cancellationToken">Cancels loading before later documents are read.</param>
+    public WorkspaceSnapshot Build(IEnumerable<ModelDocument> documents, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(provider);
-        return Build(provider.GetDocuments().Select(document => new DocumentInput(document.Identity, document.Text, document.RootType)), [], cancellationToken);
+        ArgumentNullException.ThrowIfNull(documents);
+        return Build(documents.Select(document => new DocumentInput(document.Identity, document.Text, document.RootType)), [], cancellationToken);
     }
 
     /// <summary>Discovers and reads matching files in a repository directory without following symbolic links.</summary>
