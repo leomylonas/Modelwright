@@ -34,3 +34,10 @@ jobs:
       - run: dotnet restore
       - run: dotnet build --no-restore --configuration Release -warnaserror
       - run: dotnet test --no-build --configuration Release
+      # Packaging is platform-independent, so one runner confirms all four packages pack; the release workflow publishes them.
+      - name: Pack all four packages
+        if: runner.os == 'Linux'
+        run: |
+          for project in src/*/*.csproj; do
+            dotnet pack "$project" --no-build --configuration Release --output "$RUNNER_TEMP/packages"
+          done
