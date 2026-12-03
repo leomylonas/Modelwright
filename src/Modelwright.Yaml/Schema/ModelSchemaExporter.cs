@@ -75,10 +75,6 @@ public static partial class ModelSchemaExporter
     /// <exception cref="InvalidOperationException">Different root types share one schema destination.</exception>
     public static IReadOnlyList<(string SchemaPath, Type RootType)> Destinations(YamlWorkspaceBuilder builder) => GetDestinations(builder).ToArray();
 
-    /// <summary>Lists the registered schema destinations in ordinal order without rendering any schema text.</summary>
-    /// <exception cref="InvalidOperationException">Different root types share one schema destination.</exception>
-    public static IReadOnlyList<string> Paths(YamlWorkspaceBuilder builder) => GetDestinations(builder).Select(destination => destination.SchemaPath).ToArray();
-
     /// <summary>Exports every registered schema, ordered by destination so output never depends on registration order.</summary>
     /// <exception cref="InvalidOperationException">Different root types share one schema destination.</exception>
     public static IReadOnlyList<ModelSchema> Export(YamlWorkspaceBuilder builder) =>

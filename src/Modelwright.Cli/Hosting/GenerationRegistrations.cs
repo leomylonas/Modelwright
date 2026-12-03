@@ -39,7 +39,7 @@ public static class YamlGenerationPaths
     /// <remarks>Preserves existing path settings and does not read model documents or render schemas.</remarks>
     /// <exception cref="InvalidOperationException">Different root types share one schema destination.</exception>
     public static GenerationPathOptions WithYamlInputs(this GenerationPathOptions options, YamlWorkspaceBuilder yaml) =>
-        options.WithYamlInputs(yaml, ModelSchemaExporter.Paths(yaml));
+        options.WithYamlInputs(yaml, ModelSchemaExporter.Destinations(yaml).Select(destination => destination.SchemaPath));
 
     internal static GenerationPathOptions WithYamlInputs(this GenerationPathOptions options, YamlWorkspaceBuilder yaml, IEnumerable<string> schemaPaths) =>
         options with
