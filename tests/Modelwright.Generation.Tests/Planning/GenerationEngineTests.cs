@@ -265,6 +265,36 @@ public sealed class GenerationEngineTests : IDisposable
         Assert.Equal("old contents", oldHandle.ReadToEnd());
     }
 
+    [Fact]
+    public void StagingConflictsAreFoundBeforeAnyWriteWhateverNameTheWriteUses()
+    {
+        // About 1 in 16 random staging names matches the protected pattern, so any name chosen after preflight would eventually trip it mid-apply.
+        for (var attempt = 0; attempt < 150; attempt++)
+        {
+            var attemptRoot = Directory.CreateTempSubdirectory("modelwright-staging-").FullName;
+            try
+            {
+                var engine = new GenerationEngine(
+                    new GenerationPathOptions(Manifest) { ProtectedPaths = ["b/.modelwright-a*.tmp"] },
+                    defaultRoot: attemptRoot
+                ).RegisterTransformation("models", (_, output) =>
+                {
+                    output.Emit("a/first.txt", "first");
+                    output.Emit("b/second.txt", "second");
+                });
+
+                var diagnostics = engine.Plan(new WorkspaceBuilder().Build()).Apply();
+
+                if (diagnostics.Count != 0)
+                    Assert.False(File.Exists(Path.Combine(attemptRoot, "a/first.txt")), "A rejected apply must not have written earlier outputs.");
+            }
+            finally
+            {
+                Directory.Delete(attemptRoot, recursive: true);
+            }
+        }
+    }
+
     private static Diagnostic AssertBlocked(GenerationPlan plan, string code, string? path)
     {
         Assert.False(plan.IsValid);
